@@ -219,18 +219,6 @@ npm run smoke -- --port 993 --user you@example.com --pass <应用密码> --folde
 
 逐版本完整变更见 [CHANGELOG.md](CHANGELOG.md)。
 
-### 发布规范
-
-打 tag 时说明**必须写清这版做了什么**，禁止只写版本号：
-
-- 格式：`vX.Y.Z — 一句话摘要` + 空行 + 变更要点列表
-- 摘要要能让人只翻 Tags 页面就知道这版改了什么
-- 同步在本 CHANGELOG 追加同一条目
-
-```bash
-git tag -a v0.2.30 -F /path/to/notes.txt   # 用文件写多行说明，别用 -m 挤一行
-git push origin v0.2.30
-```
 
 ## License
 
