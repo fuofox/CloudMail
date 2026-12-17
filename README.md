@@ -52,7 +52,7 @@ curl -fsSL https://raw.githubusercontent.com/kxx4988/cloud-mail-imap/main/instal
 
 ### 第 2 步：生成应用密码
 
-登录你的 cloud-mail 站点 → **个人设置 → 第三方客户端** → 生成 16 位应用密码。
+登录你的 cloud-mail-hongchen 站点 → **个人设置 → 第三方客户端** → 生成 16 位应用密码。
 （客户端密码栏填应用密码，不是登录密码。需要 mail-worker 侧已包含 IMAP 应用密码功能。）
 
 ### 第 3 步：客户端配置
