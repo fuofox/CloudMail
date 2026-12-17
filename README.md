@@ -2,6 +2,19 @@
 
 让 Apple Mail、Outlook、Foxmail、Thunderbird、手机自带邮件 App 通过标准 **IMAP 993 / SMTP 2465** 收发你的 cloud-mail-hongchen（Cloudflare Workers 版）邮箱，或做为SMTP发信服务器接入第三方（比如WordPress发信等）。
 
+## ⚠️ 两件套配合使用（重要）
+
+本项目能力由**两个组件**共同提供，只部署主程序时该功能不可用：
+
+| 组件 | 部署位置 | 负责什么 |
+|---|---|---|
+| **主程序** （[kxx4988/cloud-mail-hongchen](https://github.com/kxx4988/cloud-mail-hongchen)）| Cloudflare Workers | 网页端收发、账号与数据、Telegram 通知、应用密码签发 |
+| **IMAP/SMTP网关**（本仓库）| 自己的 VPS（一条命令） | 为第三方客户端（Outlook / Thunderbird / 手机邮件 App）提供 IMAP 993 / SMTP 2465 |
+
+- **不部署网关时**：个人设置 →「第三方客户端」里生成的应用密码没有服务器可连，配置客户端会连接失败。
+- **推荐顺序**：先部署主程序 → 再按网关仓库的 README 部署网关 → 回到主程序「系统设置」保存网关域名 → 之后个人设置里的服务器地址与连接状态才会正确显示。
+
+
 - **邮件数据一份不动**：正文与附件仍在 Cloudflare D1 / R2，网关只通过现有 API 读写
 - **随时可停**：`cd /opt/cloud-mail-imap && docker compose stop` 后 webmail 收发完全不受影响
 - **随时可升级**：`docker compose pull` + `up -d --force-recreate` 换成新版，**证书 / `data` / `.env` 都不动**；回滚只需把镜像改回旧版本号 —— 见 [升级到新版本](#升级到新版本)
