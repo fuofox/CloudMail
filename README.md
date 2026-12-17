@@ -1,6 +1,6 @@
 # cloud-mail-hongchen IMAP / SMTP 网关（主项目:[kxx4988/cloud-mail-hongchen](https://github.com/kxx4988/cloud-mail-hongchen))
 
-让 Apple Mail、Outlook、Foxmail、Thunderbird、手机自带邮件 App 通过标准 **IMAP 993 / SMTP 2465** 收发你的 cloud-mail-hongchen（Cloudflare Workers 版）邮箱。
+让 Apple Mail、Outlook、Foxmail、Thunderbird、手机自带邮件 App 通过标准 **IMAP 993 / SMTP 2465** 收发你的 cloud-mail-hongchen（Cloudflare Workers 版）邮箱，或做为SMTP发信服务器接入第三方（比如WordPress发信等）。
 
 - **邮件数据一份不动**：正文与附件仍在 Cloudflare D1 / R2，网关只通过现有 API 读写
 - **随时可停**：`cd /opt/cloud-mail-imap && docker compose stop` 后 webmail 收发完全不受影响
