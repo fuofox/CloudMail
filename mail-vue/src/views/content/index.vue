@@ -1,7 +1,7 @@
 <template>
   <div class="box">
     <div class="header-actions">
-      <Icon class="icon" icon="lucide:chevron-left" width="20" height="20" @click="handleBack"/>
+      <Icon class="icon" :icon="embedded ? 'lucide:x' : 'lucide:chevron-left'" width="20" height="20" @click="handleBack"/>
       <Icon v-perm="'email:delete'" class="icon" icon="lucide:trash-2" width="16" height="16" @click="handleDelete"/>
       <span class="star" v-if="emailStore.contentData.showStar">
         <Icon class="icon cm-star-on" @click="changeStar" v-if="email.isStar" icon="lucide:star-filled" width="20" height="20"/>
@@ -101,6 +101,7 @@ import {useUiStore} from "@/store/ui.js";
 import {useI18n} from "vue-i18n";
 import {EmailUnreadEnum} from "@/enums/email-enum.js";
 const { t } = useI18n()
+const props = defineProps({ embedded: { type: Boolean, default: false } })
 
 const uiStore = useUiStore();
 const settingStore = useSettingStore();
@@ -135,7 +136,12 @@ const sentViaEmail = computed(() => {
 })
 
 watch(() => accountStore.currentAccountId, () => {
-  handleBack()
+  if (props.embedded) {
+    emailStore.splitOpen = false
+    emailStore.contentData.email = null
+  } else {
+    handleBack()
+  }
 })
 
 let readRequesting = false
@@ -290,6 +296,11 @@ function changeStar() {
 }
 
 const handleBack = () => {
+  if (props.embedded) {
+    emailStore.splitOpen = false
+    emailStore.contentData.email = null
+    return
+  }
   router.back()
 }
 
@@ -320,7 +331,7 @@ const handleDelete = () => {
       })
     }
 
-    router.back()
+    handleBack()
   })
 }
 </script>

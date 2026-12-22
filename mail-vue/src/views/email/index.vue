@@ -26,6 +26,7 @@ import {starAdd, starCancel} from "@/request/star.js";
 import {defineOptions, onBeforeUnmount, onMounted, ref, watch} from "vue";
 import {sleep} from "@/utils/time-utils.js";
 import router from "@/router/index.js";
+import {isSplitView} from "@/theme/split.js";
 import {
   inboxWs,
   isAutoRefreshEnabled,
@@ -86,7 +87,7 @@ function jumpContent(email) {
   emailStore.contentData.showUnread = true
   emailStore.contentData.showStar = true
   emailStore.contentData.showReply = true
-  router.push({name: 'content', params: {mailbox: 'inbox'}})
+  if (isSplitView()) { emailStore.splitOpen = true } else { router.push({name: 'content', params: {mailbox: 'inbox'}}) }
 }
 
 // 推送到达：非「全部收取」时忽略其它账号的信。

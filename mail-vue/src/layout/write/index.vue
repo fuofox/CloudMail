@@ -7,8 +7,12 @@
             <Icon icon="lucide:square-pen" width="28" height="28"/>
           </span>
           <span class="sender">{{ $t('sender') }}:</span>
-          <span class="sender-name">{{ form.name }}</span>
-          <span class="send-email"><{{ form.sendEmail }}></span>
+          <el-select v-model="form.accountId" class="sender-select" size="small"
+                     :placeholder="form.sendEmail" @change="changeSender">
+            <el-option v-for="acc in senderAccounts" :key="acc.accountId"
+                       :label="acc.name ? `${acc.name} <${acc.email}>` : acc.email"
+                       :value="acc.accountId" />
+          </el-select>
         </div>
         <div @click="close" style="cursor: pointer;">
           <Icon icon="lucide:x" width="22" height="22"/>
@@ -179,6 +183,7 @@ import {formatDetailDate} from "@/utils/day.js";
 import {useSettingStore} from "@/store/setting.js";
 import {userDraftStore} from "@/store/draft.js";
 import {useWriterStore} from "@/store/writer.js";
+import {accountList} from "@/request/account.js";
 import db from "@/db/db.js";
 import dayjs from "dayjs";
 import {useI18n} from "vue-i18n";
@@ -238,6 +243,48 @@ const form = reactive({
   attachments: [],
   draftId: null,
 })
+
+const senderAccounts = ref([])
+
+async function loadSenderAccounts() {
+  try {
+    const list = await accountList(0, 100, null)
+    if (Array.isArray(list) && list.length) senderAccounts.value = list
+  } catch (e) { /* 保持现有列表 */ }
+  if (!senderAccounts.value.length && accountStore.currentAccount.email) {
+    senderAccounts.value = [accountStore.currentAccount]
+  }
+}
+
+function applySender(acc) {
+  if (!acc) return
+  form.sendEmail = acc.email
+  form.accountId = acc.accountId
+  form.name = acc.name || ''
+}
+
+function changeSender(accountId) {
+  applySender(senderAccounts.value.find(acc => acc.accountId === accountId))
+}
+
+/* 回复/转发自动匹配：优先原邮件 accountId，其次收件地址精确匹配，最后同域名匹配 */
+function matchSenderFor(email) {
+  const list = senderAccounts.value
+  if (!list.length || !email) return null
+  if (email.accountId) {
+    const byId = list.find(acc => acc.accountId === email.accountId)
+    if (byId) return byId
+  }
+  let recipients = []
+  try {
+    const parsed = typeof email.recipient === 'string' ? JSON.parse(email.recipient) : email.recipient
+    recipients = (parsed || []).map(item => (item.address || item || '').toLowerCase())
+  } catch (e) { /* ignore */ }
+  const exact = list.find(acc => recipients.includes((acc.email || '').toLowerCase()))
+  if (exact) return exact
+  const domains = recipients.map(r => r.split('@')[1]).filter(Boolean)
+  return list.find(acc => domains.includes((acc.email || '').split('@')[1]?.toLowerCase())) || null
+}
 
 const selectRecipientList = ref([])
 const ccSuggestList = ref([])
@@ -628,7 +675,7 @@ function openForward(email) {
     defValue.value = `
       ${formatImage(email.content) || `<pre style="font-family: inherit;word-break: break-word;white-space: pre-wrap;margin: 0">${email.text}</pre>`}
     `
-    open()
+    loadSenderAccounts().then(() => open(matchSenderFor(email)))
 
     nextTick(() => {
       backReply.content = editor.value.getContent()
@@ -669,7 +716,7 @@ function openReply(email) {
           ${formatImage(email.content) || `<pre style="font-family: inherit;word-break: break-word;white-space: pre-wrap;margin: 0">${email.text}</pre>`}
       </article>
     </blockquote>`
-    open()
+    loadSenderAccounts().then(() => open(matchSenderFor(email)))
 
     nextTick(() => {
       backReply.content = editor.value.getContent()
@@ -687,8 +734,11 @@ function formatImage(content) {
   return content.replace(/{{domain}}/g, toOssDomain(domain) + '/');
 }
 
-function open() {
-  if (!accountStore.currentAccount.email) {
+function open(preferredAccount = null) {
+  loadSenderAccounts()
+  if (preferredAccount) {
+    applySender(preferredAccount)
+  } else if (!accountStore.currentAccount.email) {
     form.sendEmail = userStore.user.email;
     form.accountId = userStore.user.account.accountId;
     form.name = userStore.user.name;
@@ -702,6 +752,7 @@ function open() {
 }
 
 function openDraft(draft) {
+  loadSenderAccounts()
   Object.assign(form, {...draft, manyType: draft.manyType || 'together'})
   form.ccEmail = draft.ccEmail || []
   form.bccEmail = draft.bccEmail || []
@@ -865,6 +916,11 @@ function close() {
         white-space: nowrap;
         text-overflow: ellipsis;
         overflow: hidden;
+      }
+
+      .sender-select {
+        margin-left: 8px;
+        width: min(340px, 52vw);
       }
 
 

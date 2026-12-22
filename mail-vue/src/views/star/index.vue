@@ -19,6 +19,7 @@ import {starAdd, starCancel, starList} from "@/request/star.js";
 import {useEmailStore} from "@/store/email.js";
 import {defineOptions, onMounted, ref} from "vue";
 import router from "@/router/index.js";
+import {isSplitView} from "@/theme/split.js";
 
 defineOptions({
   name: 'star'
@@ -32,7 +33,7 @@ function jumpContent(email) {
   emailStore.contentData.delType = 'logic'
   emailStore.contentData.showStar = true
   emailStore.contentData.showReply = true
-  router.push({name: 'content', params: {mailbox: 'starred'}})
+  if (isSplitView()) { emailStore.splitOpen = true } else { router.push({name: 'content', params: {mailbox: 'starred'}}) }
 }
 
 function getEmailList(emailId, size) {

@@ -6,6 +6,7 @@
 :root {
   --cm-aside-width: 248px;
   --cm-account-width: 280px;
+  --cm-list-width: 380px;
 }
 
 /* ---------- 拖拽分隔条 ---------- */
@@ -47,6 +48,13 @@ body.cm-pane-dragging * {
 }
 @media (max-width: 767px) {
   .cm-handle-account { display: none; }
+}
+@media (max-width: 1365px) {
+  .cm-handle-list { display: none; }
+}
+body .email-row.cm-row-selected {
+  background: var(--el-fill-color-light);
+  box-shadow: inset 3px 0 0 var(--el-color-primary);
 }
 
 /* ---------- 图标：统一单色、弱化 ---------- */

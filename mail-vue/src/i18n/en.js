@@ -12,6 +12,7 @@ const en = {
     inviteCode: 'Invite Code',
     SystemSettings: 'System Settings',
     noMoreData: 'No more data',
+    selectMessage: 'Select a message to read',
     noMessagesFound: 'No messages found',
     addAccount: 'Add email address',
     emailAccount: 'Email',

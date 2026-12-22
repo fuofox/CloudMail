@@ -81,3 +81,7 @@ git push origin main
 - 三栏可拖拽：导航栏与账号栏右侧有分隔条，拖动调整宽度（导航 180–380px、账号 210–460px），宽度存 localStorage `cloud-mail-panes`，双击分隔条恢复默认（248/280px）。实现：`mail-vue/src/theme/panes.js` + `mail-vue/src/components/resize-handle/`，CSS 变量 `--cm-aside-width` / `--cm-account-width` 驱动。窄屏（导航 ≤1024px、账号 ≤767px）隐藏分隔条，保持原响应式。
 - 扁平线性图标：`mail-vue/src/theme/flat-icons.js` 注册 Lucide 风格单色线性图标集（`lucide:*`，currentColor 跟随主题），替换侧边栏、账号卡片、邮件列表/状态、阅读页、写信、附件类型等原彩色拟物图标；星标/全部收取状态用主题强调色。
 - 简约样式层：`mail-vue/src/theme/minimal.css`（themes.css 之后引入）弱阴影、扁平账号卡片、干净列表分隔、克制未读圆点、空状态插图灰度弱化，全部走主题变量，5 套主题通用。
+
+## 三次优化（发件选择 + 三栏同屏）
+- 写信窗口发件人下拉：可选当前用户全部邮箱账号，默认当前账号；回复/转发自动匹配原邮件收件账号（accountId → 收件地址 → 同域名）。
+- 桌面宽屏（≥1366px）邮件列表与阅读区并排（收件箱/星标/已发送/全部邮件），列表栏可拖拽（300–640px，localStorage 持久化，双击恢复），选中行高亮；窄屏保持整页跳转阅读。
