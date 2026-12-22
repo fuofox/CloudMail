@@ -1,4 +1,5 @@
 import { defineStore } from 'pinia'
+import {applyThemeToDom, persistThemeId, storedThemeId} from '@/theme/themes.js'
 
 export const useUiStore = defineStore('ui', {
     state: () => ({
@@ -11,6 +12,7 @@ export const useUiStore = defineStore('ui', {
         previewData: {},
         key: 0,
         dark: false,
+        theme: storedThemeId(),
         asideCount: {
             email: 0,
             send: 0,
@@ -21,12 +23,18 @@ export const useUiStore = defineStore('ui', {
         showNotice() {
             this.changeNotice ++
         },
+        setTheme(id) {
+            const theme = applyThemeToDom(id)
+            this.theme = theme.id
+            this.dark = theme.dark
+            persistThemeId(theme.id)
+        },
         previewNotice(data) {
             this.previewData = data
             this.changePreview ++
         }
     },
     persist: {
-        pick: ['accountShow','dark'],
+        pick: ['accountShow','dark','theme'],
     },
 })

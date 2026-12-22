@@ -1,23 +1,30 @@
 <template>
   <div class="theme-options" role="radiogroup" :aria-label="t('themeStyle')">
     <label
-      v-for="option in themeOptions"
-      :key="option.label"
+      v-for="theme in THEMES"
+      :key="theme.id"
       class="theme-card"
-      :class="{ 'is-selected': uiStore.dark === option.dark }"
+      :class="{ 'is-selected': uiStore.theme === theme.id }"
     >
-      <span class="theme-preview" :class="{ 'preview-dark': option.dark }" aria-hidden="true">
-        <span class="preview-sidebar"><i/><i/><i/></span>
-        <span class="preview-main"><i/><i/><i/></span>
+      <span class="theme-preview" :style="{ background: theme.preview.bg }" aria-hidden="true">
+        <span class="preview-sidebar" :style="{ background: theme.preview.sidebar }">
+          <i :style="{ background: theme.preview.accent }"/><i :style="{ background: theme.preview.bar }"/><i :style="{ background: theme.preview.bar }"/>
+        </span>
+        <span class="preview-list" :style="{ background: theme.preview.surface }">
+          <i :style="{ background: theme.preview.bar }"/><i :style="{ background: theme.preview.line }"/><i :style="{ background: theme.preview.line }"/>
+        </span>
+        <span class="preview-main" :style="{ background: theme.preview.surface }">
+          <i :style="{ background: theme.preview.bar }"/><i :style="{ background: theme.preview.line }"/><i :style="{ background: theme.preview.line }"/>
+        </span>
       </span>
       <span class="theme-caption">
-        <span>{{ t(option.label) }}</span>
+        <span>{{ t(theme.labelKey) }}</span>
         <input
           type="radio"
           :name="groupName"
-          :value="option.dark"
-          :checked="uiStore.dark === option.dark"
-          @change="changeDark(option.dark)"
+          :value="theme.id"
+          :checked="uiStore.theme === theme.id"
+          @change="uiStore.setTheme(theme.id)"
         >
       </span>
     </label>
@@ -28,133 +35,65 @@
 import {useId} from 'vue'
 import {useI18n} from 'vue-i18n'
 import {useUiStore} from '@/store/ui.js'
+import {THEMES} from '@/theme/themes.js'
 
 const {t} = useI18n()
 const uiStore = useUiStore()
 const groupName = useId()
-const themeOptions = [
-  {label: 'lightTheme', dark: false},
-  {label: 'darkTheme', dark: true},
-]
-
-function changeDark(nextIsDark) {
-  if (nextIsDark === uiStore.dark) return
-
-  const root = document.documentElement
-  root.classList.toggle('dark', nextIsDark)
-  const isMobile = !window.matchMedia("(pointer: fine) and (hover: hover)").matches
-  document.getElementById('theme-color-meta')?.setAttribute(
-    'content',
-    nextIsDark ? (isMobile ? '#141414' : '#000000') : (isMobile ? '#191A23' : '#F1F1F1')
-  )
-  uiStore.dark = nextIsDark
-}
 </script>
 
 <style scoped lang="scss">
 .theme-options {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 180px));
+  grid-template-columns: repeat(auto-fill, minmax(150px, 180px));
   gap: 16px;
   width: 100%;
-  max-width: 376px;
+  max-width: 620px;
 }
-
 .theme-card {
   min-width: 0;
   padding: 8px;
   border: 1px solid var(--el-border-color);
-  border-radius: 8px;
+  border-radius: var(--cm-radius-lg);
+  background: var(--el-bg-color);
   cursor: pointer;
-
-  &:hover,
+  transition: border-color .15s ease, box-shadow .15s ease, transform .15s ease;
+  &:hover { border-color: var(--el-color-primary); transform: translateY(-1px); }
   &.is-selected {
     border-color: var(--el-color-primary);
+    box-shadow: 0 0 0 1px var(--el-color-primary), var(--cm-shadow);
   }
-
-  &.is-selected {
-    box-shadow: 0 0 0 1px var(--el-color-primary);
-  }
-
-  &:has(input:focus-visible) {
-    outline: 2px solid var(--el-color-primary);
-    outline-offset: 3px;
-  }
+  &:has(input:focus-visible) { outline: 2px solid var(--el-color-primary); outline-offset: 3px; }
 }
-
 .theme-preview {
   display: flex;
+  gap: 3px;
   aspect-ratio: 1.6;
   overflow: hidden;
-  border: 1px solid #dfe1e5;
-  border-radius: 4px;
-  background: #ffffff;
-
-  i {
-    display: block;
-    height: 6px;
-    border-radius: 2px;
-    background: #e2e4e8;
-  }
-
+  border: 1px solid var(--el-border-color-light);
+  border-radius: var(--cm-radius);
+  padding: 5px;
+  i { display: block; height: 6px; border-radius: 99px; }
   .preview-sidebar {
-    display: grid;
-    align-content: start;
-    gap: 8px;
-    width: 28%;
-    padding: 12px 6px;
-    background: #f0f1f3;
-
-    i:first-child {
-      background: #91caff;
-    }
+    display: grid; align-content: start; gap: 7px; width: 24%;
+    padding: 8px 5px; border-radius: 6px;
+    i:first-child { height: 10px; border-radius: 5px; }
   }
-
+  .preview-list {
+    display: grid; align-content: start; gap: 9px; width: 34%;
+    padding: 8px 6px; border-radius: 6px;
+    i:first-child { width: 70%; }
+  }
   .preview-main {
-    display: grid;
-    flex: 1;
-    align-content: start;
-    gap: 12px;
-    padding: 12px;
-
-    i:first-child {
-      width: 55%;
-    }
-  }
-
-  &.preview-dark {
-    background: #202124;
-    border-color: #45474b;
-
-    i {
-      background: #505359;
-    }
-
-    .preview-sidebar {
-      background: #303236;
-
-      i:first-child {
-        background: #409eff;
-      }
-    }
+    display: grid; flex: 1; align-content: start; gap: 9px;
+    padding: 8px 6px; border-radius: 6px;
+    i:first-child { width: 55%; height: 8px; }
   }
 }
-
 .theme-caption {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  min-height: 32px;
-  padding-top: 4px;
-  font-size: 14px;
-  color: var(--el-text-color-primary);
-
-  input {
-    flex-shrink: 0;
-    margin: 0;
-    accent-color: var(--el-color-primary);
-    cursor: pointer;
-  }
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 8px; min-height: 32px; padding-top: 4px;
+  font-size: 14px; color: var(--el-text-color-primary);
+  input { flex-shrink: 0; margin: 0; accent-color: var(--el-color-primary); cursor: pointer; }
 }
 </style>

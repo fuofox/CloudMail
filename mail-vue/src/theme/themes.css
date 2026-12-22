@@ -1,0 +1,179 @@
+/*
+ * Cloud Mail 主题系统（UI 现代化改造）
+ * 5 套主题全部走 CSS 变量：项目原有自定义变量 + Element Plus 变量。
+ * 通过 <html data-theme="linear|gmail|dark|icloud|notion"> 切换，默认 linear。
+ * 本文件必须在 style.css 与 element-plus dark css-vars 之后引入（见 main.js）。
+ */
+
+/* ---------- 通用圆角/质感（跟随主题变量） ---------- */
+:root {
+  --cm-radius: 10px;
+  --cm-radius-lg: 14px;
+  --cm-shadow: 0 1px 3px rgba(0, 0, 0, .06);
+  --app-background: var(--el-bg-color);
+  --aside-text: #ffffff;
+  --aside-hover-background: rgba(255, 255, 255, .08);
+  --compose-background: var(--el-color-primary);
+  --compose-text: #ffffff;
+  --login-background: linear-gradient(to bottom, #2980b9, #6dd5fa, #fff);
+}
+html, body { background: var(--app-background); }
+.el-button { border-radius: var(--cm-radius); }
+.el-input__wrapper, .el-select__wrapper, .el-textarea__inner { border-radius: var(--cm-radius); }
+.el-dialog, .el-message-box { border-radius: var(--cm-radius-lg); box-shadow: var(--cm-shadow); }
+.el-dropdown-menu, .el-select-dropdown, .el-popover.el-popper { border-radius: var(--cm-radius); }
+.el-card { border-radius: var(--cm-radius-lg); }
+.el-menu-item { border-radius: var(--cm-radius); }
+
+/* ================= 1. Linear 极简浅色（默认） ================= */
+html[data-theme="linear"] {
+  --cm-radius: 10px; --cm-radius-lg: 14px;
+  --cm-shadow: 0 1px 3px rgba(0,0,0,.06);
+  --app-background: #f7f7f8;
+  --el-color-primary: #5e6ad2; --el-color-primary-dark-2: #4a54b8;
+  --el-color-primary-light-3: #8b93e0; --el-color-primary-light-5: #aeb4ea;
+  --el-color-primary-light-7: #d0d3f4; --el-color-primary-light-8: #e0e2f8; --el-color-primary-light-9: #eef0fc;
+  --el-bg-color: #ffffff; --el-bg-color-page: #f7f7f8; --el-bg-color-overlay: #ffffff;
+  --el-fill-color: #f0f0f2; --el-fill-color-light: #f4f4f5; --el-fill-color-lighter: #fafafa;
+  --el-fill-color-extra-light: #fcfcfd; --el-fill-color-dark: #e4e4e7; --el-fill-color-darker: #d4d4d8;
+  --el-fill-color-blank: #ffffff;
+  --el-text-color-primary: #1c1c1e; --el-text-color-regular: #3f3f46;
+  --el-text-color-secondary: #71717a; --el-text-color-placeholder: #a1a1aa; --el-text-color-disabled: #c4c4cc;
+  --el-border-color: #e4e4e7; --el-border-color-light: #e9e9ec; --el-border-color-lighter: #f0f0f2;
+  --el-border-color-extra-light: #f4f4f5; --el-border-color-dark: #d4d4d8; --el-border-color-darker: #c4c4cc;
+  --extra-light-fill: #fafafa; --settings-page-background: #f7f7f8; --light-ill: #f4f4f5;
+  --light-border: #e4e4e7; --aside-backgound: #f0f0f2; --aside-menu-active-background: #ffffff;
+  --aside-text: #3f3f46; --aside-hover-background: rgba(0,0,0,.045);
+  --loadding-background: rgba(255,255,255,.8); --dark-border: #d4d4d8; --base-fill: #f0f0f2;
+  --regular-text-color: #52525b; --light-border-color: #e9e9ec; --aside-right-border: 1px 0 0 #e4e4e7;
+  --choose-account-background: #eef0fc; --email-scroll-content-color: rgba(28,28,30,.42);
+  --search-hit-background: #ffe58f; --email-hover-background: #fafafa;
+  --email-right-click-background: #fdf6ec; --form-desc-color: #71717a; --login-switch-color: #5e6ad2;
+  --scrollbar-track-color: #c4c4cc; --base-border-color: #e4e4e7; --secondary-text-color: #a1a1aa;
+  --login-background: linear-gradient(160deg, #eef0fc, #f7f7f8 60%, #ffffff);
+}
+
+/* ================= 2. Gmail 清新圆角 ================= */
+html[data-theme="gmail"] {
+  --cm-radius: 14px; --cm-radius-lg: 22px;
+  --cm-shadow: 0 1px 6px rgba(60,64,67,.14);
+  --app-background: #eef3fb;
+  --el-color-primary: #1a73e8; --el-color-primary-dark-2: #1558b0;
+  --el-color-primary-light-3: #5b9cf0; --el-color-primary-light-5: #8abbf5;
+  --el-color-primary-light-7: #bcd8fa; --el-color-primary-light-8: #d3e6fc; --el-color-primary-light-9: #e8f1fe;
+  --el-bg-color: #ffffff; --el-bg-color-page: #eef3fb; --el-bg-color-overlay: #ffffff;
+  --el-fill-color: #eaf1fb; --el-fill-color-light: #f0f4f9; --el-fill-color-lighter: #f8fafd;
+  --el-fill-color-extra-light: #fbfcfe; --el-fill-color-dark: #dbe7f7; --el-fill-color-darker: #c2d7f5;
+  --el-fill-color-blank: #ffffff;
+  --el-text-color-primary: #202124; --el-text-color-regular: #3c4043;
+  --el-text-color-secondary: #5f6368; --el-text-color-placeholder: #9aa0a6; --el-text-color-disabled: #c4c7cc;
+  --el-border-color: #dadce0; --el-border-color-light: #e3e7ee; --el-border-color-lighter: #eef1f6;
+  --el-border-color-extra-light: #f4f6fa; --el-border-color-dark: #c9ced6; --el-border-color-darker: #b6bcc6;
+  --extra-light-fill: #f8fafd; --settings-page-background: #eef3fb; --light-ill: #f0f4f9;
+  --light-border: #dadce0; --aside-backgound: #eef3fb; --aside-menu-active-background: #d3e3fd;
+  --aside-text: #202124; --aside-hover-background: rgba(26,115,232,.08);
+  --compose-background: #c2e7ff; --compose-text: #001d35;
+  --loadding-background: rgba(255,255,255,.8); --dark-border: #c9ced6; --base-fill: #eaf1fb;
+  --regular-text-color: #444746; --light-border-color: #e3e7ee; --aside-right-border: none;
+  --choose-account-background: #d3e3fd; --email-scroll-content-color: rgba(32,33,36,.45);
+  --search-hit-background: #ffe58f; --email-hover-background: #f2f6fc;
+  --email-right-click-background: #fdf6ec; --form-desc-color: #5f6368; --login-switch-color: #1a73e8;
+  --scrollbar-track-color: #c4c7cc; --base-border-color: #dadce0; --secondary-text-color: #9aa0a6;
+  --login-background: linear-gradient(160deg, #d3e3fd, #eef3fb 60%, #ffffff);
+}
+
+/* ================= 3. 深色 Superhuman ================= */
+html[data-theme="dark"] {
+  --cm-radius: 10px; --cm-radius-lg: 14px;
+  --cm-shadow: 0 8px 28px rgba(0,0,0,.45);
+  --app-background: #0b0b0f;
+  --el-color-primary: #7c6cff; --el-color-primary-dark-2: #9a8fff;
+  --el-color-primary-light-3: #5a4fd6; --el-color-primary-light-5: #463da8;
+  --el-color-primary-light-7: #322b7a; --el-color-primary-light-8: #28225f; --el-color-primary-light-9: #1d1a45;
+  --el-bg-color: #0e0e13; --el-bg-color-page: #0b0b0f; --el-bg-color-overlay: #17171f;
+  --el-fill-color: #1c1c26; --el-fill-color-light: #17171f; --el-fill-color-lighter: #13131a;
+  --el-fill-color-extra-light: #101016; --el-fill-color-dark: #262633; --el-fill-color-darker: #33334a;
+  --el-fill-color-blank: #0e0e13;
+  --el-text-color-primary: #ececf1; --el-text-color-regular: #c9c9d6;
+  --el-text-color-secondary: #a3a3b8; --el-text-color-placeholder: #6b6b7d; --el-text-color-disabled: #4a4a5c;
+  --el-border-color: #262633; --el-border-color-light: #22222e; --el-border-color-lighter: #1c1c26;
+  --el-border-color-extra-light: #17171f; --el-border-color-dark: #33334a; --el-border-color-darker: #45455f;
+  --extra-light-fill: #101016; --settings-page-background: #0b0b0f; --light-ill: #17171f;
+  --light-border: #262633; --aside-backgound: #101016; --aside-menu-active-background: #1c1c26;
+  --aside-text: #c9c9d6; --aside-hover-background: rgba(255,255,255,.05);
+  --compose-background: #ececf1; --compose-text: #0b0b0f;
+  --loadding-background: rgba(0,0,0,.35); --dark-border: #33334a; --base-fill: #1c1c26;
+  --regular-text-color: #a3a3b8; --light-border-color: #22222e; --aside-right-border: 1px 0 0 #1e1e28;
+  --choose-account-background: #1d1a45; --email-scroll-content-color: rgba(236,236,241,.38);
+  --search-hit-background: #8a6a12; --email-hover-background: #13131a;
+  --email-right-click-background: #13131a; --form-desc-color: #a3a3b8; --login-switch-color: #9a8fff;
+  --scrollbar-track-color: #45455f; --base-border-color: #262633; --secondary-text-color: #6b6b7d;
+  --message-block-color: rgba(23,23,31,.6);
+  --login-background: linear-gradient(160deg, #1d1a45, #0b0b0f 65%);
+}
+
+/* ================= 4. iCloud 毛玻璃 ================= */
+html[data-theme="icloud"] {
+  --cm-radius: 12px; --cm-radius-lg: 18px;
+  --cm-shadow: 0 8px 32px rgba(0,60,140,.12);
+  --app-background: linear-gradient(135deg, #dbeafe, #f5f3ff 55%, #fdf2f8);
+  --el-color-primary: #007aff; --el-color-primary-dark-2: #0062cc;
+  --el-color-primary-light-3: #4da3ff; --el-color-primary-light-5: #80bfff;
+  --el-color-primary-light-7: #b3d9ff; --el-color-primary-light-8: #cce6ff; --el-color-primary-light-9: #e6f3ff;
+  --el-bg-color: rgba(255,255,255,.82); --el-bg-color-page: #eef5ff; --el-bg-color-overlay: rgba(255,255,255,.94);
+  --el-fill-color: rgba(118,118,128,.14); --el-fill-color-light: rgba(118,118,128,.1);
+  --el-fill-color-lighter: rgba(255,255,255,.55); --el-fill-color-extra-light: rgba(255,255,255,.7);
+  --el-fill-color-dark: rgba(118,118,128,.22); --el-fill-color-darker: rgba(118,118,128,.32);
+  --el-fill-color-blank: rgba(255,255,255,.85);
+  --el-text-color-primary: #1d1d1f; --el-text-color-regular: #3a3a3c;
+  --el-text-color-secondary: #6e6e73; --el-text-color-placeholder: #aeaeb2; --el-text-color-disabled: #c7c7cc;
+  --el-border-color: rgba(0,0,0,.1); --el-border-color-light: rgba(0,0,0,.07);
+  --el-border-color-lighter: rgba(0,0,0,.05); --el-border-color-extra-light: rgba(0,0,0,.03);
+  --el-border-color-dark: rgba(0,0,0,.16); --el-border-color-darker: rgba(0,0,0,.22);
+  --extra-light-fill: rgba(255,255,255,.55); --settings-page-background: transparent;
+  --light-ill: rgba(255,255,255,.6); --light-border: rgba(0,0,0,.08);
+  --aside-backgound: rgba(255,255,255,.42); --aside-menu-active-background: rgba(0,122,255,.14);
+  --aside-text: #1d1d1f; --aside-hover-background: rgba(255,255,255,.5);
+  --loadding-background: rgba(255,255,255,.55); --dark-border: rgba(0,0,0,.18);
+  --base-fill: rgba(118,118,128,.14); --regular-text-color: #3a3a3c;
+  --light-border-color: rgba(0,0,0,.06); --aside-right-border: 1px 0 0 rgba(255,255,255,.6);
+  --choose-account-background: rgba(0,122,255,.14); --email-scroll-content-color: rgba(29,29,31,.45);
+  --search-hit-background: #ffe58f; --email-hover-background: rgba(255,255,255,.6);
+  --email-right-click-background: rgba(255,246,230,.8); --form-desc-color: #6e6e73;
+  --login-switch-color: #007aff; --scrollbar-track-color: #c7c7cc;
+  --base-border-color: rgba(0,0,0,.1); --secondary-text-color: #aeaeb2;
+  --login-background: linear-gradient(135deg, #dbeafe, #f5f3ff 55%, #fdf2f8);
+}
+html[data-theme="icloud"] .el-dialog,
+html[data-theme="icloud"] .el-dropdown-menu,
+html[data-theme="icloud"] .el-select-dropdown {
+  backdrop-filter: blur(20px) saturate(1.4);
+}
+
+/* ================= 5. Notion 暖纸感 ================= */
+html[data-theme="notion"] {
+  --cm-radius: 8px; --cm-radius-lg: 12px;
+  --cm-shadow: 0 1px 3px rgba(55,53,47,.08);
+  --app-background: #fbfaf8;
+  --el-color-primary: #37352f; --el-color-primary-dark-2: #1f1e1a;
+  --el-color-primary-light-3: #6b6963; --el-color-primary-light-5: #9b9a97;
+  --el-color-primary-light-7: #cfcdc8; --el-color-primary-light-8: #e3e1db; --el-color-primary-light-9: #f1efe9;
+  --el-bg-color: #ffffff; --el-bg-color-page: #fbfaf8; --el-bg-color-overlay: #ffffff;
+  --el-fill-color: #f1efe9; --el-fill-color-light: #f7f6f3; --el-fill-color-lighter: #fbfaf8;
+  --el-fill-color-extra-light: #fdfcfb; --el-fill-color-dark: #e9e7e0; --el-fill-color-darker: #dcd9d1;
+  --el-fill-color-blank: #ffffff;
+  --el-text-color-primary: #37352f; --el-text-color-regular: #5f5e5a;
+  --el-text-color-secondary: #787774; --el-text-color-placeholder: #b4b2ad; --el-text-color-disabled: #d3d1cb;
+  --el-border-color: #e9e7e0; --el-border-color-light: #efede8; --el-border-color-lighter: #f3f2ee;
+  --el-border-color-extra-light: #f7f6f3; --el-border-color-dark: #dcd9d1; --el-border-color-darker: #c9c6bd;
+  --extra-light-fill: #fbfaf8; --settings-page-background: #fbfaf8; --light-ill: #f7f6f3;
+  --light-border: #e9e7e0; --aside-backgound: #f7f6f3; --aside-menu-active-background: #efede8;
+  --aside-text: #37352f; --aside-hover-background: rgba(55,53,47,.05);
+  --loadding-background: rgba(251,250,248,.85); --dark-border: #dcd9d1; --base-fill: #f1efe9;
+  --regular-text-color: #5f5e5a; --light-border-color: #efede8; --aside-right-border: 1px 0 0 #eceae4;
+  --choose-account-background: #fbf3db; --email-scroll-content-color: rgba(55,53,47,.45);
+  --search-hit-background: #fdecc8; --email-hover-background: #fbfaf8;
+  --email-right-click-background: #fbf3db; --form-desc-color: #787774; --login-switch-color: #d9730d;
+  --scrollbar-track-color: #d3d1cb; --base-border-color: #e9e7e0; --secondary-text-color: #b4b2ad;
+  --login-background: linear-gradient(160deg, #fbf3db, #fbfaf8 60%, #ffffff);
+}

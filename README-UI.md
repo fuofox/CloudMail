@@ -1,0 +1,77 @@
+# Cloud Mail UI 现代化改造（5 套可切换主题）
+
+本仓库是 [maillab/cloud-mail](https://github.com/maillab/cloud-mail) 的 fork（[fuofox/CloudMail](https://github.com/fuofox/CloudMail)），
+在上游基础上增加了现代化的多主题 UI。**后端（mail-worker）与 API 未做任何修改**，主题系统全部在前端、且以新增文件为主，方便持续同步上游更新。
+
+## 5 套主题
+
+在 **设置 → 主题样式** 中以卡片形式选择，选中即时生效，选择保存在浏览器 localStorage（key: `cloud-mail-theme`），刷新/重新登录后保持。
+
+| 主题 | id | 风格 |
+|---|---|---|
+| Linear 极简（默认） | `linear` | 灰白底、靛蓝 `#5e6ad2` 强调、细边框 |
+| Gmail 清新 | `gmail` | 浅蓝底、白色圆角卡片、胶囊写信按钮 |
+| 深色 Pro | `dark` | 纯黑底、紫色 `#7c6cff` 强调（Superhuman 风） |
+| iCloud 毛玻璃 | `icloud` | 渐变底 + 半透明模糊、苹果蓝 `#007aff` |
+| Notion 暖纸 | `notion` | 米白底、暖黄点缀、克制圆角 |
+
+实现方式：`<html data-theme="...">` + CSS 变量（design tokens）。项目原有自定义变量与 Element Plus 变量
+（`--el-color-primary`、`--el-bg-color`、`--el-text-color-*`、`--el-border-color-*`、`--el-fill-color-*` 等）
+在每套主题下统一覆盖，按钮/输入框/弹窗/下拉/表格等组件自动跟随主题；深色主题同时启用 Element Plus 的 `dark` 类。
+
+## 改动文件清单
+
+### 新增文件（主题系统主体，同步上游时一般不冲突）
+- `mail-vue/src/theme/themes.js` — 主题元数据、应用/持久化逻辑
+- `mail-vue/src/theme/themes.css` — 5 套主题的 CSS 变量与全局圆角/质感覆盖
+- `README-UI.md` — 本文件
+
+### 修改的上游文件（刻意保持最少、集中在入口）
+- `mail-vue/src/main.js` — 引入 `themes.css` 并在挂载前应用已存主题（防闪烁），+3 行
+- `mail-vue/src/App.vue` — 启动时同步 ui store 的 theme/dark 状态，+2 行
+- `mail-vue/src/store/ui.js` — 新增 `theme` 状态与 `setTheme` action，并加入持久化
+- `mail-vue/src/components/theme-selector/index.vue` — 原明/暗两卡片改为 5 套主题卡片（此组件本就是主题入口）
+- `mail-vue/src/layout/aside/index.vue` — 侧边栏写死颜色改为主题变量（`--aside-text` 等），使浅色主题下侧边栏可读
+- `mail-vue/src/views/login/index.vue` — 登录页背景改为 `var(--login-background)`，1 行
+- `mail-vue/src/i18n/zh.js` / `en.js` — 新增 5 个主题名文案
+
+未修改：`mail-worker/` 全部后端代码与 API、邮件收发逻辑、路由与权限。
+
+## 本地预览
+
+```bash
+cd mail-vue
+pnpm install   # 或 npm install
+pnpm dev       # vite --mode dev
+```
+
+登录后进入「设置 → 主题样式」切换 5 套主题。
+
+## 构建与部署（沿用上游流程）
+
+```bash
+cd mail-vue
+pnpm build     # vite build --mode release，产物输出到 ../mail-worker/dist
+```
+
+前端产物由 mail-worker 一并部署到 Cloudflare Workers，部署步骤与上游文档一致
+（见上游 README / doc 目录），主题改造不改变部署方式。
+
+## 同步上游更新
+
+本 fork 的 remote 约定：`origin` = fuofox/CloudMail（自己的 fork），`upstream` = maillab/cloud-mail（上游）。
+
+```bash
+git remote add upstream https://github.com/maillab/cloud-mail.git   # 仅首次
+git fetch upstream
+git merge upstream/main
+# 解决冲突后
+git push origin main
+```
+
+冲突处理原则：
+- `mail-vue/src/theme/` 与 `README-UI.md` 是本 fork 新增文件，上游不会有同名文件，直接保留本 fork 版本。
+- 入口文件（`main.js`、`App.vue`、`store/ui.js`）冲突时：保留上游的新逻辑，同时保留主题相关的那几行引入/状态。
+- `theme-selector/index.vue` 冲突时保留本 fork 的 5 主题版本（它依赖 `src/theme/themes.js`）。
+- `aside/index.vue`、`login/index.vue`、i18n 冲突时：以变量引用（`var(--aside-text)` 等）为准合并，避免把写死颜色带回来。
+- 合并后跑一次 `cd mail-vue && pnpm build` 验证，并检查设置页主题切换正常。
