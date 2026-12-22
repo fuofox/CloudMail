@@ -54,6 +54,12 @@ export const emailConst = {
 	unread: {
 		UNREAD: 0,
 		READ: 1
+	},
+	// fork 新增：邮件所在文件夹（仅收件 type=RECEIVE 使用）
+	folder: {
+		INBOX: 0,
+		ARCHIVE: 1,
+		SPAM: 2
 	}
 }
 

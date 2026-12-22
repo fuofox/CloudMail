@@ -32,6 +32,15 @@
         </div>
       </div>
     </div>
+    <div class="preference-item cm-storage-card">
+      <div class="title">{{$t('storageTitle')}}</div>
+      <div class="cm-storage-used">{{ storage ? $t('storageUsed', {used: formatBytes(storage.totalBytes)}) : '—' }}</div>
+      <div class="cm-storage-bar"><div class="cm-storage-fill" :style="{width: storage && storage.totalBytes ? Math.round(storage.bodyBytes / storage.totalBytes * 100) + '%' : '0%'}"></div></div>
+      <div class="cm-storage-detail" v-if="storage">
+        {{ $t('storageDetail', {total: storage.emailTotal, receive: storage.receiveTotal, send: storage.sendTotal, body: formatBytes(storage.bodyBytes), attCount: storage.attTotal, att: formatBytes(storage.attBytes)}) }}
+      </div>
+      <div class="cm-storage-note">{{$t('storageNote')}}</div>
+    </div>
     <div class="language">
       <div class="title">{{$t('language')}}</div>
       <div class="language-row setting-row">
@@ -81,7 +90,7 @@
   </div>
 </template>
 <script setup>
-import {reactive, ref, defineOptions} from 'vue'
+import {reactive, ref, defineOptions, onMounted} from 'vue'
 import {resetPassword, userDelete} from "@/request/my.js";
 import {useUserStore} from "@/store/user.js";
 import router from "@/router/index.js";
@@ -91,6 +100,8 @@ import {useI18n} from "vue-i18n";
 import {useSettingStore} from "@/store/setting.js";
 import {useUiStore} from "@/store/ui.js";
 import ThemeSelector from "@/components/theme-selector/index.vue";
+import {emailStorage} from "@/request/email.js";
+import {formatBytes} from "@/utils/file-utils.js";
 
 const { t } = useI18n()
 const accountStore = useAccountStore()
@@ -101,6 +112,8 @@ const setPwdLoading = ref(false)
 const setNameShow = ref(false)
 const accountName = ref(null)
 const langSelect = ref(settingStore.lang)
+const storage = ref(null)
+onMounted(() => { emailStorage().then(data => storage.value = data).catch(() => {}) })
 
 defineOptions({
   name: 'setting'
@@ -343,4 +356,8 @@ function submitPwd() {
     gap: 20px;
   }
 }
+.cm-storage-used { font-size: 20px; font-weight: 600; margin: 6px 0; }
+.cm-storage-bar { height: 8px; border-radius: 999px; background: var(--el-fill-color, #eee); overflow: hidden; margin: 8px 0; }
+.cm-storage-fill { height: 100%; border-radius: 999px; background: var(--el-color-primary, #409eff); transition: width .4s; }
+.cm-storage-detail, .cm-storage-note { color: var(--regular-text-color); font-size: 13px; line-height: 1.6; }
 </style>

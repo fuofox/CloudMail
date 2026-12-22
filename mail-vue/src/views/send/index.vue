@@ -53,6 +53,7 @@ watch(
 function jumpContent(email) {
   emailStore.contentData.email = emailStore.toContentEmail(email)
   emailStore.contentData.delType = 'logic'
+  emailStore.contentData.source = 'send'
   emailStore.contentData.showStar = true
   emailStore.contentData.showReply = true
   if (isSplitView()) { emailStore.splitOpen = true } else { router.push({name: 'content', params: {mailbox: 'sent'}}) }

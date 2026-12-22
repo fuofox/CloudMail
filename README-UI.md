@@ -97,3 +97,19 @@ git push origin main
 - 阅读区顶部工具栏（删除/星标/回复/转发/更多菜单/全屏/关闭）、发件人头像信息行、验证码大卡片点击复制、远程图片默认屏蔽+点击加载、底部回复/转发大按钮。
 - 系统设置/个人设置/分析页卡片化样式（`mail-vue/src/theme/polish.css`，跟随主题变量）。
 - 未做（后端不支持）：归档/稍后提醒/垃圾邮件文件夹、文件夹与标签、安全评估/认证徽标、收信规则、标未读接口、存储配额与常用联系人统计。
+
+## 后端补充第一批（脱离上游：标未读 / 归档 / 垃圾邮件 / 存储统计）
+
+自此 fork 开始改后端，与上游 maillab/cloud-mail 偏离；同步上游时以下文件需手动合并：
+`mail-worker/src/entity/email.js`、`const/entity-const.js`、`init/init.js`、`service/email-service.js`、
+`api/email-api.js`、`lib/email-list-columns.js`，以及前端 folder 视图与列表/阅读/设置相关文件。
+
+- 数据模型：`email` 表新增 `folder INTEGER NOT NULL DEFAULT 0`（0 收件箱 / 1 已归档 / 2 垃圾邮件，仅收件 type=0 使用，发件恒 0）+ 索引 `idx_email_user_folder`。迁移在 `init.js` 的 `forkDB()`（ALTER 失败即跳过，幂等；新装库同样走此迁移）。现有邮件默认 folder=0，不丢数据。
+- 接口（均需登录、校验邮件归属当前用户）：
+  - `PUT /email/unread {emailIds:[...]}` 标为未读（与已有 `/email/read` 对称，支持批量）。
+  - `PUT /email/move {emailIds:[...], folder:0|1|2}` 移动收件到收件箱/归档/垃圾（批量）。
+  - `GET /email/list?...&folder=0|1|2` 收件列表按 folder 过滤（默认 0）；已发送忽略 folder。`/email/latest` 只推收件箱新信。
+  - `GET /email/storage` 当前用户存储统计：邮件总数/收/发/未读/归档/垃圾数、正文字节（text+content 的 UTF-8 字节）、附件数与附件字节（attachments.size 合计）。口径：未物理删除（is_del=0）的邮件；附件按 user_id 统计。无配额上限，前端只显示已用量与正文占比条。
+- 可见性：归档/垃圾邮件不再出现在收件箱；星标列表跨文件夹保留（归档星标邮件仍在星标中）；管理员「全部邮件」不按 folder 过滤，不受影响。
+- 前端入口：导航「已归档」「垃圾邮件」列表页（复用列表/阅读组件，含全部/未读页签）；列表右键菜单与批量工具栏（标未读/归档/移回收件箱/移入垃圾）；阅读区工具栏归档/移回收件箱/垃圾图标 + 更多菜单标为未读；个人设置存储容量卡片。
+- 本批只做手动移动，不做垃圾自动判定；稍后提醒、文件夹/标签、收信规则、安全评估留待后续批次。

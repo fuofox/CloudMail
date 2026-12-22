@@ -34,3 +34,21 @@ app.put('/email/read', async (c) => {
 	return c.json(result.ok());
 })
 
+
+// fork 新增：标为未读
+app.put('/email/unread', async (c) => {
+	await emailService.unread(c, await c.req.json(), userContext.getUserId(c));
+	return c.json(result.ok());
+})
+
+// fork 新增：移动到收件箱(0)/归档(1)/垃圾(2)
+app.put('/email/move', async (c) => {
+	await emailService.moveFolder(c, await c.req.json(), userContext.getUserId(c));
+	return c.json(result.ok());
+})
+
+// fork 新增：当前用户存储统计
+app.get('/email/storage', async (c) => {
+	const data = await emailService.storageStats(c, userContext.getUserId(c));
+	return c.json(result.ok(data));
+})

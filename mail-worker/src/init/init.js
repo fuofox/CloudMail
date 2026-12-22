@@ -16,7 +16,22 @@ const dbInit = {
 		await this.v3_4DB(c);
 		await this.v3_5DB(c);
 		await this.v3_6DB(c);
+		await this.forkDB(c);
 		await userService.initAdmin(c);
+	},
+
+	// fork（fuofox/CloudMail）自有迁移：归档/垃圾邮件 folder 字段，幂等
+	async forkDB(c) {
+		try {
+			await c.env.db.prepare(`ALTER TABLE email ADD COLUMN folder INTEGER NOT NULL DEFAULT 0;`).run();
+		} catch (e) {
+			console.warn(`sql skip:${e.message}`);
+		}
+		try {
+			await c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_email_user_folder ON email(user_id, type, folder, is_del, email_id)`).run();
+		} catch (e) {
+			console.warn(`sql skip:${e.message}`);
+		}
 	},
 
 	async v3_6DB(c) {

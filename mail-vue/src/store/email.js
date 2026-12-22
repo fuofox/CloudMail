@@ -17,6 +17,8 @@ export const useEmailStore = defineStore('email', {
             showUnread: false
         },
         sendScroll: null,
+        archiveScroll: null,
+        spamScroll: null,
         splitOpen: false,
         detailMap: {},
         searchParams: {
@@ -85,13 +87,23 @@ export const useEmailStore = defineStore('email', {
             }
         },
         markListRead(emailId) {
-            const scrolls = [this.emailScroll, this.starScroll, this.sendScroll]
+            const scrolls = [this.emailScroll, this.starScroll, this.sendScroll, this.archiveScroll, this.spamScroll]
             for (const scroll of scrolls) {
                 const list = scroll?.emailList
                 if (!list?.length) continue
                 const item = list.find(e => e.emailId === emailId)
                 if (item) item.unread = EmailUnreadEnum.READ
             }
+        },
+        markListUnread(emailId) {
+            const scrolls = [this.emailScroll, this.starScroll, this.sendScroll, this.archiveScroll, this.spamScroll]
+            for (const scroll of scrolls) {
+                const list = scroll?.emailList
+                if (!list?.length) continue
+                const item = list.find(e => e.emailId === emailId)
+                if (item) item.unread = EmailUnreadEnum.UNREAD
+            }
+            if (this.detailMap[emailId]) this.detailMap[emailId].unread = EmailUnreadEnum.UNREAD
         },
     },
 })

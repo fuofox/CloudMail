@@ -24,6 +24,8 @@ export const email = sqliteTable('email', {
 	resendEmailId: text('resend_email_id'),
 	message: text('message'),
 	unread: integer('unread').default(0).notNull(),
+	// fork 新增：0 收件箱/正常，1 已归档，2 垃圾邮件（仅收件有意义）
+	folder: integer('folder').default(0).notNull(),
 	createTime: text('create_time').default(sql`CURRENT_TIMESTAMP`).notNull(),
 	isDel: integer('is_del').default(0).notNull()
 });

@@ -53,6 +53,16 @@
           <Icon icon="lucide:star" width="20" height="20" />
           <span class="menu-name" style="margin-left: 16px">{{$t('starred')}}</span>
         </el-menu-item>
+        <el-menu-item @click="router.push({name: 'archive'})" index="archive"
+                      :class="route.meta.name === 'archive' ? 'choose-item' : ''">
+          <Icon icon="lucide:archive" width="20" height="20" />
+          <span class="menu-name" style="margin-left: 16px">{{$t('archived')}}</span>
+        </el-menu-item>
+        <el-menu-item @click="router.push({name: 'spam'})" index="spam"
+                      :class="route.meta.name === 'spam' ? 'choose-item' : ''">
+          <Icon icon="lucide:shield-alert" width="20" height="20" />
+          <span class="menu-name" style="margin-left: 16px">{{$t('spam')}}</span>
+        </el-menu-item>
         <el-menu-item @click="router.push({name: 'setting'})" index="setting"
                       :class="route.meta.name === 'setting' ? 'choose-item' : ''">
           <Icon icon="lucide:settings" width="20" height="20" />

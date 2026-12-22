@@ -18,13 +18,24 @@
         <Icon v-perm="'email:delete'" class="icon delete" icon="lucide:mail-open" width="21" height="21"
               v-if="getSelectedMailsIds().length > 0 && showUnread"
               @click="handleRead"/>
+        <Icon class="icon" icon="lucide:mail" width="20" height="20" :title="$t('markAsUnread')"
+              v-if="getSelectedMailsIds().length > 0 && ['email','archive','spam'].includes(props.type)"
+              @click="handleUnread"/>
+        <Icon class="icon" :icon="props.type === 'archive' ? 'lucide:inbox' : 'lucide:archive'" width="19" height="19"
+              :title="props.type === 'archive' ? $t('moveToInbox') : $t('moveToArchive')"
+              v-if="getSelectedMailsIds().length > 0 && ['email','archive','spam'].includes(props.type)"
+              @click="handleMove(props.type === 'archive' ? 0 : 1)"/>
+        <Icon class="icon" :icon="props.type === 'spam' ? 'lucide:inbox' : 'lucide:shield-alert'" width="19" height="19"
+              :title="props.type === 'spam' ? $t('notSpam') : $t('moveToSpam')"
+              v-if="getSelectedMailsIds().length > 0 && ['email','archive','spam'].includes(props.type)"
+              @click="handleMove(props.type === 'spam' ? 0 : 2)"/>
       </div>
 
       <div class="header-right">
         <span class="email-count" v-if="total">{{ $t('emailCount', {total: total}) }}</span>
       </div>
     </div>
-    <div class="cm-list-tabs" v-if="props.type === 'email'">
+    <div class="cm-list-tabs" v-if="['email','archive','spam'].includes(props.type)">
       <button type="button" :class="{ active: listTab === 'all' }" @click="listTab = 'all'">{{ $t('all') }}</button>
       <button type="button" :class="{ active: listTab === 'unread' }" @click="listTab = 'unread'">{{ $t('unreadTab') }}</button>
     </div>
@@ -167,7 +178,7 @@
               </div>
             </template>
           </el-dropdown-item>
-          <el-dropdown-item v-if="['email'].includes(props.type)" @click="emailRead(rightClickEmail.emailId)" >
+          <el-dropdown-item v-if="['email','archive','spam'].includes(props.type)" @click="emailRead(rightClickEmail.emailId)" >
             <template #default>
               <div class="right-dropdown-item">
                 <Icon icon="lucide:mail-open" width="20" height="20" />
@@ -175,7 +186,39 @@
               </div>
             </template>
           </el-dropdown-item>
-          <el-dropdown-item v-if="['email','star'].includes(props.type)" @click="openReply(rightClickEmail)">
+          <el-dropdown-item v-if="['email','archive','spam'].includes(props.type)" @click="markUnread(rightClickEmail)">
+            <template #default>
+              <div class="right-dropdown-item">
+                <Icon icon="lucide:mail" width="20" height="20" />
+                <span>{{t('markAsUnread')}}</span>
+              </div>
+            </template>
+          </el-dropdown-item>
+          <el-dropdown-item v-if="['email','archive','spam','star'].includes(props.type) && rightClickEmail.type === 0 && rightClickEmail.folder !== 1" @click="moveOne(rightClickEmail, 1)">
+            <template #default>
+              <div class="right-dropdown-item">
+                <Icon icon="lucide:archive" width="20" height="20" />
+                <span>{{t('moveToArchive')}}</span>
+              </div>
+            </template>
+          </el-dropdown-item>
+          <el-dropdown-item v-if="['archive','spam','star'].includes(props.type) && rightClickEmail.type === 0 && rightClickEmail.folder !== 0" @click="moveOne(rightClickEmail, 0)">
+            <template #default>
+              <div class="right-dropdown-item">
+                <Icon icon="lucide:inbox" width="20" height="20" />
+                <span>{{t('moveToInbox')}}</span>
+              </div>
+            </template>
+          </el-dropdown-item>
+          <el-dropdown-item v-if="['email','archive','star'].includes(props.type) && rightClickEmail.type === 0 && rightClickEmail.folder !== 2" @click="moveOne(rightClickEmail, 2)">
+            <template #default>
+              <div class="right-dropdown-item">
+                <Icon icon="lucide:shield-alert" width="20" height="20" />
+                <span>{{t('moveToSpam')}}</span>
+              </div>
+            </template>
+          </el-dropdown-item>
+          <el-dropdown-item v-if="['email','star','archive','spam'].includes(props.type)" @click="openReply(rightClickEmail)">
             <template #default>
               <div class="right-dropdown-item">
                 <Icon icon="lucide:reply" width="19" height="19"  />
@@ -183,7 +226,7 @@
               </div>
             </template>
           </el-dropdown-item>
-          <el-dropdown-item v-if="['email','send', 'star'].includes(props.type)" @click="openForward(rightClickEmail)">
+          <el-dropdown-item v-if="['email','send', 'star','archive','spam'].includes(props.type)" @click="openForward(rightClickEmail)">
             <template #default>
               <div class="right-dropdown-item">
                 <Icon icon="lucide:forward" width="19" height="19"  />
@@ -191,7 +234,7 @@
               </div>
             </template>
           </el-dropdown-item>
-          <el-dropdown-item v-if="['email','send', 'star'].includes(props.type)" @click="starChange(rightClickEmail)">
+          <el-dropdown-item v-if="['email','send', 'star','archive','spam'].includes(props.type)" @click="starChange(rightClickEmail)">
             <template #default>
               <div class="right-dropdown-item">
                 <Icon icon="lucide:star" width="19" height="19"/>
@@ -249,6 +292,7 @@ import {fromNow} from "@/utils/day.js";
 import {useI18n} from "vue-i18n";
 import {EmailUnreadEnum} from "@/enums/email-enum.js";
 import { UseVirtualList } from '@vueuse/components'
+import {emailUnread, emailMove} from "@/request/email.js";
 import { useScroll } from '@vueuse/core'
 
 const props = defineProps({
@@ -404,7 +448,7 @@ const { arrivedState } = useScroll(scrollbarRef, {
 
 
 const list = computed(() => {
-  const rows = (props.type === 'email' && listTab.value === 'unread')
+  const rows = (['email','archive','spam'].includes(props.type) && listTab.value === 'unread')
     ? emailList.filter(item => item.unread === EmailUnreadEnum.UNREAD)
     : emailList
   return [...rows, ...expandList]
@@ -632,6 +676,56 @@ function localRead(emailIds) {
       emailList[index].unread = EmailUnreadEnum.READ;
       emailList[index].checked = false;
     }
+  })
+}
+
+function markUnread(item) {
+  emailUnread([item.emailId]).then(() => {
+    item.unread = EmailUnreadEnum.UNREAD
+    emailStore.markListUnread(item.emailId)
+    ElMessage({message: t('unreadMsg'), type: 'success', plain: true})
+  })
+}
+
+function handleUnread() {
+  const emailIds = getSelectedMailsIds();
+  emailUnread(emailIds).then(() => {
+    emailIds.forEach(id => {
+      const item = emailList.find(e => e.emailId === id)
+      if (item) { item.unread = EmailUnreadEnum.UNREAD; item.checked = false }
+      emailStore.markListUnread(id)
+    })
+    ElMessage({message: t('unreadMsg'), type: 'success', plain: true})
+  })
+}
+
+function moveMsgKey(folder) {
+  return folder === 1 ? 'archivedMsg' : folder === 2 ? 'spamMsg' : 'inboxMsg'
+}
+
+function moveOne(item, folder) {
+  emailMove([item.emailId], folder).then(() => {
+    item.folder = folder
+    if (emailStore.detailMap[item.emailId]) emailStore.detailMap[item.emailId].folder = folder
+    ElMessage({message: t(moveMsgKey(folder)), type: 'success', plain: true})
+    // 星标列表跨文件夹保留；收件箱/归档/垃圾列表中移出当前列表
+    if (['email','archive','spam'].includes(props.type)) {
+      total.value = Math.max(0, total.value - 1)
+      deleteEmail([item.emailId])
+      if (emailStore.contentData.email?.emailId === item.emailId) {
+        emailStore.splitOpen = false
+        emailStore.contentData.email = null
+      }
+    }
+  })
+}
+
+function handleMove(folder) {
+  const emailIds = getSelectedMailsIds();
+  emailMove(emailIds, folder).then(() => {
+    ElMessage({message: t(moveMsgKey(folder)), type: 'success', plain: true})
+    total.value = Math.max(0, total.value - emailIds.length)
+    deleteEmail(emailIds)
   })
 }
 

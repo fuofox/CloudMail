@@ -7,6 +7,9 @@
         <Icon class="icon cm-star-on" @click="changeStar" v-if="email.isStar" icon="lucide:star-filled" width="20" height="20"/>
         <Icon class="icon" @click="changeStar" v-else icon="lucide:star" width="18.5" height="18.5"/>
       </span>
+      <Icon class="icon" v-if="email.type === 0 && emailStore.contentData.delType === 'logic' && email.folder !== 1" icon="lucide:archive" width="18" height="18" :title="$t('moveToArchive')" @click="moveCurrent(1)"/>
+      <Icon class="icon" v-if="email.type === 0 && emailStore.contentData.delType === 'logic' && email.folder !== 0" icon="lucide:inbox" width="19" height="19" :title="$t('moveToInbox')" @click="moveCurrent(0)"/>
+      <Icon class="icon" v-if="email.type === 0 && emailStore.contentData.delType === 'logic' && email.folder !== 2" icon="lucide:shield-alert" width="18" height="18" :title="$t('moveToSpam')" @click="moveCurrent(2)"/>
       <Icon class="icon" v-if="emailStore.contentData.showReply" v-perm="'email:send'"  @click="openReply" icon="lucide:reply" width="19" height="19" />
       <Icon class="icon" v-if="emailStore.contentData.showReply" v-perm="'email:send'"  @click="openForward" icon="lucide:forward" width="20" height="20" />
       <span class="cm-toolbar-spacer"></span>
@@ -17,6 +20,7 @@
             <el-dropdown-item @click="copyText(email.sendEmail)"><Icon icon="lucide:copy" width="16" height="16" />&nbsp;{{ $t('copyAddress') }}</el-dropdown-item>
             <el-dropdown-item v-if="email.code" @click="copyText(email.code)"><Icon icon="lucide:key-round" width="16" height="16" />&nbsp;{{ $t('copyCode') }}</el-dropdown-item>
             <el-dropdown-item @click="markReadNow"><Icon icon="lucide:mail-open" width="16" height="16" />&nbsp;{{ $t('markAsRead') }}</el-dropdown-item>
+            <el-dropdown-item v-if="email.type === 0" @click="markUnreadNow"><Icon icon="lucide:mail" width="16" height="16" />&nbsp;{{ $t('markAsUnread') }}</el-dropdown-item>
           </el-dropdown-menu>
         </template>
       </el-dropdown>
@@ -128,7 +132,7 @@ import ShadowHtml from '@/components/shadow-html/index.vue'
 import {computed, reactive, ref, watch, onMounted, onUnmounted, nextTick} from "vue";
 import {useRouter} from 'vue-router'
 import {ElMessage, ElMessageBox} from 'element-plus'
-import {emailDelete, emailRead} from "@/request/email.js";
+import {emailDelete, emailRead, emailUnread, emailMove} from "@/request/email.js";
 import {Icon} from "@iconify/vue";
 import {useEmailStore} from "@/store/email.js";
 import {useAccountStore} from "@/store/account.js";
@@ -192,6 +196,27 @@ function markReadNow() {
   email.value.unread = EmailUnreadEnum.READ
   emailStore.markListRead(email.value.emailId)
   emailRead([email.value.emailId])
+}
+function markUnreadNow() {
+  if (!email.value?.emailId) return
+  const emailId = email.value.emailId
+  emailUnread([emailId]).then(() => {
+    email.value.unread = EmailUnreadEnum.UNREAD
+    emailStore.markListUnread(emailId)
+    ElMessage({message: t('unreadMsg'), type: 'success', plain: true})
+    handleBack()
+  })
+}
+function moveCurrent(folder) {
+  if (!email.value?.emailId) return
+  const emailId = email.value.emailId
+  emailMove([emailId], folder).then(() => {
+    email.value.folder = folder
+    if (emailStore.detailMap[emailId]) emailStore.detailMap[emailId].folder = folder
+    ElMessage({message: t(folder === 1 ? 'archivedMsg' : folder === 2 ? 'spamMsg' : 'inboxMsg'), type: 'success', plain: true})
+    if (emailStore.contentData.source !== 'star') emailStore.deleteIds = [emailId]
+    handleBack()
+  })
 }
 function toggleFullscreen() {
   if (document.fullscreenElement) document.exitFullscreen()

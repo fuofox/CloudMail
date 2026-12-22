@@ -45,6 +45,7 @@ const emailService = {
 			searchType,
 			startDate,
 			endDate,
+			folder,
 		} = params;
 
 		size = Number(size);
@@ -54,6 +55,10 @@ const emailService = {
 		accountId = Number(accountId);
 		allReceive = Number(allReceive);
 		full = Number(full);
+		folder = Number(folder);
+		if (![emailConst.folder.INBOX, emailConst.folder.ARCHIVE, emailConst.folder.SPAM].includes(folder)) {
+			folder = emailConst.folder.INBOX;
+		}
 
 		if (isNaN(type)) {
 			type = 0;
@@ -93,6 +98,7 @@ const emailService = {
 			searchType,
 			startDate,
 			endDate,
+			folder,
 		});
 		const countFilters = this.emailListFilters({
 			userId,
@@ -104,6 +110,7 @@ const emailService = {
 			searchType,
 			startDate,
 			endDate,
+			folder,
 		});
 		const columns = full ? emailListColumns : emailBriefColumns;
 
@@ -151,6 +158,7 @@ const emailService = {
 				eq(email.userId, userId),
 				eq(email.type, type),
 				eq(email.isDel, isDel.NORMAL),
+				eq(email.folder, type === emailConst.type.RECEIVE ? folder : emailConst.folder.INBOX),
 				allReceive ? undefined : eq(email.accountId, accountId)
 			))
 			.orderBy(desc(email.emailId)).limit(1).get();
@@ -225,12 +233,15 @@ const emailService = {
 		searchType,
 		startDate,
 		endDate,
+		folder = emailConst.folder.INBOX,
 	}) {
 		const conditions = [
 			eq(email.userId, userId),
 			eq(email.type, type),
 			eq(email.isDel, isDel.NORMAL),
 			eq(account.isDel, isDel.NORMAL),
+			// fork：收件按 folder 分收件箱/归档/垃圾；发件恒为 INBOX
+			eq(email.folder, type === emailConst.type.RECEIVE ? folder : emailConst.folder.INBOX),
 		];
 		if (!allReceive) {
 			conditions.push(eq(email.accountId, accountId));
@@ -1522,6 +1533,69 @@ const emailService = {
 	async read(c, params, userId) {
 		const { emailIds } = params;
 		await orm(c).update(email).set({ unread: emailConst.unread.READ }).where(and(eq(email.userId, userId), inArray(email.emailId, emailIds)));
+	},
+
+	// fork 新增：标为未读（单个/批量，与 read 同模式，校验归属）
+	async unread(c, params, userId) {
+		const emailIds = this.normalizeIds(params?.emailIds);
+		if (!emailIds.length) return;
+		await orm(c).update(email).set({ unread: emailConst.unread.UNREAD })
+			.where(and(eq(email.userId, userId), inArray(email.emailId, emailIds))).run();
+	},
+
+	// fork 新增：移动到收件箱/归档/垃圾（仅收件，校验归属）
+	async moveFolder(c, params, userId) {
+		const emailIds = this.normalizeIds(params?.emailIds);
+		const folder = Number(params?.folder);
+		if (!emailIds.length) return;
+		if (![emailConst.folder.INBOX, emailConst.folder.ARCHIVE, emailConst.folder.SPAM].includes(folder)) {
+			throw new BizError('invalid folder');
+		}
+		await orm(c).update(email).set({ folder })
+			.where(and(
+				eq(email.userId, userId),
+				eq(email.type, emailConst.type.RECEIVE),
+				inArray(email.emailId, emailIds)))
+			.run();
+	},
+
+	normalizeIds(value) {
+		const list = Array.isArray(value) ? value : String(value ?? '').split(',');
+		return [...new Set(list.map(Number).filter(id => Number.isInteger(id) && id > 0))];
+	},
+
+	// fork 新增：当前用户存储统计。正文按 text+content 的 UTF-8 字节数（CAST AS BLOB 后 LENGTH），
+	// 附件按 attachments.size 合计。口径：未物理删除的邮件（is_del=0）。
+	async storageStats(c, userId) {
+		const emailRow = await orm(c).select({
+			total: count(),
+			receiveTotal: sql`SUM(CASE WHEN ${email.type} = ${emailConst.type.RECEIVE} THEN 1 ELSE 0 END)`,
+			sendTotal: sql`SUM(CASE WHEN ${email.type} = ${emailConst.type.SEND} THEN 1 ELSE 0 END)`,
+			unreadTotal: sql`SUM(CASE WHEN ${email.type} = ${emailConst.type.RECEIVE} AND ${email.folder} = ${emailConst.folder.INBOX} AND ${email.unread} = ${emailConst.unread.UNREAD} THEN 1 ELSE 0 END)`,
+			archiveTotal: sql`SUM(CASE WHEN ${email.folder} = ${emailConst.folder.ARCHIVE} THEN 1 ELSE 0 END)`,
+			spamTotal: sql`SUM(CASE WHEN ${email.folder} = ${emailConst.folder.SPAM} THEN 1 ELSE 0 END)`,
+			bodyBytes: sql`COALESCE(SUM(LENGTH(CAST(COALESCE(${email.text}, '') AS BLOB)) + LENGTH(CAST(COALESCE(${email.content}, '') AS BLOB))), 0)`,
+		}).from(email).where(and(eq(email.userId, userId), eq(email.isDel, isDel.NORMAL))).get();
+
+		const attRow = await orm(c).select({
+			attTotal: count(),
+			attBytes: sql`COALESCE(SUM(COALESCE(${att.size}, 0)), 0)`,
+		}).from(att).where(eq(att.userId, userId)).get();
+
+		const bodyBytes = Number(emailRow?.bodyBytes || 0);
+		const attBytes = Number(attRow?.attBytes || 0);
+		return {
+			emailTotal: Number(emailRow?.total || 0),
+			receiveTotal: Number(emailRow?.receiveTotal || 0),
+			sendTotal: Number(emailRow?.sendTotal || 0),
+			unreadTotal: Number(emailRow?.unreadTotal || 0),
+			archiveTotal: Number(emailRow?.archiveTotal || 0),
+			spamTotal: Number(emailRow?.spamTotal || 0),
+			bodyBytes,
+			attTotal: Number(attRow?.attTotal || 0),
+			attBytes,
+			totalBytes: bodyBytes + attBytes,
+		};
 	}
 };
 

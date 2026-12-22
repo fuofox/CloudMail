@@ -32,6 +32,7 @@ export const emailBriefColumns = {
 	status: email.status,
 	message: email.message,
 	unread: email.unread,
+	folder: email.folder,
 	createTime: email.createTime,
 	isDel: email.isDel,
 	content: sql`CASE WHEN trim(coalesce(${email.text}, '')) != '' THEN NULL ELSE ${sqlStripWhitespace(email.content)} END`.as('content'),
