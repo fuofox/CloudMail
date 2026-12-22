@@ -3,11 +3,26 @@
     <div class="loading" :class="firstLoading ? 'loading-show' : 'loading-hide'">
       <loading/>
     </div>
-    <el-scrollbar class="scroll" v-if="!firstLoading">
+    <div class="sys-layout" v-if="!firstLoading">
+      <div class="sys-topbar">
+        <el-input v-model="settingSearch" class="sys-search" clearable
+                  :placeholder="$t('searchSettings')" @input="onSettingSearch">
+          <template #prefix><Icon icon="lucide:search" width="16" height="16"/></template>
+        </el-input>
+      </div>
+      <div class="sys-wrap">
+        <nav class="sys-subnav">
+          <div v-for="g in settingGroups" :key="g.key" class="sys-nav-item"
+               :class="{on: activeGroup === g.key}" @click="activeGroup = g.key">
+            <Icon :icon="g.icon" width="18" height="18"/>
+            <span>{{ $t(g.labelKey) }}</span>
+          </div>
+        </nav>
+    <el-scrollbar class="scroll">
       <div class="scroll-body">
         <div class="card-grid">
           <!-- Basic Settings Card -->
-          <div class="settings-card">
+          <div v-show="activeGroup === 'basic'" class="settings-card">
             <div class="card-title">{{ $t('websiteSetting') }}</div>
             <div class="card-content">
               <div class="setting-item">
@@ -87,7 +102,7 @@
           </div>
 
           <!-- Personalization Settings Card -->
-          <div class="settings-card">
+          <div v-show="activeGroup === 'appearance'" class="settings-card">
             <div class="card-title">{{ $t('customization') }}</div>
             <div class="card-content">
               <div class="setting-item">
@@ -98,6 +113,10 @@
                     <Icon icon="lsicon:edit-outline" width="16" height="16"/>
                   </el-button>
                 </div>
+              </div>
+              <div class="setting-item theme-item">
+                <div class="title-item"><span>{{ $t('themeStyle') }}</span></div>
+                <div><ThemeSelector/></div>
               </div>
               <div class="setting-item">
                 <div class="title-item"><span>{{ $t('loginBoxOpacity') }}</span></div>
@@ -136,7 +155,7 @@
           </div>
 
           <!-- Email Sending Settings Card -->
-          <div class="settings-card">
+          <div v-show="activeGroup === 'mail'" class="settings-card">
             <div class="card-title">{{ $t('emailSetting') }}</div>
             <div class="card-content">
               <div class="setting-item">
@@ -220,7 +239,7 @@
             </div>
           </div>
 
-          <div class="settings-card">
+          <div v-show="activeGroup === 'push'" class="settings-card">
             <div class="card-title">{{ $t('emailPush') }}</div>
             <div class="card-content">
               <div class="setting-item">
@@ -263,7 +282,7 @@
           </div>
 
           <!-- Object Storage Card -->
-          <div class="settings-card">
+          <div v-show="activeGroup === 'oss'" class="settings-card">
             <div class="card-title">{{ $t('oss') }}</div>
             <div class="card-content">
               <div class="setting-item">
@@ -290,7 +309,7 @@
           </div>
 
           <!-- Turnstile Verification Card -->
-          <div class="settings-card">
+          <div v-show="activeGroup === 'security'" class="settings-card">
             <div class="card-title">{{ $t('turnstileSetting') }}</div>
             <div class="card-content">
               <div class="setting-item">
@@ -371,7 +390,7 @@
             </div>
           </div>
 
-          <div class="settings-card">
+          <div v-show="activeGroup === 'notice'" class="settings-card">
             <div class="card-title">{{ $t('noticeTitle') }}</div>
             <div class="card-content">
               <div class="setting-item">
@@ -394,7 +413,7 @@
             </div>
           </div>
 
-          <div class="settings-card">
+          <div v-show="activeGroup === 'security'" class="settings-card">
             <div class="card-title">Workers AI</div>
             <div class="card-content">
               <div class="setting-item">
@@ -416,7 +435,7 @@
           </div>
 
           <!-- OAuth Login Card -->
-          <div class="settings-card">
+          <div v-show="activeGroup === 'security'" class="settings-card">
             <div class="card-title">{{ $t('oauthLogin') }}</div>
             <div class="card-content">
               <div class="setting-item" v-for="p in oauthPlatforms" :key="p.key">
@@ -435,7 +454,7 @@
             </div>
           </div>
 
-          <div class="settings-card about">
+          <div v-show="activeGroup === 'notice'" class="settings-card about">
             <div class="card-title">{{ $t('about') }}</div>
             <div class="card-content">
               <div class="concerning-item">
@@ -922,6 +941,8 @@ Authorization: &lt;secret&gt;</pre>
         <el-button type="primary" style="width: 100%;" :loading="settingLoading" @click="saveAiCodeFilter">{{ $t('save') }}</el-button>
       </el-dialog>
     </el-scrollbar>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -938,6 +959,7 @@ import {storeToRefs} from "pinia";
 import {debounce} from 'lodash-es'
 import {isDomain, isEmail, isIpUrl} from "@/utils/verify-utils.js";
 import loading from "@/components/loading/index.vue";
+import ThemeSelector from "@/components/theme-selector/index.vue";
 import {getTextWidth} from "@/utils/text.js";
 import {fileToBase64} from "@/utils/file-utils.js"
 import {useI18n} from 'vue-i18n';
@@ -952,6 +974,54 @@ const hasUpdate = ref(false)
 let getUpdateErrorCount = 1;
 const {t, locale} = useI18n();
 const firstLoading = ref(true)
+// 系统设置左侧二级导航（方案1整合）
+const settingGroups = [
+  {key: 'basic', labelKey: 'websiteSetting', icon: 'lucide:settings'},
+  {key: 'appearance', labelKey: 'customization', icon: 'lucide:palette'},
+  {key: 'mail', labelKey: 'emailSetting', icon: 'lucide:mail'},
+  {key: 'push', labelKey: 'emailPush', icon: 'lucide:bell'},
+  {key: 'oss', labelKey: 'oss', icon: 'lucide:database'},
+  {key: 'security', labelKey: 'securityLogin', icon: 'lucide:shield'},
+  {key: 'notice', labelKey: 'noticeTitle', icon: 'lucide:megaphone'},
+]
+const activeGroup = ref('basic')
+const settingSearch = ref('')
+// 搜索索引：关键词 -> 分组（命中后切组并高亮对应行）
+const settingSearchIndex = [
+  {group: 'basic', keys: ['websiteReg','loginDomain','regKey','addAccount','multipleEmail','syncDelete','emailPrefix']},
+  {group: 'appearance', keys: ['customization','websiteTitle','themeStyle','loginBoxOpacity','loginBackground']},
+  {group: 'mail', keys: ['receiveEmail','autoRefresh','sendEmail','noRecipientTitle','resendToken','cloudflareEmailSending','blackList','autoClean']},
+  {group: 'push', keys: ['emailPush','tgBot','otherEmail','webhook','forwardingRules']},
+  {group: 'oss', keys: ['oss','s3Configuration','storageType']},
+  {group: 'security', keys: ['securityLogin','turnstileSetting','signUpVerification','loginVerification','addEmailVerification','codeRecognition','oauthLogin']},
+  {group: 'notice', keys: ['noticeTitle','noticePopup','popUp','about','version','community','support','help']},
+]
+let searchHighlightTimer = null
+function onSettingSearch(value) {
+  const q = (value || '').trim().toLowerCase()
+  if (!q) return
+  const extra = {token: 'mail', resend: 'mail', '主题': 'appearance', theme: 'appearance', oauth: 'security', turnstile: 'security', ai: 'security', s3: 'oss', r2: 'oss', telegram: 'push', tg: 'push'}
+  let group = extra[q]
+  if (!group) {
+    for (const entry of settingSearchIndex) {
+      if (entry.keys.some(k => t(k).toLowerCase().includes(q) || k.toLowerCase().includes(q))) { group = entry.group; break }
+    }
+  }
+  if (!group) return
+  activeGroup.value = group
+  nextTick(() => {
+    const rows = document.querySelectorAll('.sys-wrap .setting-item, .sys-wrap .concerning-item')
+    for (const row of rows) {
+      if (row.offsetParent !== null && row.textContent.toLowerCase().includes(q)) {
+        row.scrollIntoView({block: 'center', behavior: 'smooth'})
+        row.classList.add('setting-highlight')
+        clearTimeout(searchHighlightTimer)
+        searchHighlightTimer = setTimeout(() => row.classList.remove('setting-highlight'), 1800)
+        break
+      }
+    }
+  })
+}
 const settingReady = ref(false)
 const backgroundImage = ref('')
 const localUpShow = ref(false)
@@ -2270,5 +2340,39 @@ form .el-button {
 
 <style>
 .el-popper.is-dark {
+}
+
+/* 系统设置二级导航布局（方案1） */
+.sys-layout { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.sys-topbar { display: flex; justify-content: flex-end; padding: 14px 20px 0; }
+.sys-search { width: 320px; max-width: 100%; }
+.sys-wrap { flex: 1; display: flex; min-height: 0; }
+.sys-subnav {
+  width: 196px; flex: 0 0 auto; padding: 18px 12px;
+  border-right: 1px solid var(--el-border-color);
+  display: flex; flex-direction: column; gap: 2px; overflow-y: auto;
+}
+.sys-nav-item {
+  display: flex; align-items: center; gap: 10px;
+  padding: 10px 12px; border-radius: 9px; cursor: pointer;
+  color: var(--el-text-color-regular); transition: background .15s, color .15s;
+  white-space: nowrap;
+}
+.sys-nav-item:hover { background: var(--el-fill-color-light); }
+.sys-nav-item.on { background: var(--el-color-primary); color: #fff; font-weight: 600; }
+.sys-wrap .scroll { flex: 1; min-width: 0; }
+.setting-item.setting-highlight, .concerning-item.setting-highlight {
+  background: var(--el-color-warning-light-9, #fdf6ec);
+  outline: 1px solid var(--el-color-warning-light-5, #f3d19e);
+  border-radius: 8px; transition: background .3s;
+}
+.theme-item > div:last-child { justify-items: stretch; }
+@media (max-width: 820px) {
+  .sys-wrap { flex-direction: column; }
+  .sys-subnav {
+    width: 100%; flex-direction: row; overflow-x: auto; overflow-y: hidden;
+    padding: 10px 12px; border-right: 0; border-bottom: 1px solid var(--el-border-color);
+  }
+  .sys-search { width: 100%; }
 }
 </style>

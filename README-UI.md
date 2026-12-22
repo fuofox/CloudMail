@@ -150,3 +150,14 @@ git push origin main
   阅读工具栏文件夹/标签下拉。
 - 取舍：规则只作用于新收邮件，不回溯已有邮件；转发动作受 Cloudflare Email Routing
   目标地址验证限制（未验证地址转发会失败并记日志）；标签视图跨文件夹，文件夹视图只看该文件夹。
+
+## 系统设置整合（2026-12-22，预览方案1）
+
+- 系统设置页改为左侧二级导航：基本设置 / 外观设置（原个性化设置改名）/ 邮件设置 /
+  邮件推送 / 对象存储 / 安全登录（合并 Turnstile 人机验证、Workers AI、OAuth2 三张卡）/
+  系统公告（含关于）。点击分组右侧只显示该组；窄屏（≤820px）二级导航横向滚动。
+- 顶部搜索设置项：按 i18n 标签与关键词（Token/主题/OAuth/Turnstile/S3/Telegram 等）匹配，
+  自动切换到对应分组、滚动定位并高亮该行约 1.8 秒。
+- 外观设置新增「主题样式」行，复用个人设置的 ThemeSelector（5 套主题）；其余设置项与
+  功能全部保留，后端 API 未改。改名同步 i18n：customization=外观设置/Appearance，
+  新增 securityLogin=安全登录/Security & Login、searchSettings 搜索占位文案。
