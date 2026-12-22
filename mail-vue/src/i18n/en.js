@@ -406,6 +406,8 @@ const en = {
     collapseNav: 'Collapse navigation',
     expandNav: 'Expand navigation',
     unreadTab: 'Unread',
+    receivedTab: 'Received',
+    sentTab: 'Sent',
     codeDetected: 'Verification code detected',
     codeCopyHint: 'Click to copy; read state unchanged',
     remoteImagesBlocked: 'Remote images blocked for privacy',

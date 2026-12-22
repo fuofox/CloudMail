@@ -16,6 +16,8 @@
                  @refresh-success="onRefreshSuccess"
                  @right-search="rightSearch"
                  :highlight-text="allEmailStore.searchParams.text"
+                 :direction-tab="allEmailStore.searchParams.status"
+                 @direction-change="onDirectionChange"
                  :type="'all-email'"
 
     >
@@ -191,6 +193,11 @@ function batchDelete() {
   })
 }
 
+function onDirectionChange(direction) {
+  if (allEmailStore.searchParams.status === direction) return
+  allEmailStore.setSearchParams({status: direction})
+}
+
 function rightSearch(type, value) {
   const typeMap = {name: 'sender', user: 'user', account: 'account'}
   allEmailStore.setSearchParams({
@@ -217,7 +224,7 @@ function getEmailList(emailId, size) {
     size,
     full,
     timeSort: params.timeSort,
-    type: search.status || 'all',
+    type: search.status || 'receive',
     text: search.text,
     searchType: search.type,
     startDate: search.startDate,

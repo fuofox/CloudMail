@@ -406,6 +406,8 @@ const zh = {
     collapseNav: '收起导航栏',
     expandNav: '展开导航栏',
     unreadTab: '未读',
+    receivedTab: '已收件',
+    sentTab: '已发件',
     codeDetected: '检测到验证码',
     codeCopyHint: '点击复制，不改变已读状态',
     remoteImagesBlocked: '为保护隐私，已屏蔽远程图片',

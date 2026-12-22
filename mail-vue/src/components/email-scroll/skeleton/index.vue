@@ -50,14 +50,6 @@
                 </template>
               </el-skeleton>
             </div>
-            <div class="account">
-              <el-skeleton animated>
-                <template #template>
-                  <el-skeleton-item variant="text"
-                                    style="width: 180px;margin-right: 5px;height: 1rem;margin-bottom: 4px;"/>
-                </template>
-              </el-skeleton>
-            </div>
             <div class="del-status" v-if="item.isDel">
               <el-tag type="danger" size="small">{{ $t('deleted') }}</el-tag>
             </div>

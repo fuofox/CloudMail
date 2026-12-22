@@ -7,7 +7,7 @@ export const useAllEmailStore = defineStore('all-email', {
             type: 'subject',
             startDate: '',
             endDate: '',
-            status: 'all',
+            status: 'receive',
         },
     }),
     actions: {

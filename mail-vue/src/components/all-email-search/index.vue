@@ -120,7 +120,7 @@ const searchRef = ref(null)
 const inputRef = ref(null)
 const searchText = ref('')
 const searchType = ref('subject')
-const mailStatus = ref('all')
+const mailStatus = ref('receive')
 const startDate = ref('')
 const endDate = ref('')
 const visible = ref(false)
@@ -142,7 +142,8 @@ const savedSearchSummary = computed(() => {
   if (text) {
     parts.push(`${t(fieldKeys[params.type] || fieldKeys.subject)}:${text}`)
   }
-  if (params.status && params.status !== 'all') {
+  // 已收件/已发件由列表上方页签呈现，搜索摘要只提示已删除/无人收件等特殊状态
+  if (params.status === 'delete' || params.status === 'noone') {
     parts.push(statusOptions.value.find(option => option.value === params.status)?.label || '')
   }
   if (params.startDate && params.endDate) {
@@ -279,13 +280,13 @@ function handleSearch() {
 function handleReset() {
   searchText.value = ''
   searchType.value = 'subject'
-  mailStatus.value = 'all'
+  mailStatus.value = 'receive'
   startDate.value = ''
   endDate.value = ''
   allEmailStore.setSearchParams({
     text: '',
     type: 'subject',
-    status: 'all',
+    status: 'receive',
     startDate: '',
     endDate: '',
   })

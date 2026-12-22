@@ -60,6 +60,10 @@
       <button type="button" :class="{ active: listTab === 'all' }" @click="listTab = 'all'">{{ $t('all') }}</button>
       <button type="button" :class="{ active: listTab === 'unread' }" @click="listTab = 'unread'">{{ $t('unreadTab') }}</button>
     </div>
+    <div class="cm-list-tabs" v-if="props.type === 'all-email'">
+      <button type="button" :class="{ active: directionTab === 'receive' }" @click="emit('direction-change', 'receive')">{{ $t('receivedTab') }}</button>
+      <button type="button" :class="{ active: directionTab === 'send' }" @click="emit('direction-change', 'send')">{{ $t('sentTab') }}</button>
+    </div>
 
     <div ref="scroll" class="scroll">
       <UseVirtualList ref="scrollbarRef"
@@ -142,13 +146,7 @@
                       <span>
                         <Icon icon="lucide:user" width="20" height="20"/>
                       </span>
-                      <span v-html="item.userEmailHtml"></span>
-                    </div>
-                    <div class="account">
-                      <span>
-                        <Icon icon="lucide:mail" width="20" height="20"/>
-                      </span>
-                      <span v-html="item.accountEmailHtml"></span>
+                      <span v-html="item.ownerInfoHtml"></span>
                     </div>
                   </div>
                 </div>
@@ -411,10 +409,14 @@ const props = defineProps({
   highlightText: {
     type: String,
     default: ''
+  },
+  directionTab: {
+    type: String,
+    default: 'receive'
   }
 })
 
-const emit = defineEmits(['jump', 'refresh-before', 'refresh-success', 'delete-draft', 'right-search'])
+const emit = defineEmits(['jump', 'refresh-before', 'refresh-success', 'delete-draft', 'right-search', 'direction-change'])
 
 const {t} = useI18n()
 const settingStore = useSettingStore()
@@ -544,7 +546,7 @@ function senderInitial(item) {
 
 const itemHeight = computed(() => {
     if (props.type === 'all-email') {
-      return isNarrow.value ? 132 : 65;
+      return isNarrow.value ? 110 : 65;
     } else  {
       return isNarrow.value ? 83 : 48;
     }
@@ -1191,6 +1193,13 @@ function applyHighlight(email) {
   email.listHtml = renderHighlight(email.listText || email.text);
   email.userEmailHtml = renderHighlight(email.userEmail);
   email.accountEmailHtml = renderHighlight(email.type === 0 ? email.toEmail : email.sendEmail);
+  // 所属信息只显示一行：用户邮箱与账号邮箱相同时不重复，不同则以「用户 · 账号」一行呈现
+  const accountAddr = email.type === 0 ? email.toEmail : email.sendEmail;
+  const sameAddr = email.userEmail && accountAddr
+    && email.userEmail.trim().toLowerCase() === accountAddr.trim().toLowerCase();
+  email.ownerInfoHtml = sameAddr || !accountAddr
+    ? email.userEmailHtml
+    : (email.userEmail ? `${email.userEmailHtml} · ${email.accountEmailHtml}` : email.accountEmailHtml);
 }
 
 watch(() => props.highlightText, () => {
@@ -1346,7 +1355,7 @@ function renderHighlight(value) {
   &.all-email {
     height: 65px;
     @media (max-width: 1366px) {
-      height: 132px;
+      height: 110px;
     }
   }
   .user-info {
@@ -1763,7 +1772,7 @@ ul {
 .email-container.cm-narrow {
   :deep(.email-row) {
     height: 83px;
-    &.all-email { height: 132px; }
+    &.all-email { height: 110px; }
 
     .all-email-checkbox {
       justify-content: center;
