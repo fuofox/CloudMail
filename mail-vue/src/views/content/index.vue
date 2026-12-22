@@ -67,8 +67,8 @@
       <el-tooltip effect="dark" placement="bottom" :show-after="300" :content="embedded ? $t('closeReading') : $t('backToList')">
         <Icon class="icon" :icon="embedded ? 'lucide:x' : 'lucide:chevron-left'" width="20" height="20" @click="handleBack" />
       </el-tooltip>
-      <span class="cm-toolbar-spacer"></span>
       <template v-if="emailStore.contentData.showReply">
+        <span class="cm-toolbar-divider"></span>
         <el-tooltip effect="dark" placement="bottom" :show-after="300" :content="$t('reply')">
           <button type="button" class="cm-toolbar-reply" v-perm="'email:send'" @click="openReply">
             <Icon icon="lucide:reply" width="17" height="17" /> {{ $t('reply') }}
