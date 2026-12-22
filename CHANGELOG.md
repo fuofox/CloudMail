@@ -1,10 +1,22 @@
 # 更新日志
 
-镜像标签与本节版本号一一对应：`ghcr.io/kxx4988/cloud-mail-imap:v0.2.33`
+镜像标签与本节版本号一一对应：`ghcr.io/kxx4988/cloud-mail-imap:v0.2.34`
 
 > **发布规范**：每个 tag 的说明必须写清「这版做了什么」，禁止只写版本号。
 > 格式为 `vX.Y.Z — 一句话摘要` + 空行 + 变更要点列表；摘要要能让人只翻 GitHub Tags 页面就看懂。
 > 同时在本文件追加同一条目，两者内容一致。
+
+## v0.2.34 — 兼容国内客户端拉信（XLIST + UID 通配搜索）
+
+- 补丁 29：CAPABILITY 补 XLIST / SPECIAL-USE / CHILDREN，server 新增 XLIST 命令
+  （复用 LIST 结果、响应行首 * LIST → * XLIST），并让 parseListArgs 容忍尾部 RETURN (...)
+  → 网易邮箱大师 / QQ 邮箱 App 初始化可识别特殊文件夹
+- 修 UID SEARCH UID 1:* 返回空搜索：src/adapters.js 的 inUidSet 把上界 "*" 视为 Infinity
+  （旧实现 Number("*")=NaN 直接跳过，客户端收到空 * SEARCH 后不再发 UID FETCH）
+- 新增 scripts/verify-domestic-clients.mjs 18 项真实 socket 自检；verify-search 补 4 条通配断言；
+  门禁 268 → 290 项
+- 不宣告 AUTH=LOGIN（只实现 AUTHENTICATE PLAIN），LSUB 响应行首保持现状
+- LIST / SELECT / FETCH 与既有客户端行为不变；安装脚本流程与网页端一键命令均未改动
 
 ## v0.2.33 — 新增网关状态心跳上报 + 安装脚本关卡加固
 

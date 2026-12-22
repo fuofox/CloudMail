@@ -1493,4 +1493,105 @@ if (!fs.existsSync(parseTarget)) {
   }
 }
 
-console.log(`[patch] 共应用 ${applied} 组补丁（目标 ≥ 28），IMAP 网关版本 ${PKG_VERSION}`);
+/* ---- 29) 国内客户端兼容：XLIST + SPECIAL-USE/CHILDREN + RETURN 容错（v0.2.34）----
+   网易邮箱大师 / QQ 邮箱 App 按国内服务商（163 / QQ）的 CAPABILITY 习惯初始化：
+   能力列表里有 XLIST 才发 `XLIST "" "*"` 获取特殊文件夹；没有就认定找不到收件箱，
+   表现为「登录成功、发信正常，但不拉收件箱」。
+   本补丁只做加法 + 一处参数容错，不动 handleLsub / LIST / SELECT / FETCH：
+     (a) SERVER_CAPABILITIES 补 XLIST / SPECIAL-USE / CHILDREN
+         （LIST 本就输出 \Sent \Trash \Junk，符合 RFC 6154，只是没宣告）
+     (b) server 分派新增 case "XLIST"：复用 handleList，响应行首 * LIST → * XLIST
+     (c) parseListArgs 剥掉尾部 RETURN (...)：宣告 SPECIAL-USE 后合规客户端可能发
+         `LIST "" "*" RETURN (SPECIAL-USE)`，库只认两参数会把整串当 pattern 导致空列表
+   不宣告 AUTH=LOGIN：当前只实现 AUTHENTICATE PLAIN，避免谎报能力（补丁 12 原则）。 */
+{
+  const cap29 = path.join(distDir, 'chunk-M4JQBSQY.js');
+  const srv29 = path.join(here, '..', 'node_modules', '@rafters', 'mail-imap-server', 'dist', 'index.js');
+  const list29 = path.join(distDir, 'chunk-OKC6C6F4.js');
+
+  // (a) CAPABILITY
+  if (fs.existsSync(cap29)) {
+    const before29a = fs.readFileSync(cap29, 'utf8');
+    let s29a = before29a;
+    if (!s29a.includes('"XLIST"')) {
+      const capAnchor29 = '  "ID",\n  // [S37-auth] 只实现 PLAIN，就只声明 PLAIN\n  "AUTH=PLAIN"';
+      if (s29a.includes(capAnchor29)) {
+        s29a = s29a.replace(capAnchor29, [
+          '  "ID",',
+          '  "XLIST",',
+          '  "SPECIAL-USE",',
+          '  "CHILDREN",',
+          '  // [S37-auth] 只实现 PLAIN，就只声明 PLAIN',
+          '  "AUTH=PLAIN"',
+        ].join('\n'));
+      } else {
+        console.warn('[patch] CAPABILITY 锚点未匹配，需人工检查');
+      }
+    }
+    if (s29a !== before29a) {
+      fs.writeFileSync(cap29, s29a, 'utf8');
+      applied += 1;
+      console.log('[patch] 已应用 CAPABILITY 扩展（XLIST / SPECIAL-USE / CHILDREN）');
+    }
+  }
+
+  // (b) server 命令分派新增 XLIST
+  if (fs.existsSync(srv29)) {
+    const before29b = fs.readFileSync(srv29, 'utf8');
+    let s29b = before29b;
+    if (!s29b.includes('case "XLIST":')) {
+      const lsubAnchor29 = [
+        '      case "LSUB": {',
+        '        if (!state.mailboxId) {',
+        '          return { lines: [formatTagged(tag, "NO", "No mailbox resolved")], disconnect: false };',
+        '        }',
+        '        return {',
+        '          lines: await handleLsub(tag, args, session, state.mailboxId, adapters.mailboxAdapter),',
+        '          disconnect: false',
+        '        };',
+        '      }',
+      ].join('\n');
+      if (s29b.includes(lsubAnchor29)) {
+        s29b = s29b.replace(lsubAnchor29, lsubAnchor29 + '\n' + [
+          '      // [S37-xlist] 国内客户端（网易邮箱大师 / QQ 邮箱）按 XLIST 识别特殊文件夹',
+          '      case "XLIST": {',
+          '        if (!state.mailboxId) {',
+          '          return { lines: [formatTagged(tag, "NO", "No mailbox resolved")], disconnect: false };',
+          '        }',
+          '        const lines = await handleList(tag, args, session, state.mailboxId, adapters.mailboxAdapter);',
+          '        return {',
+          '          lines: lines.map(l => l.startsWith("* LIST ") ? "* XLIST " + l.slice(7) : l),',
+          '          disconnect: false',
+          '        };',
+          '      }',
+        ].join('\n'));
+      } else {
+        console.warn('[patch] XLIST 分派锚点未匹配，需人工检查');
+      }
+    }
+    if (s29b !== before29b) {
+      fs.writeFileSync(srv29, s29b, 'utf8');
+      applied += 1;
+      console.log('[patch] 已应用 XLIST 命令分派');
+    }
+  }
+
+  // (c) parseListArgs 容忍尾部 RETURN (...)
+  if (fs.existsSync(list29)) {
+    const before29c = fs.readFileSync(list29, 'utf8');
+    let s29c = before29c;
+    const trimAnchor29 = 'function parseListArgs(args) {\n  const trimmed = args.trim();';
+    const already29c = 'function parseListArgs(args) {\n  const trimmed = args.trim().replace(';
+    if (s29c.includes(trimAnchor29) && !s29c.includes(already29c)) {
+      s29c = s29c.replace(trimAnchor29,
+        'function parseListArgs(args) {\n  const trimmed = args.trim().replace(/\\s+RETURN\\s+\\([^)]*\\)\\s*$/i, \'\');');
+    }
+    if (s29c !== before29c) {
+      fs.writeFileSync(list29, s29c, 'utf8');
+      applied += 1;
+      console.log('[patch] 已应用 LIST RETURN (...) 容错');
+    }
+  }
+}
+
+console.log(`[patch] 共应用 ${applied} 组补丁（目标 ≥ 29），IMAP 网关版本 ${PKG_VERSION}`);

@@ -281,8 +281,12 @@ function inUidSet(set, uid) {
   for (const r of set || []) {
     if (!r) continue;
     const lo = Number(r.start);
-    const hi = r.end === undefined || r.end === null ? lo : Number(r.end);
-    if (!isFinite(lo) || !isFinite(hi)) continue;
+    if (!isFinite(lo)) continue;
+    // [v0.2.34] RFC 3501 里 "*" 作为上界表示当前邮箱最大 UID（如 UID SEARCH UID 1:*）。
+    // 旧实现 Number("*")=NaN 直接跳过，导致网易邮箱大师 / QQ 邮箱发出 1:* 后收到空 * SEARCH 而不 FETCH。
+    const hi = r.end === '*' ? Infinity
+      : (r.end === undefined || r.end === null ? lo : Number(r.end));
+    if (isNaN(hi)) continue;
     const a = Math.min(lo, hi);
     const b = Math.max(lo, hi);
     if (uid >= a && uid <= b) return true;

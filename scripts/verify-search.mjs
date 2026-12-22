@@ -88,6 +88,11 @@ check('OR 都不命中', !matchCriterion({ type: 'or', left: { type: 'header', f
 check('UID 集合命中', matchCriterion({ type: 'uid', set: [{ start: 90, end: 110 }] }, mail()));
 check('UID 集合不命中', !matchCriterion({ type: 'uid', set: [{ start: 1, end: 50 }] }, mail()));
 check('UID 单值命中', matchCriterion({ type: 'uid', set: [{ start: 100 }] }, mail()));
+// [v0.2.34] 网易邮箱大师 / QQ 邮箱拉信发 UID SEARCH UID 1:*，上界 "*" 不得因 NaN 被跳过
+check('UID 1:* 命中（国内客户端拉信）', matchCriterion({ type: 'uid', set: [{ start: 1, end: '*' }] }, mail()));
+check('UID 1:* 下界之外不命中', !matchCriterion({ type: 'uid', set: [{ start: 101, end: '*' }] }, mail()));
+check('sequence 1:* 同样命中', matchCriterion({ type: 'sequence', set: [{ start: 1, end: '*' }] }, mail()));
+check('数字区间仍严格（UID 1:99 不命中）', !matchCriterion({ type: 'uid', set: [{ start: 1, end: 99 }] }, mail()));
 
 console.log('▶ 语义自洽');
 check('ALL 命中', matchCriterion({ type: 'all' }, mail()));
