@@ -213,3 +213,14 @@ git push origin main
 - 旧路由 /all-users、/role、/invite-code 重定向到
   /system-settings?group=users|permissions|regkey；系统设置分组按
   setting/user/role/reg-key 权限分别显隐，搜索可跳新增分组。
+
+## 导航细节（2026-12-22）
+
+- 导航顶部用户信息区只显示头像+用户名（不再显示邮箱地址）；
+  邮箱切换下拉全部收取时显示默认（主账号）邮箱名，选中单个账号
+  显示该邮箱；下拉旁复制按钮已去除；「撰写邮件」下方「邮件」
+  分组标题已去除（文件夹/标签/管理分组标题保留）。
+- 导航改名依次：收件箱、发件箱、草稿箱、星标箱、已归档、
+  垃圾箱、稍后提醒、收信规则、个人设置（新 i18n 键
+  sentBox/starBox/spamBox，页面标题同步；原 sent/starred/spam
+  键保留给状态/筛选文案）。

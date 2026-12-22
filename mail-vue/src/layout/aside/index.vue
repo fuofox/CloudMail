@@ -9,7 +9,6 @@
         <div class="cm-user-avatar">{{ userInitial }}</div>
         <div class="cm-user-meta">
           <div class="cm-user-name">{{ userStore.user.name || userStore.user.email || settingStore.settings.title }}</div>
-          <div class="cm-user-mail">{{ userStore.user.email }}</div>
         </div>
         <button class="cm-icon-btn" type="button" :title="$t('toggleDark')" @click="toggleDark">
           <Icon :icon="uiStore.dark ? 'lucide:sun' : 'lucide:moon'" width="18" height="18" />
@@ -20,18 +19,14 @@
       </div>
       <div class="cm-account-switch">
         <el-select v-model="selectedAccount" class="cm-account-select" @change="onAccountChange">
-          <el-option :label="$t('allMailboxes')" value="all" />
+          <el-option :label="defaultMailbox" value="all" />
           <el-option v-for="acc in accountStore.accounts" :key="acc.accountId" :label="acc.email" :value="acc.accountId" />
         </el-select>
-        <button class="cm-icon-btn cm-copy-btn" type="button" :title="$t('copyAddress')" @click="copyCurrentAddress">
-          <Icon icon="lucide:copy" width="16" height="16" />
-        </button>
       </div>
       <button v-perm="'email:send'" class="compose-bar" type="button" @click="openCompose">
         <Icon icon="lucide:square-pen" width="22" height="22" />
         <span>{{ $t('compose') }}</span>
       </button>
-      <div class="manage-title cm-group-title"><div>{{ $t('mailGroup') }}</div></div>
       <el-menu :collapse="false" style="margin-top: 6px">
         <el-menu-item @click="router.push({name: 'email'})" index="email"
                       :class="route.meta.name === 'email' ? 'choose-item' : ''">
@@ -41,7 +36,7 @@
         <el-menu-item @click="router.push({name: 'send'})" index="send" v-perm="'email:send'"
                       :class="route.meta.name === 'send' ? 'choose-item' : ''">
           <Icon icon="lucide:send" width="20" height="20" />
-          <span class="menu-name" style="margin-left: 16px">{{$t('sent')}}</span>
+          <span class="menu-name" style="margin-left: 16px">{{$t('sentBox')}}</span>
         </el-menu-item>
         <el-menu-item @click="router.push({name: 'draft'})" index="draft" v-perm="'email:send'"
                       :class="route.meta.name === 'draft' ? 'choose-item' : ''">
@@ -51,7 +46,7 @@
         <el-menu-item @click="router.push({name: 'star'})" index="star"
                       :class="route.meta.name === 'star' ? 'choose-item' : ''">
           <Icon icon="lucide:star" width="20" height="20" />
-          <span class="menu-name" style="margin-left: 16px">{{$t('starred')}}</span>
+          <span class="menu-name" style="margin-left: 16px">{{$t('starBox')}}</span>
         </el-menu-item>
         <el-menu-item @click="router.push({name: 'archive'})" index="archive"
                       :class="route.meta.name === 'archive' ? 'choose-item' : ''">
@@ -61,7 +56,7 @@
         <el-menu-item @click="router.push({name: 'spam'})" index="spam"
                       :class="route.meta.name === 'spam' ? 'choose-item' : ''">
           <Icon icon="lucide:shield-alert" width="20" height="20" />
-          <span class="menu-name" style="margin-left: 16px">{{$t('spam')}}</span>
+          <span class="menu-name" style="margin-left: 16px">{{$t('spamBox')}}</span>
         </el-menu-item>
         <el-menu-item @click="router.push({name: 'snoozed'})" index="snoozed"
                       :class="route.meta.name === 'snoozed' ? 'choose-item' : ''">
@@ -174,6 +169,8 @@ const {t} = useI18n();
 const selectedAccount = ref('all');
 let lastLightTheme = uiStore.dark ? 'linear' : uiStore.theme;
 const userInitial = computed(() => (userStore.user.name || userStore.user.email || 'U').trim().charAt(0).toUpperCase());
+// 全部收取时下拉显示默认（主账号）邮箱名，选中单个账号时显示该邮箱
+const defaultMailbox = computed(() => userStore.user.email || accountStore.accounts[0]?.email || t('allMailboxes'));
 
 async function loadAccounts() {
   try {
@@ -198,16 +195,6 @@ function onAccountChange(value) {
   accountStore.filterVersion++;
 }
 
-async function copyCurrentAddress() {
-  const addr = selectedAccount.value === 'all'
-    ? (userStore.user.email || accountStore.currentAccount.email)
-    : accountStore.accounts.find(a => a.accountId === selectedAccount.value)?.email;
-  if (!addr) return;
-  try {
-    await navigator.clipboard.writeText(addr);
-    ElMessage({message: t('copySuccessMsg'), type: 'success', plain: true});
-  } catch { ElMessage({message: t('copyFailMsg'), type: 'error', plain: true}); }
-}
 
 function toggleDark() {
   if (uiStore.dark) {

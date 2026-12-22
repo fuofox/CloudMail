@@ -43,7 +43,7 @@ const routes = [
                 name: 'spam',
                 component: () => import('@/views/folder/index.vue'),
                 props: { folder: 2 },
-                meta: { title: 'spam', name: 'spam', menu: true }
+                meta: { title: 'spamBox', name: 'spam', menu: true }
             },
             {
                 path: '/snoozed',
@@ -86,7 +86,7 @@ const routes = [
                 name: 'star',
                 component: () => import('@/views/star/index.vue'),
                 meta: {
-                    title: 'starred',
+                    title: 'starBox',
                     name: 'star',
                     menu: true
                 }

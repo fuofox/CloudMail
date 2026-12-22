@@ -45,7 +45,7 @@ const routers = {
             name: 'send',
             component: () => import('@/views/send/index.vue'),
             meta: {
-                title: 'sent',
+                title: 'sentBox',
                 name: 'send',
                 menu: true
             }
