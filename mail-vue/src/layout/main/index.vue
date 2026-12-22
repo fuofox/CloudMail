@@ -1,8 +1,5 @@
 <template>
-  <div :class="accountShow && hasPerm('account:query') ? 'main-box-show' : 'main-box-hide'">
-    <div :class="accountShow && hasPerm('account:query') ? 'block-show' : 'block-hide'" @click="uiStore.accountShow = false"></div>
-    <account  :class="accountShow && hasPerm('account:query') ? 'show' : 'hide'" />
-    <resize-handle v-if="accountShow && hasPerm('account:query')" pane="account" />
+  <div class="main-box-hide">
     <div class="cm-split" :class="{ 'cm-split-on': splitOn }">
       <router-view class="main-view cm-list-pane" v-slot="{ Component,route }">
         <keep-alive :include="['email','all-email','send','sys-setting','star','user','role','analysis','reg-key','draft']">
@@ -23,12 +20,10 @@
   </div>
 </template>
 <script setup>
-import account from '@/layout/account/index.vue'
 import {useUiStore} from "@/store/ui.js";
 import {useSettingStore} from "@/store/setting.js";
 import {computed, onBeforeUnmount, onMounted, watch} from "vue";
 import { useRoute } from 'vue-router'
-import { hasPerm } from "@/perm/perm.js"
 import ResizeHandle from '@/components/resize-handle/index.vue'
 import ContentView from '@/views/content/index.vue'
 import {useEmailStore} from "@/store/email.js";
@@ -45,10 +40,6 @@ const route = useRoute()
 let  innerWidth =  window.innerWidth
 
 let elNotification = null
-
-const accountShow = computed(() => {
-  return uiStore.accountShow && settingStore.settings.manyEmail === 0
-})
 
 watch(() => uiStore.changeNotice, () => {
 
@@ -114,67 +105,10 @@ onBeforeUnmount(() => {
 
 const handleResize = () => {
   winWidth.value = window.innerWidth
-  if (['content','email','send'].includes(route.meta.name)) {
-    if (innerWidth !==  window.innerWidth) {
-      innerWidth = window.innerWidth;
-      uiStore.accountShow = window.innerWidth >= 767;
-    }
-  }
 }
 
 </script>
 <style lang="scss" scoped>
-
-.block-show {
-  position: fixed;
-  @media (max-width: 767px) {
-    position: absolute;
-    right: 0;
-    border: 0;
-    height: 100%;
-    width: 100%;
-    background: #000000;
-    opacity: 0.6;
-    z-index: 10;
-    transition: all 300ms;
-  }
-}
-
-.block-hide {
-  position: fixed;
-  pointer-events: none;
-  transition: all 300ms;
-}
-
-.show {
-  transition: all 100ms;
-  @media (max-width: 767px) {
-    position: fixed;
-    z-index: 100;
-    width: 260px;
-  }
-}
-
-.hide {
-  transition: all 100ms;
-  position: fixed;
-  transform: translateX(-100%);
-  opacity: 0;
-  @media (max-width: 1024px) {
-    width: 260px;
-    z-index: 100;
-  }
-}
-
-
-.main-box-show {
-  display: grid;
-  grid-template-columns: var(--cm-account-width, 280px) 6px 1fr;
-  height: calc(100% - 60px);
-  @media (max-width: 767px) {
-    grid-template-columns: 1fr;
-  }
-}
 
 .main-box-hide {
   display: grid;

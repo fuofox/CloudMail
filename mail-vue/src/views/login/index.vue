@@ -503,7 +503,7 @@ async function saveToken(token) {
   refreshWebsiteConfig()
   const user = await loginUserInfo();
   accountStore.currentAccountId = user.account.accountId;
-  accountStore.currentAccount = user.account;
+  accountStore.currentAccount = { ...user.account, allReceive: 1 }; // 无账号栏：默认全部收取全部域名邮件
   userStore.user = user;
   const routers = permsToRouter(user.permKeys);
   routers.forEach(routerData => {

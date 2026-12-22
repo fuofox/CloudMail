@@ -200,6 +200,19 @@
       </div>
     </el-dialog>
     <el-dialog class="account-dialog" v-model="accountShow" :title="t('userAccount')" @closed="resetAccountList" >
+      <div v-if="canAddAccount" class="add-account-box">
+        <el-input v-model="addAccountForm.email" type="text" :placeholder="$t('emailAccount')" autocomplete="off" @keyup.enter="submitAddAccount">
+          <template #append>
+            <el-select v-model="addAccountForm.suffix" :placeholder="$t('select')" class="add-account-select">
+              <el-option v-for="item in domainList" :key="item" :label="item" :value="item"/>
+            </el-select>
+          </template>
+        </el-input>
+        <el-button type="primary" :loading="addAccountLoading" @click="submitAddAccount">{{ $t('add') }}</el-button>
+      </div>
+      <div v-if="canAddAccount && verifyShow" ref="turnstileContainer" class="add-account-turnstile"
+           :data-sitekey="settingStore.settings.siteKey"
+           data-callback="onTurnstileSuccess" data-error-callback="onTurnstileError"></div>
       <el-table :data="accountList" style="height: 480px" v-loading="accountLoading" element-loading-background="transparent" :empty-text="accountLoading ? '' : null">
         <el-table-column property="email" :label="t('emailAccount')" >
           <template #default="props">
@@ -399,6 +412,9 @@ import {isEmail} from "@/utils/verify-utils.js";
 import {useRoleStore} from "@/store/role.js";
 import {useUserStore} from "@/store/user.js";
 import {useI18n} from 'vue-i18n';
+import {accountAdd} from '@/request/account.js';
+import {hasPerm} from '@/perm/perm.js';
+import {computed, nextTick} from 'vue';
 
 defineOptions({
   name: 'user'
@@ -592,12 +608,89 @@ function deleteAccount(account) {
     })
   });
 }
+// 账号增删整合（UI 四次优化）：原账号栏的新增功能移到用户列表账号弹窗。
+// accountAdd 接口按当前登录用户作用域，故仅对自己一行显示新增表单。
+const addAccountForm = reactive({email: '', suffix: settingStore.domainList[0]})
+const addAccountLoading = ref(false)
+const verifyShow = ref(false)
+const turnstileContainer = ref(null)
+let verifyToken = ''
+let turnstileId = null
+const canAddAccount = computed(() =>
+    accountParams.userId === userStore.user.userId && hasPerm('account:add'))
+
+window.onTurnstileSuccess = (token) => { verifyToken = token }
+window.onTurnstileError = () => {
+  setTimeout(() => {
+    if (window.turnstile && turnstileContainer.value) {
+      try { turnstileId = window.turnstile.render(turnstileContainer.value) } catch {}
+    }
+  }, 1500)
+}
+
+function submitAddAccount() {
+  if (addAccountLoading.value) return
+  if (!addAccountForm.email) {
+    ElMessage({message: t('emptyEmailMsg'), type: 'error', plain: true})
+    return
+  }
+  if (addAccountForm.email.length < settingStore.settings.minEmailPrefix) {
+    ElMessage({message: t('minEmailPrefix', {msg: settingStore.settings.minEmailPrefix}), type: 'error', plain: true})
+    return
+  }
+  if (!isEmail(addAccountForm.email + addAccountForm.suffix)) {
+    ElMessage({message: t('notEmailMsg'), type: 'error', plain: true})
+    return
+  }
+  if (!verifyToken && (settingStore.settings.addEmailVerify === 0 ||
+      (settingStore.settings.addEmailVerify === 2 && settingStore.settings.addVerifyOpen))) {
+    if (!verifyShow.value) {
+      verifyShow.value = true
+      nextTick(() => {
+        if (window.turnstile && turnstileContainer.value && !turnstileId) {
+          try { turnstileId = window.turnstile.render(turnstileContainer.value) } catch {}
+        }
+      })
+    } else {
+      ElMessage({message: t('botVerifyMsg'), type: 'error', plain: true})
+    }
+    return
+  }
+  addAccountLoading.value = true
+  accountAdd(addAccountForm.email + addAccountForm.suffix, verifyToken).then(account => {
+    addAccountForm.email = ''
+    verifyToken = ''
+    verifyShow.value = false
+    settingStore.settings.addVerifyOpen = account.addVerifyOpen
+    ElMessage({message: t('addSuccessMsg'), type: 'success', plain: true})
+    getAccountList()
+    getUserList(false)
+    userStore.refreshUserInfo()
+  }).catch(res => {
+    if (res.code === 400) {
+      verifyToken = ''
+      verifyShow.value = true
+      nextTick(() => {
+        if (window.turnstile) {
+          if (turnstileId) window.turnstile.reset(turnstileId)
+          else if (turnstileContainer.value) {
+            try { turnstileId = window.turnstile.render(turnstileContainer.value) } catch {}
+          }
+        }
+      })
+    }
+  }).finally(() => { addAccountLoading.value = false })
+}
+
 function accountCurChange(e) {
   accountParams.num = e
   getAccountList()
 }
 
 function resetAccountList() {
+  addAccountForm.email = ''
+  verifyShow.value = false
+  verifyToken = ''
   accountList.length = 0
   accountParams.num = 0
   accountParams.size = 10
@@ -605,6 +698,7 @@ function resetAccountList() {
 }
 
 function openAccountList(userId) {
+  addAccountForm.suffix = addAccountForm.suffix || settingStore.domainList[0]
   accountParams.userId = userId
   getAccountList(true)
   accountShow.value = true
@@ -1109,6 +1203,14 @@ function adjustWidth() {
     margin-left: 20px !important;
   }
 }
+
+.add-account-box {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 14px;
+  .add-account-select { width: 150px; }
+}
+.add-account-turnstile { margin-bottom: 14px; }
 
 .header-actions {
   padding: 9px 15px;
