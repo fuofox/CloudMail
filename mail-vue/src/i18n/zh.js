@@ -5,7 +5,7 @@ const zh = {
     sent: '已发送',
     starred: '星标邮件',
     settings: '个人设置',
-    analytics: '分析页',
+    analytics: '邮件分析',
     allUsers: '用户列表',
     allMail: '全部邮件',
     permissions: '权限控制',

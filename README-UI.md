@@ -203,3 +203,13 @@ git push origin main
   - 前端：列表项认证徽标（盾牌图标，绿/黄/红，悬停显示已认证 n/3 与风险分）；
     阅读区发件人旁「已认证 n/3」徽标 + 安全评估条（低/中/高风险+分数，
     展开看 SPF/DKIM/DMARC 各自结果与说明）；未评估显示「未评估」。
+
+## 导航整合（2026-12-22）
+
+- 「分析页」改名「邮件分析」（en: Mail Analytics）。
+- 「用户列表」「权限控制」「注册密钥」并入系统设置左侧二级导航
+  （分组 users/permissions/regkey，嵌入原页面组件，功能不变）；
+  导航管理组只保留邮件分析、全部邮件、系统设置。
+- 旧路由 /all-users、/role、/invite-code 重定向到
+  /system-settings?group=users|permissions|regkey；系统设置分组按
+  setting/user/role/reg-key 权限分别显隐，搜索可跳新增分组。

@@ -30,7 +30,9 @@ export function permsToRouter(permKeys) {
     const routerList = []
     Object.keys(routers).forEach(perm => {
         if (permKeys.includes(perm) || permKeys.includes('*')) {
-            routerList.push(...routers[perm])
+            for (const route of routers[perm]) {
+                if (!routerList.some(r => r.name === route.name)) routerList.push(route)
+            }
         }
     })
     return routerList;
@@ -62,20 +64,28 @@ const routers = {
     'user:query': [{
         path: '/all-users',
         name: 'user',
-        component: () => import('@/views/user/index.vue'),
+        redirect: {name: 'sys-setting', query: {group: 'users'}}
+    }, {
+        path: '/system-settings',
+        name: 'sys-setting',
+        component: () => import('@/views/sys-setting/index.vue'),
         meta: {
-            title: 'allUsers',
-            name: 'user',
+            title: 'SystemSettings',
+            name: 'sys-setting',
             menu: true
         }
     }],
     'role:query': [{
         path: '/role',
         name: 'role',
-        component: () => import('@/views/role/index.vue'),
+        redirect: {name: 'sys-setting', query: {group: 'permissions'}}
+    }, {
+        path: '/system-settings',
+        name: 'sys-setting',
+        component: () => import('@/views/sys-setting/index.vue'),
         meta: {
-            title: 'permissions',
-            name: 'role',
+            title: 'SystemSettings',
+            name: 'sys-setting',
             menu: true
         }
     }],
@@ -92,10 +102,14 @@ const routers = {
     'reg-key:query': [{
         path: '/invite-code',
         name: 'reg-key',
-        component: () => import('@/views/reg-key/index.vue'),
+        redirect: {name: 'sys-setting', query: {group: 'regkey'}}
+    }, {
+        path: '/system-settings',
+        name: 'sys-setting',
+        component: () => import('@/views/sys-setting/index.vue'),
         meta: {
-            title: 'inviteCode',
-            name: 'reg-key',
+            title: 'SystemSettings',
+            name: 'sys-setting',
             menu: true
         }
     }],

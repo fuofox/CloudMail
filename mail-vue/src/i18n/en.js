@@ -5,7 +5,7 @@ const en = {
     sent: 'Sent',
     starred: 'Starred',
     settings: 'Settings',
-    analytics: 'Dashboard',
+    analytics: 'Mail Analytics',
     allUsers: 'Users',
     allMail: 'All Mail',
     permissions: 'Role',

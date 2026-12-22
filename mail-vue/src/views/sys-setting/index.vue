@@ -505,6 +505,10 @@
               </div>
             </div>
           </div>
+          <!-- 并入系统设置：用户列表 / 权限控制 / 注册密钥 -->
+          <div v-if="activeGroup === 'users'" class="sys-embed"><UserList/></div>
+          <div v-if="activeGroup === 'permissions'" class="sys-embed"><RoleList/></div>
+          <div v-if="activeGroup === 'regkey'" class="sys-embed"><RegKeyList/></div>
         </div>
       </div>
 
@@ -947,7 +951,12 @@ Authorization: &lt;secret&gt;</pre>
 </template>
 
 <script setup>
-import {computed, defineOptions, nextTick, reactive, ref} from "vue";
+import {computed, defineOptions, nextTick, reactive, ref, watch} from "vue";
+import {useRoute} from "vue-router";
+import {hasPerm} from "@/perm/perm.js";
+import UserList from "@/views/user/index.vue";
+import RoleList from "@/views/role/index.vue";
+import RegKeyList from "@/views/reg-key/index.vue";
 import {deleteBackground, setBackground, setBlackList, settingQuery, settingSet} from "@/request/setting.js";
 import {useSettingStore} from "@/store/setting.js";
 import {useUiStore} from "@/store/ui.js";
@@ -975,16 +984,25 @@ let getUpdateErrorCount = 1;
 const {t, locale} = useI18n();
 const firstLoading = ref(true)
 // 系统设置左侧二级导航（方案1整合）
-const settingGroups = [
-  {key: 'basic', labelKey: 'websiteSetting', icon: 'lucide:settings'},
-  {key: 'appearance', labelKey: 'customization', icon: 'lucide:palette'},
-  {key: 'mail', labelKey: 'emailSetting', icon: 'lucide:mail'},
-  {key: 'push', labelKey: 'emailPush', icon: 'lucide:bell'},
-  {key: 'oss', labelKey: 'oss', icon: 'lucide:database'},
-  {key: 'security', labelKey: 'securityLogin', icon: 'lucide:shield'},
-  {key: 'notice', labelKey: 'noticeTitle', icon: 'lucide:megaphone'},
+const allSettingGroups = [
+  {key: 'basic', labelKey: 'websiteSetting', icon: 'lucide:settings', perm: 'setting:query'},
+  {key: 'appearance', labelKey: 'customization', icon: 'lucide:palette', perm: 'setting:query'},
+  {key: 'mail', labelKey: 'emailSetting', icon: 'lucide:mail', perm: 'setting:query'},
+  {key: 'push', labelKey: 'emailPush', icon: 'lucide:bell', perm: 'setting:query'},
+  {key: 'oss', labelKey: 'oss', icon: 'lucide:database', perm: 'setting:query'},
+  {key: 'security', labelKey: 'securityLogin', icon: 'lucide:shield', perm: 'setting:query'},
+  {key: 'users', labelKey: 'allUsers', icon: 'lucide:users', perm: 'user:query'},
+  {key: 'permissions', labelKey: 'permissions', icon: 'lucide:shield-check', perm: 'role:query'},
+  {key: 'regkey', labelKey: 'inviteCode', icon: 'lucide:key-round', perm: 'reg-key:query'},
+  {key: 'notice', labelKey: 'noticeTitle', icon: 'lucide:megaphone', perm: 'setting:query'},
 ]
-const activeGroup = ref('basic')
+const settingGroups = computed(() => allSettingGroups.filter(g => hasPerm(g.perm)))
+const route = useRoute()
+const activeGroup = ref(settingGroups.value.some(g => g.key === route.query.group)
+    ? route.query.group : (settingGroups.value[0]?.key || 'basic'))
+watch(() => route.query.group, group => {
+  if (group && settingGroups.value.some(g => g.key === group)) activeGroup.value = group
+})
 const settingSearch = ref('')
 // 搜索索引：关键词 -> 分组（命中后切组并高亮对应行）
 const settingSearchIndex = [
@@ -994,20 +1012,23 @@ const settingSearchIndex = [
   {group: 'push', keys: ['emailPush','tgBot','otherEmail','webhook','forwardingRules']},
   {group: 'oss', keys: ['oss','s3Configuration','storageType']},
   {group: 'security', keys: ['securityLogin','turnstileSetting','signUpVerification','loginVerification','addEmailVerification','codeRecognition','oauthLogin']},
+  {group: 'users', keys: ['allUsers']},
+  {group: 'permissions', keys: ['permissions']},
+  {group: 'regkey', keys: ['inviteCode']},
   {group: 'notice', keys: ['noticeTitle','noticePopup','popUp','about','version','community','support','help']},
 ]
 let searchHighlightTimer = null
 function onSettingSearch(value) {
   const q = (value || '').trim().toLowerCase()
   if (!q) return
-  const extra = {token: 'mail', resend: 'mail', '主题': 'appearance', theme: 'appearance', oauth: 'security', turnstile: 'security', ai: 'security', s3: 'oss', r2: 'oss', telegram: 'push', tg: 'push'}
+  const extra = {token: 'mail', resend: 'mail', '主题': 'appearance', theme: 'appearance', oauth: 'security', turnstile: 'security', ai: 'security', s3: 'oss', r2: 'oss', telegram: 'push', tg: 'push', '用户': 'users', user: 'users', '权限': 'permissions', role: 'permissions', '注册密钥': 'regkey', '密钥': 'regkey', invite: 'regkey'}
   let group = extra[q]
   if (!group) {
     for (const entry of settingSearchIndex) {
       if (entry.keys.some(k => t(k).toLowerCase().includes(q) || k.toLowerCase().includes(q))) { group = entry.group; break }
     }
   }
-  if (!group) return
+  if (!group || !settingGroups.value.some(g => g.key === group)) return
   activeGroup.value = group
   nextTick(() => {
     const rows = document.querySelectorAll('.sys-wrap .setting-item, .sys-wrap .concerning-item')
@@ -2361,6 +2382,7 @@ form .el-button {
 .sys-nav-item:hover { background: var(--el-fill-color-light); }
 .sys-nav-item.on { background: var(--el-color-primary); color: #fff; font-weight: 600; }
 .sys-wrap .scroll { flex: 1; min-width: 0; }
+.sys-embed { width: 100%; height: calc(100dvh - 230px); min-height: 480px; }
 .setting-item.setting-highlight, .concerning-item.setting-highlight {
   background: var(--el-color-warning-light-9, #fdf6ec);
   outline: 1px solid var(--el-color-warning-light-5, #f3d19e);
