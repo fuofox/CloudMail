@@ -49,6 +49,7 @@
 /* ---- 列表：全部/未读页签、头像、验证码标签 ---- */
 .cm-list-tabs {
   display: flex; gap: 4px; margin: 8px 14px 2px; padding: 3px;
+  flex: 0 0 auto; height: 38px; box-sizing: border-box;
   background: var(--el-fill-color-light); border-radius: 9px;
 }
 .cm-list-tabs button {

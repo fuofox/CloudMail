@@ -993,8 +993,8 @@ function renderHighlight(value) {
 
 
 .email-container {
-  display: grid;
-  grid-template-rows: auto 1fr;
+  display: flex;
+  flex-direction: column;
   padding: 0;
   font-size: 14px;
   color: var(--el-text-color-primary);
@@ -1004,8 +1004,10 @@ function renderHighlight(value) {
 
 .scroll {
   margin: 0;
-  height: 100%;
+  flex: 1 1 auto;
+  min-height: 0;
   overflow: hidden;
+  position: relative;
 
   .virtual {
     will-change: scroll-position;
@@ -1362,6 +1364,7 @@ function renderHighlight(value) {
 }
 
 .header-actions {
+  flex: 0 0 auto;
   display: grid;
   grid-template-columns: auto 1fr auto;
   align-items: center;
