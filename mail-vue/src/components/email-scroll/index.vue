@@ -1,5 +1,5 @@
 <template>
-  <div class="email-container">
+  <div ref="containerRef" class="email-container" :class="{ 'cm-narrow': isNarrow }">
     <div class="header-actions">
       <el-checkbox
           v-model="checkAll"
@@ -105,7 +105,7 @@
                   <div v-else></div>
                   <span class="name">
                     <span>
-                      <div class="unread" v-if="isMobile && (item.unread === EmailUnreadEnum.UNREAD && showUnread) "/>
+                      <div class="unread" v-if="isNarrow && (item.unread === EmailUnreadEnum.UNREAD && showUnread) "/>
                       <slot name="name" :email="item"><span v-html="item.nameHtml"></span></slot>
                     </span>
                     <span>
@@ -126,7 +126,7 @@
                 <div>
                   <div class="email-text">
                     <span class="email-subject" :style="(item.unread === EmailUnreadEnum.UNREAD && showUnread)  ? 'font-weight: bold' : ''">
-                      <div class="unread" v-if="!isMobile && (item.unread === EmailUnreadEnum.UNREAD && showUnread) "/>
+                      <div class="unread" v-if="!isNarrow && (item.unread === EmailUnreadEnum.UNREAD && showUnread) "/>
                       <span v-if="item.code" class="code-tag" @click.stop="copyCode(item.code)">[{{ t('codeLabel') }}{{ item.code }}]</span>
                       <span v-for="tg in (item.tags || [])" :key="tg.tagId" class="cm-tag-chip" :style="{borderColor: tg.color, color: tg.color}">{{ tg.name }}</span>
                       <span class="subject-text">
@@ -439,6 +439,13 @@ const scrollbarRef = ref(null)
 const isMacOS = /Mac/.test(navigator.platform) && navigator.maxTouchPoints <= 1
 let reqLock = false
 let isMobile = ref(innerWidth < 1367)
+const containerRef = ref(null)
+const containerWidth = ref(innerWidth)
+let containerObserver = null
+// 列表行布局按容器宽度而非视口宽度：三栏同屏时列表栏只有约 380px，
+// 宽屏视口下若仍用桌面单行排版（发件人 240px + 主题并排）会挤压错位，
+// 故容器窄时切回收件箱同款上下堆叠排版。
+const isNarrow = computed(() => isMobile.value || containerWidth.value < 760)
 let skeletonRows = 0
 const timePaddingRight = ref('');
 const keyCount = ref(0);
@@ -488,6 +495,14 @@ onActivated(() => {
 })
 
 onMounted(() => {
+  if (containerRef.value && typeof ResizeObserver !== 'undefined') {
+    containerWidth.value = containerRef.value.clientWidth || innerWidth
+    containerObserver = new ResizeObserver(entries => {
+      const w = entries[0]?.contentRect?.width
+      if (w) containerWidth.value = w
+    })
+    containerObserver.observe(containerRef.value)
+  }
   timer = setInterval(() => {
     emailList.forEach(email => {
       email.formatCreateTime = fromNow(email.createTime);
@@ -497,6 +512,7 @@ onMounted(() => {
 
 onUnmounted(() => {
   clearInterval(timer)
+  containerObserver?.disconnect()
 })
 
 getEmailList()
@@ -528,9 +544,9 @@ function senderInitial(item) {
 
 const itemHeight = computed(() => {
     if (props.type === 'all-email') {
-      return isMobile.value ? 132 : 65;
+      return isNarrow.value ? 132 : 65;
     } else  {
-      return isMobile.value ? 83 : 48;
+      return isNarrow.value ? 83 : 48;
     }
 })
 
@@ -1398,6 +1414,7 @@ function renderHighlight(value) {
 
   .title {
     flex: 1;
+    min-width: 0;
     display: grid;
     grid-template-columns: 240px 1fr;
     @media (max-width: 1366px) {
@@ -1735,5 +1752,87 @@ ul {
   border: 1px solid var(--el-border-color); border-radius: 999px;
   padding: 0 7px; margin-left: 6px; font-size: 11px; line-height: 17px;
   opacity: .75; white-space: nowrap; vertical-align: 1px;
+}
+
+/*
+ * 窄容器排版（修复全部邮件中间栏错位）：三栏同屏时列表栏约 300–640px，
+ * 视口虽宽也不能用桌面单行排版。容器 <760px 时与收件箱窄屏同款上下堆叠：
+ * 发件人行 / 主题摘要行（/ 所属用户与账号行），时间移到发件人行右侧。
+ * 选择器带 .cm-narrow 前缀，优先级高于上方按视口宽度的媒体查询。
+ */
+.email-container.cm-narrow {
+  :deep(.email-row) {
+    height: 83px;
+    &.all-email { height: 132px; }
+
+    .all-email-checkbox {
+      justify-content: center;
+      height: auto;
+      align-self: center;
+      padding-bottom: 0;
+    }
+
+    .title-column {
+      grid-template-columns: 1fr !important;
+      gap: 4px !important;
+    }
+
+    .title {
+      grid-template-columns: 1fr;
+      gap: 4px;
+      padding-right: 15px;
+
+      .email-sender {
+        .email-status { flex-direction: row; gap: 5px; }
+        .name {
+          grid-template-columns: auto 1fr;
+          min-width: 0;
+          > span:last-child { display: flex; }
+        }
+        .phone-time { display: inline; }
+      }
+
+      .email-text {
+        grid-template-columns: 1fr;
+        .email-subject { padding-left: 0; }
+        .email-content { padding-left: 0; margin-top: 0; }
+      }
+
+      .email-text-skeleton {
+        .text-skeleton-one { width: 40%; }
+        .text-skeleton-two { display: block; width: 100%; }
+      }
+    }
+
+    .user-info {
+      flex-direction: column;
+      row-gap: 2px;
+      .user, .account {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        max-width: 100%;
+        line-height: 20px;
+        span:last-child {
+          margin-left: 0;
+          bottom: auto;
+          overflow: hidden;
+          white-space: nowrap;
+          text-overflow: ellipsis;
+        }
+      }
+    }
+
+    .email-right,
+    .email-right-skeleton { display: none; }
+  }
+
+  :deep(.pc-star) { display: none; }
+  :deep(.phone-star) {
+    display: block;
+    align-self: end;
+    padding-right: 16px;
+    padding-top: 8px;
+  }
 }
 </style>
