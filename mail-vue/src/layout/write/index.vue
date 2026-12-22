@@ -4,14 +4,14 @@
       <div class="title">
         <div class="title-left">
           <span class="title-text">
-            <Icon icon="hugeicons:quill-write-01" width="28" height="28"/>
+            <Icon icon="lucide:square-pen" width="28" height="28"/>
           </span>
           <span class="sender">{{ $t('sender') }}:</span>
           <span class="sender-name">{{ form.name }}</span>
           <span class="send-email"><{{ form.sendEmail }}></span>
         </div>
         <div @click="close" style="cursor: pointer;">
-          <Icon icon="material-symbols-light:close-rounded" width="22" height="22"/>
+          <Icon icon="lucide:x" width="22" height="22"/>
         </div>
       </div>
       <div class="container">
@@ -42,7 +42,7 @@
               <div class="address-actions">
                 <button type="button" class="address-toggle" v-if="form.manyType !== 'divide' && !showCc" @click.stop="openCc">CC</button>
                 <button type="button" class="address-toggle" v-if="form.manyType !== 'divide' && !showBcc" @click.stop="openBcc">BCC</button>
-                <Icon icon="fa7-solid:user-plus" width="20" height="20" class="add-contact" @click.stop="openContacts('receive')" />
+                <Icon icon="lucide:user-plus" width="20" height="20" class="add-contact" @click.stop="openContacts('receive')" />
               </div>
             </template>
           </el-input-tag>
@@ -70,7 +70,7 @@
             </template>
             <template #suffix>
               <div class="address-actions">
-                <Icon icon="fa7-solid:user-plus" width="20" height="20" class="add-contact" @click.stop="openContacts('cc')" />
+                <Icon icon="lucide:user-plus" width="20" height="20" class="add-contact" @click.stop="openContacts('cc')" />
               </div>
             </template>
           </el-input-tag>
@@ -98,7 +98,7 @@
             </template>
             <template #suffix>
               <div class="address-actions">
-                <Icon icon="fa7-solid:user-plus" width="20" height="20" class="add-contact" @click.stop="openContacts('bcc')" />
+                <Icon icon="lucide:user-plus" width="20" height="20" class="add-contact" @click.stop="openContacts('bcc')" />
               </div>
             </template>
           </el-input-tag>
@@ -107,7 +107,7 @@
         <tinyEditor :def-value="defValue" ref="editor" @change="change" @focus="focusChange" />
         <div class="button-item">
           <div class="att-add" @click="chooseFile">
-            <Icon icon="iconamoon:attachment-fill" width="24" height="24"/>
+            <Icon icon="lucide:paperclip" width="24" height="24"/>
           </div>
           <div class="att-clear" @click="clearContent">
             <Icon icon="icon-park-outline:clear-format" width="24" height="24 "/>
@@ -117,7 +117,7 @@
               <Icon v-bind="getIconByName(item.filename)"/>
               <span class="att-filename">{{ item.filename }}</span>
               <span class="att-size">{{ formatBytes(item.size) }}</span>
-              <Icon style="cursor: pointer;" icon="material-symbols-light:close-rounded" @click="delAtt(index)"
+              <Icon style="cursor: pointer;" icon="lucide:x" @click="delAtt(index)"
                     width="22" height="22"/>
             </div>
           </div>

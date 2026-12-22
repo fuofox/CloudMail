@@ -75,3 +75,9 @@ git push origin main
 - `theme-selector/index.vue` 冲突时保留本 fork 的 5 主题版本（它依赖 `src/theme/themes.js`）。
 - `aside/index.vue`、`login/index.vue`、i18n 冲突时：以变量引用（`var(--aside-text)` 等）为准合并，避免把写死颜色带回来。
 - 合并后跑一次 `cd mail-vue && pnpm build` 验证，并检查设置页主题切换正常。
+
+## 二次优化（简约化 + 三栏可拉伸）
+
+- 三栏可拖拽：导航栏与账号栏右侧有分隔条，拖动调整宽度（导航 180–380px、账号 210–460px），宽度存 localStorage `cloud-mail-panes`，双击分隔条恢复默认（248/280px）。实现：`mail-vue/src/theme/panes.js` + `mail-vue/src/components/resize-handle/`，CSS 变量 `--cm-aside-width` / `--cm-account-width` 驱动。窄屏（导航 ≤1024px、账号 ≤767px）隐藏分隔条，保持原响应式。
+- 扁平线性图标：`mail-vue/src/theme/flat-icons.js` 注册 Lucide 风格单色线性图标集（`lucide:*`，currentColor 跟随主题），替换侧边栏、账号卡片、邮件列表/状态、阅读页、写信、附件类型等原彩色拟物图标；星标/全部收取状态用主题强调色。
+- 简约样式层：`mail-vue/src/theme/minimal.css`（themes.css 之后引入）弱阴影、扁平账号卡片、干净列表分隔、克制未读圆点、空状态插图灰度弱化，全部走主题变量，5 套主题通用。

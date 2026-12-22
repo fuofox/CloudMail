@@ -12,7 +12,7 @@
         @click="openSend"
       >
         <el-icon :size="23">
-          <Icon icon="hugeicons:quill-write-01"/>
+          <Icon icon="lucide:square-pen"/>
         </el-icon>
       </el-button>
     </div>
@@ -50,7 +50,7 @@
           <div class="avatar-text">
             <div>{{ formatName(userStore.user.email) }}</div>
           </div>
-          <Icon class="setting-icon" icon="mingcute:down-small-fill" width="24" height="24"/>
+          <Icon class="setting-icon" icon="lucide:chevron-down" width="24" height="24"/>
         </div>
         <template #dropdown>
           <div class="user-details">

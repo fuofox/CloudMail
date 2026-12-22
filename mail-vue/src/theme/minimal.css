@@ -1,0 +1,111 @@
+/*
+ * 简约化样式层（UI 二次优化）：在 themes.css 之后引入。
+ * 目标：向预览图靠拢——扁平线性图标、弱阴影、干净列表、克制色块。
+ * 全部走主题变量，5 套主题通用。
+ */
+:root {
+  --cm-aside-width: 248px;
+  --cm-account-width: 280px;
+}
+
+/* ---------- 拖拽分隔条 ---------- */
+.cm-resize-handle {
+  position: relative;
+  z-index: 60;
+  width: 6px;
+  margin-left: -3px;
+  margin-right: -3px;
+  cursor: col-resize;
+  touch-action: none;
+  flex-shrink: 0;
+}
+.cm-resize-handle::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 1px;
+  transform: translateX(-50%);
+  background: var(--el-border-color-lighter);
+  transition: background .15s, width .15s;
+}
+.cm-resize-handle:hover::after,
+body.cm-pane-dragging .cm-resize-handle::after {
+  width: 2px;
+  background: var(--el-color-primary);
+}
+body.cm-pane-dragging {
+  cursor: col-resize;
+  user-select: none;
+}
+body.cm-pane-dragging * {
+  transition: none !important;
+}
+@media (max-width: 1024px) {
+  .cm-handle-aside { display: none; }
+}
+@media (max-width: 767px) {
+  .cm-handle-account { display: none; }
+}
+
+/* ---------- 图标：统一单色、弱化 ---------- */
+body .el-menu-item .iconify,
+body .compose-bar .iconify {
+  color: inherit;
+  opacity: .82;
+  flex-shrink: 0;
+}
+.choose-item .iconify { opacity: 1; color: var(--el-color-primary); }
+html[data-theme="notion"] .choose-item .iconify,
+html[data-theme="dark"] .choose-item .iconify { color: inherit; }
+.iconify.cm-star-on { color: var(--el-color-primary); opacity: 1; }
+html[data-theme="notion"] .iconify.cm-star-on { color: #d9a441; }
+
+/* ---------- 侧边栏：去色块感 ---------- */
+body .compose-bar { box-shadow: none !important; font-weight: 500; }
+body .el-menu-item { font-size: 14px; }
+body .manage-title { font-size: 12px; letter-spacing: .04em; opacity: .65; }
+
+/* ---------- 账号栏卡片：扁平 ---------- */
+body .account-box .el-card.item {
+  border: 1px solid transparent;
+  box-shadow: none !important;
+  border-radius: var(--cm-radius);
+  background: transparent;
+}
+body .account-box .el-card.item:hover { background: var(--el-fill-color-light); }
+body .account-box .opt .iconify { color: var(--el-text-color-secondary); opacity: .75; }
+body .account-box .opt .iconify:hover { color: var(--el-text-color-primary); opacity: 1; }
+body .account-box .opt .iconify.cm-accent { color: var(--el-color-primary); opacity: 1; }
+html[data-theme="notion"] .account-box .opt .iconify.cm-accent { color: #d9730d; }
+
+/* ---------- 邮件列表：干净层级 ---------- */
+body .email-row {
+  border-bottom: 1px solid var(--el-border-color-extra-light) !important;
+  box-shadow: none !important;
+}
+body .email-row .iconify { color: var(--el-text-color-secondary); }
+body .email-row .pc-star .iconify { opacity: .55; }
+body .email-row .pc-star:hover .iconify { opacity: 1; }
+body .email-row .unread {
+  background: var(--el-color-primary) !important;
+  width: 7px !important;
+  height: 7px !important;
+  border-radius: 50% !important;
+}
+html[data-theme="notion"] .email-row .unread { background: #d9730d !important; }
+body .header-actions .iconify { color: var(--el-text-color-secondary); }
+body .header-actions .iconify:hover { color: var(--el-text-color-primary); }
+
+/* ---------- 空状态：弱化拟物插图 ---------- */
+.el-empty__image {
+  opacity: .32;
+  filter: grayscale(1);
+  transform: scale(.82);
+}
+.el-empty__description p { color: var(--el-text-color-placeholder); font-size: 13px; }
+
+/* ---------- 通用去厚重 ---------- */
+.el-card { box-shadow: none; border-color: var(--el-border-color-lighter); }
+.el-dialog { box-shadow: var(--cm-shadow); }

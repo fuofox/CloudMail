@@ -9,6 +9,10 @@ import 'element-plus/theme-chalk/dark/css-vars.css';
 import 'nprogress/nprogress.css';
 import perm from "@/perm/perm.js";
 import './theme/themes.css';
+import './theme/minimal.css';
+import './theme/flat-icons.js';
+import {applyPanes} from '@/theme/panes.js';
+applyPanes()
 import {applyThemeToDom, storedThemeId} from '@/theme/themes.js';
 applyThemeToDom(storedThemeId())
 const pinia = createPinia().use(piniaPersistedState)

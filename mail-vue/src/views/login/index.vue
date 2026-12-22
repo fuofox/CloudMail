@@ -37,7 +37,7 @@
                 </el-select>
                 <div style="color: var(--el-text-color-primary)">
                   <span>{{ suffix }}</span>
-                  <Icon class="setting-icon" icon="mingcute:down-small-fill" width="20" height="20"/>
+                  <Icon class="setting-icon" icon="lucide:chevron-down" width="20" height="20"/>
                 </div>
               </div>
             </template>
@@ -80,7 +80,7 @@
                 </el-select>
                 <div>
                   <span>{{ suffix }}</span>
-                  <Icon class="setting-icon" icon="mingcute:down-small-fill" width="20" height="20"/>
+                  <Icon class="setting-icon" icon="lucide:chevron-down" width="20" height="20"/>
                 </div>
               </div>
             </template>
@@ -135,7 +135,7 @@
               </el-select>
               <div>
                 <span>{{ suffix }}</span>
-                <Icon class="setting-icon" icon="mingcute:down-small-fill" width="20" height="20"/>
+                <Icon class="setting-icon" icon="lucide:chevron-down" width="20" height="20"/>
               </div>
             </div>
           </template>

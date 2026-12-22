@@ -79,7 +79,7 @@
                 </div>
                 <div class="forward">
                   <el-button class="opt-button" size="small" type="primary" @click="openEmailPrefix">
-                    <Icon icon="fluent:settings-48-regular" width="18" height="18"/>
+                    <Icon icon="lucide:settings" width="18" height="18"/>
                   </el-button>
                 </div>
               </div>
@@ -198,7 +198,7 @@
                 <div>
                   <el-button class="opt-button" style="margin-top: 0" @click="openBlackListForm" size="small"
                              type="primary">
-                    <Icon icon="fluent:settings-48-regular" width="16" height="16"/>
+                    <Icon icon="lucide:settings" width="16" height="16"/>
                   </el-button>
                 </div>
               </div>
@@ -213,7 +213,7 @@
                   <span>{{ setting.autoCleanDays > 0 ? $t('autoCleanRetain', { days: setting.autoCleanDays }) : $t('disabled') }}</span>
                   <el-button class="opt-button" style="margin-top: 0" @click="openAutoClean" size="small"
                              type="primary">
-                    <Icon icon="fluent:settings-48-regular" width="16" height="16"/>
+                    <Icon icon="lucide:settings" width="16" height="16"/>
                   </el-button>
                 </div>
               </div>
@@ -228,7 +228,7 @@
                 <div class="forward">
                   <span>{{ setting.tgBotStatus === 0 ? $t('enabled') : $t('disabled') }}</span>
                   <el-button class="opt-button" size="small" type="primary" @click="openTgSetting">
-                    <Icon icon="fluent:settings-48-regular" width="18" height="18"/>
+                    <Icon icon="lucide:settings" width="18" height="18"/>
                   </el-button>
                 </div>
               </div>
@@ -237,7 +237,7 @@
                 <div class="forward">
                   <span>{{ setting.forwardStatus === 0 ? $t('enabled') : $t('disabled') }}</span>
                   <el-button class="opt-button" size="small" type="primary" @click="openThirdEmailSetting">
-                    <Icon icon="fluent:settings-48-regular" width="18" height="18"/>
+                    <Icon icon="lucide:settings" width="18" height="18"/>
                   </el-button>
                 </div>
               </div>
@@ -246,7 +246,7 @@
                 <div class="forward">
                   <span>{{ setting.webhookStatus === 0 ? $t('enabled') : $t('disabled') }}</span>
                   <el-button class="opt-button" size="small" type="primary" @click="openWebhookSetting">
-                    <Icon icon="fluent:settings-48-regular" width="18" height="18"/>
+                    <Icon icon="lucide:settings" width="18" height="18"/>
                   </el-button>
                 </div>
               </div>
@@ -255,7 +255,7 @@
                 <div class="forward">
                   <span>{{ setting.ruleType === 0 ? $t('forwardAll') : $t('rules') }}</span>
                   <el-button class="opt-button" size="small" type="primary" @click="openForwardRules">
-                    <Icon icon="fluent:settings-48-regular" width="18" height="18"/>
+                    <Icon icon="lucide:settings" width="18" height="18"/>
                   </el-button>
                 </div>
               </div>
@@ -272,7 +272,7 @@
                 </div>
                 <div class="r2domain">
                   <el-button class="opt-button" size="small" type="primary" @click="addS3Show = true">
-                    <Icon icon="fluent:settings-48-regular" width="16" height="16"/>
+                    <Icon icon="lucide:settings" width="16" height="16"/>
                   </el-button>
                 </div>
               </div>
@@ -297,7 +297,7 @@
                 <div><span>{{ $t('signUpVerification') }}</span></div>
                 <div>
                   <el-button class="opt-button" size="small" type="primary" @click="openRegVerifyCount">
-                    <Icon icon="fluent:settings-48-regular" width="18" height="18"/>
+                    <Icon icon="lucide:settings" width="18" height="18"/>
                   </el-button>
                   <el-select
                       @change="change"
@@ -317,7 +317,7 @@
                 <div>
                   <el-button class="opt-button" size="small" type="primary"
                              :aria-label="$t('rulesVerify')" @click="openLoginVerifyCount">
-                    <Icon icon="fluent:settings-48-regular" width="18" height="18"/>
+                    <Icon icon="lucide:settings" width="18" height="18"/>
                   </el-button>
                   <el-select
                       :model-value="setting.loginVerify"
@@ -335,7 +335,7 @@
                 <div><span>{{ $t('addEmailVerification') }}</span></div>
                 <div>
                   <el-button class="opt-button" size="small" type="primary" @click="openAddVerifyCount">
-                    <Icon icon="fluent:settings-48-regular" width="18" height="18"/>
+                    <Icon icon="lucide:settings" width="18" height="18"/>
                   </el-button>
                   <el-select
                       @change="change"
@@ -379,7 +379,7 @@
                 <div class="forward">
                   <span>{{ setting.notice === 0 ? $t('enabled') : $t('disabled') }}</span>
                   <el-button class="opt-button" size="small" type="primary" @click="openNoticePopupSetting">
-                    <Icon icon="fluent:settings-48-regular" width="18" height="18"/>
+                    <Icon icon="lucide:settings" width="18" height="18"/>
                   </el-button>
                 </div>
               </div>
@@ -408,7 +408,7 @@
                 <div><span>{{ $t('codeRecognitionRules') }}</span></div>
                 <div class="forward">
                   <el-button class="opt-button" size="small" type="primary" @click="openAiCodeFilter">
-                    <Icon icon="fluent:settings-48-regular" width="18" height="18"/>
+                    <Icon icon="lucide:settings" width="18" height="18"/>
                   </el-button>
                 </div>
               </div>
@@ -428,7 +428,7 @@
                 <div class="forward">
                   <span>{{ setting[p.key + 'Switch'] === 0 ? $t('enabled') : $t('disabled') }}</span>
                   <el-button class="opt-button" size="small" type="primary" @click="openOauthSetting(p)">
-                    <Icon icon="fluent:settings-48-regular" width="18" height="18"/>
+                    <Icon icon="lucide:settings" width="18" height="18"/>
                   </el-button>
                 </div>
               </div>
@@ -480,7 +480,7 @@
                 <el-button @click="jump('https://docs.skymail.ink')">
                   {{ t('document') }}
                   <template #icon>
-                    <Icon color="#79D6B5" icon="fluent-color:document-32" width="18" height="18"/>
+                    <Icon color="#79D6B5" icon="lucide:file-text" width="18" height="18"/>
                   </template>
                 </el-button>
               </div>
@@ -688,7 +688,7 @@ Authorization: &lt;secret&gt;</pre>
             <div class="webhook-footer-right">
               <div class="webhook-format-title" @click="webhookFormatShow = !webhookFormatShow">
                 <span>{{ $t('webhookFormat') }}</span>
-                <Icon class="webhook-format-icon" :class="{ open: webhookFormatShow }" icon="mingcute:down-small-fill" width="18" height="18"/>
+                <Icon class="webhook-format-icon" :class="{ open: webhookFormatShow }" icon="lucide:chevron-down" width="18" height="18"/>
               </div>
               <el-button :loading="settingLoading" type="primary" @click="webhookSave">
                 {{ $t('save') }}

@@ -5,6 +5,7 @@
         :class="uiStore.asideShow ? 'aside-show' : 'el-aside-hide'">
       <Aside />
     </el-aside>
+    <resize-handle v-if="uiStore.asideShow" pane="aside" />
     <div
         :class="(uiStore.asideShow && isMobile)? 'overlay-show':'overlay-hide'"
         @click="uiStore.asideShow = false"
@@ -28,6 +29,7 @@ import Main from '@/layout/main/index.vue'
 import { ref, onMounted, onBeforeUnmount } from 'vue'
 import {useUiStore} from "@/store/ui.js";
 import writer from '@/layout/write/index.vue'
+import ResizeHandle from '@/components/resize-handle/index.vue'
 
 const uiStore = useUiStore();
 const writerRef = ref({})
@@ -76,7 +78,8 @@ onBeforeUnmount(() => {
 }
 
 .el-aside {
-  width: auto;
+  width: var(--cm-aside-width, 248px);
+  flex-shrink: 0;
   transition: all 100ms ease;
 }
 
