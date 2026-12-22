@@ -1133,6 +1133,12 @@ function getEmailList(refresh = false) {
 
     total.value = data.total;
     return true;
+  }).catch(() => {
+    // 接口失败也要结束骨架屏，避免无限加载；错误提示由请求拦截器弹出
+    firstLoad.value = false
+    followLoading.value = false
+    noLoading.value = true
+    return false;
   }).finally(() => {
     loading.value = false
     reqLock = false

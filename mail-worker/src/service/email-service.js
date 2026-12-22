@@ -1331,7 +1331,7 @@ const emailService = {
 		return result;
 	},
 
-	async allList(c, params) {
+	async allList(c, params, userId) {
 
 		let { emailId, size, name, subject, accountEmail, userEmail, type, timeSort, full, text, searchType, startDate, endDate } = params;
 
