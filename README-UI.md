@@ -224,3 +224,15 @@ git push origin main
   垃圾箱、稍后提醒、收信规则、个人设置（新 i18n 键
   sentBox/starBox/spamBox，页面标题同步；原 sent/starred/spam
   键保留给状态/筛选文案）。
+
+## 多域名后台入口（2026-12-22）
+
+9 个邮箱域名全部以 `mail.` 前缀作为后台入口（mail.ciceng.org、mail.fuofox.com、mail.ciceng.com、mail.ciceng.net、mail.ef.cd、mail.omail.app、mail.tot.li、mail.zuijia.de、mail.puqu.de），指向同一 Worker，账号数据互通（登录状态按域名隔离）。`wrangler.toml`（本地不提交）routes 写法：
+
+```toml
+routes = [
+  { pattern = "mail.ciceng.org", custom_domain = true },
+  { pattern = "mail.fuofox.com", custom_domain = true },
+  # …其余域名同理
+]
+```
