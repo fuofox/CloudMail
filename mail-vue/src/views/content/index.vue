@@ -1,54 +1,85 @@
 <template>
   <div class="box cm-reading" ref="boxRef">
-    <div class="header-actions">
-      <Icon class="icon" :icon="embedded ? 'lucide:x' : 'lucide:chevron-left'" width="20" height="20" @click="handleBack"/>
-      <Icon v-perm="'email:delete'" class="icon" icon="lucide:trash-2" width="16" height="16" @click="handleDelete"/>
-      <span class="star" v-if="emailStore.contentData.showStar">
-        <Icon class="icon cm-star-on" @click="changeStar" v-if="email.isStar" icon="lucide:star-filled" width="20" height="20"/>
-        <Icon class="icon" @click="changeStar" v-else icon="lucide:star" width="18.5" height="18.5"/>
-      </span>
-      <Icon class="icon" v-if="email.type === 0 && emailStore.contentData.delType === 'logic'" icon="lucide:clock" width="18" height="18" :title="$t('snooze')" @click="snoozePickerRef?.open(!!email.snoozeUntil)"/>
-      <Icon class="icon" v-if="email.type === 0 && emailStore.contentData.delType === 'logic' && email.folder !== 1" icon="lucide:archive" width="18" height="18" :title="$t('moveToArchive')" @click="moveCurrent(1)"/>
-      <Icon class="icon" v-if="email.type === 0 && emailStore.contentData.delType === 'logic' && (email.folder !== 0 || email.customFolderId)" icon="lucide:inbox" width="19" height="19" :title="$t('moveToInbox')" @click="moveCurrent(0)"/>
-      <Icon class="icon" v-if="email.type === 0 && emailStore.contentData.delType === 'logic' && email.folder !== 2" icon="lucide:shield-alert" width="18" height="18" :title="$t('moveToSpam')" @click="moveCurrent(2)"/>
-      <el-dropdown trigger="click" v-if="email.type === 0 && emailStore.contentData.delType === 'logic' && organizeStore.folders.length">
-        <Icon class="icon" icon="lucide:folder-input" width="19" height="19" :title="$t('moveToFolder')" />
-        <template #dropdown>
-          <el-dropdown-menu>
-            <el-dropdown-item v-for="f in organizeStore.folders" :key="f.folderId"
-                              :disabled="email.customFolderId === f.folderId"
-                              @click="moveCurrentToFolder(f.folderId)">{{ f.name }}</el-dropdown-item>
-          </el-dropdown-menu>
-        </template>
-      </el-dropdown>
-      <el-dropdown trigger="click" v-if="emailStore.contentData.delType === 'logic' && organizeStore.tags.length">
-        <Icon class="icon" icon="lucide:tag" width="18" height="18" :title="$t('tags')" />
-        <template #dropdown>
-          <el-dropdown-menu>
-            <el-dropdown-item v-for="tg in organizeStore.tags" :key="tg.tagId" @click="toggleCurrentTag(tg)">
-              <span class="cm-tag-dot" :style="{background: tg.color}"></span>{{ tg.name }}
-              <Icon v-if="(email.tags || []).some(x => x.tagId === tg.tagId)" icon="lucide:check" width="16" height="16" style="margin-left: 8px" />
-            </el-dropdown-item>
-          </el-dropdown-menu>
-        </template>
-      </el-dropdown>
-      <Icon class="icon" v-if="emailStore.contentData.showReply" v-perm="'email:send'"  @click="openReply" icon="lucide:reply" width="19" height="19" />
-      <Icon class="icon" v-if="emailStore.contentData.showReply" v-perm="'email:send'"  @click="openForward" icon="lucide:forward" width="20" height="20" />
+    <div class="header-actions cm-reading-toolbar">
+      <el-tooltip effect="dark" placement="bottom" :show-after="300" :content="$t('copyAddress')">
+        <Icon class="icon" icon="lucide:copy" width="18" height="18" @click="copyText(email.sendEmail)"/>
+      </el-tooltip>
+      <el-tooltip effect="dark" placement="bottom" :show-after="300" :content="$t('markAsRead')">
+        <Icon class="icon" icon="lucide:mail-open" width="19" height="19" @click="markReadNow"/>
+      </el-tooltip>
+      <el-tooltip v-if="email.type === 0" effect="dark" placement="bottom" :show-after="300" :content="$t('markAsUnread')">
+        <Icon class="icon" icon="lucide:mail" width="19" height="19" @click="markUnreadNow"/>
+      </el-tooltip>
+      <el-tooltip v-if="email.code" effect="dark" placement="bottom" :show-after="300" :content="$t('copyCode')">
+        <Icon class="icon" icon="lucide:key-round" width="18" height="18" @click="copyText(email.code)"/>
+      </el-tooltip>
+      <span class="cm-toolbar-divider"></span>
+      <el-tooltip effect="dark" placement="bottom" :show-after="300" :content="$t('delete')">
+        <Icon v-perm="'email:delete'" class="icon" icon="lucide:trash-2" width="17" height="17" @click="handleDelete"/>
+      </el-tooltip>
+      <el-tooltip v-if="emailStore.contentData.showStar" effect="dark" placement="bottom" :show-after="300" :content="email.isStar ? $t('unstar') : $t('star')">
+        <span class="star">
+          <Icon class="icon cm-star-on" @click="changeStar" v-if="email.isStar" icon="lucide:star-filled" width="20" height="20"/>
+          <Icon class="icon" @click="changeStar" v-else icon="lucide:star" width="18.5" height="18.5"/>
+        </span>
+      </el-tooltip>
+      <el-tooltip v-if="email.type === 0 && emailStore.contentData.delType === 'logic'" effect="dark" placement="bottom" :show-after="300" :content="$t('snooze')">
+        <Icon class="icon" icon="lucide:clock" width="18" height="18" @click="snoozePickerRef?.open(!!email.snoozeUntil)"/>
+      </el-tooltip>
+      <el-tooltip v-if="email.type === 0 && emailStore.contentData.delType === 'logic' && email.folder !== 1" effect="dark" placement="bottom" :show-after="300" :content="$t('moveToArchive')">
+        <Icon class="icon" icon="lucide:archive" width="18" height="18" @click="moveCurrent(1)"/>
+      </el-tooltip>
+      <el-tooltip v-if="email.type === 0 && emailStore.contentData.delType === 'logic' && (email.folder !== 0 || email.customFolderId)" effect="dark" placement="bottom" :show-after="300" :content="$t('moveToInbox')">
+        <Icon class="icon" icon="lucide:inbox" width="19" height="19" @click="moveCurrent(0)"/>
+      </el-tooltip>
+      <el-tooltip v-if="email.type === 0 && emailStore.contentData.delType === 'logic' && email.folder !== 2" effect="dark" placement="bottom" :show-after="300" :content="$t('moveToSpam')">
+        <Icon class="icon" icon="lucide:shield-alert" width="18" height="18" @click="moveCurrent(2)"/>
+      </el-tooltip>
+      <el-tooltip v-if="email.type === 0 && emailStore.contentData.delType === 'logic' && organizeStore.folders.length" effect="dark" placement="bottom" :show-after="300" :content="$t('moveToFolder')">
+        <el-dropdown trigger="click">
+          <span class="cm-toolbar-dropdown"><Icon class="icon" icon="lucide:folder-input" width="19" height="19" /></span>
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item v-for="f in organizeStore.folders" :key="f.folderId"
+                                :disabled="email.customFolderId === f.folderId"
+                                @click="moveCurrentToFolder(f.folderId)">{{ f.name }}</el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
+      </el-tooltip>
+      <el-tooltip v-if="emailStore.contentData.delType === 'logic' && organizeStore.tags.length" effect="dark" placement="bottom" :show-after="300" :content="$t('tags')">
+        <el-dropdown trigger="click">
+          <span class="cm-toolbar-dropdown"><Icon class="icon" icon="lucide:tag" width="18" height="18" /></span>
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item v-for="tg in organizeStore.tags" :key="tg.tagId" @click="toggleCurrentTag(tg)">
+                <span class="cm-tag-dot" :style="{background: tg.color}"></span>{{ tg.name }}
+                <Icon v-if="(email.tags || []).some(x => x.tagId === tg.tagId)" icon="lucide:check" width="16" height="16" style="margin-left: 8px" />
+              </el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
+      </el-tooltip>
+      <span class="cm-toolbar-divider"></span>
+      <el-tooltip effect="dark" placement="bottom" :show-after="300" :content="isFullscreen ? $t('exitFullscreen') : $t('fullscreen')">
+        <Icon class="icon" :icon="isFullscreen ? 'lucide:minimize' : 'lucide:maximize'" width="18" height="18" @click="toggleFullscreen" />
+      </el-tooltip>
+      <el-tooltip effect="dark" placement="bottom" :show-after="300" :content="embedded ? $t('closeReading') : $t('backToList')">
+        <Icon class="icon" :icon="embedded ? 'lucide:x' : 'lucide:chevron-left'" width="20" height="20" @click="handleBack" />
+      </el-tooltip>
       <span class="cm-toolbar-spacer"></span>
-      <el-dropdown trigger="click">
-        <Icon class="icon" icon="lucide:ellipsis" width="20" height="20" :title="$t('moreActions')" />
-        <template #dropdown>
-          <el-dropdown-menu>
-            <el-dropdown-item @click="copyText(email.sendEmail)"><Icon icon="lucide:copy" width="16" height="16" />&nbsp;{{ $t('copyAddress') }}</el-dropdown-item>
-            <el-dropdown-item v-if="email.code" @click="copyText(email.code)"><Icon icon="lucide:key-round" width="16" height="16" />&nbsp;{{ $t('copyCode') }}</el-dropdown-item>
-            <el-dropdown-item @click="markReadNow"><Icon icon="lucide:mail-open" width="16" height="16" />&nbsp;{{ $t('markAsRead') }}</el-dropdown-item>
-            <el-dropdown-item v-if="email.type === 0" @click="markUnreadNow"><Icon icon="lucide:mail" width="16" height="16" />&nbsp;{{ $t('markAsUnread') }}</el-dropdown-item>
-          </el-dropdown-menu>
-        </template>
-      </el-dropdown>
-      <Icon class="icon" :icon="isFullscreen ? 'lucide:minimize' : 'lucide:maximize'" width="18" height="18"
-            :title="isFullscreen ? $t('exitFullscreen') : $t('fullscreen')" @click="toggleFullscreen" />
-      <Icon class="icon" icon="lucide:x" width="20" height="20" @click="handleBack" />
+      <template v-if="emailStore.contentData.showReply">
+        <el-tooltip effect="dark" placement="bottom" :show-after="300" :content="$t('reply')">
+          <button type="button" class="cm-toolbar-reply" v-perm="'email:send'" @click="openReply">
+            <Icon icon="lucide:reply" width="17" height="17" /> {{ $t('reply') }}
+          </button>
+        </el-tooltip>
+        <el-tooltip effect="dark" placement="bottom" :show-after="300" :content="$t('forward')">
+          <button type="button" class="cm-toolbar-forward" v-perm="'email:send'" @click="openForward">
+            <Icon icon="lucide:forward" width="17" height="17" /> {{ $t('forward') }}
+          </button>
+        </el-tooltip>
+      </template>
     </div>
     <div></div>
     <el-scrollbar class="scrollbar">
@@ -169,14 +200,6 @@
         </div>
       </div>
     </el-scrollbar>
-    <div class="cm-reading-footer" v-if="emailStore.contentData.showReply" v-perm="'email:send'">
-      <button type="button" class="cm-footer-primary" @click="openReply">
-        <Icon icon="lucide:reply" width="18" height="18" /> {{ $t('reply') }}
-      </button>
-      <button type="button" class="cm-footer-secondary" @click="openForward">
-        <Icon icon="lucide:forward" width="18" height="18" /> {{ $t('forward') }}
-      </button>
-    </div>
     <el-image-viewer
         v-if="showPreview"
         :url-list="srcList"

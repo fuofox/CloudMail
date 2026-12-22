@@ -69,10 +69,22 @@
 }
 .email-row .code-tag:hover { background: var(--el-color-primary-light-8); }
 
-/* ---- 阅读区：工具栏、发件人、验证码卡片、图片提示、底部按钮 ---- */
+/* ---- 阅读区：工具栏、发件人、验证码卡片、图片提示 ---- */
 .cm-reading { display: flex; flex-direction: column; background: var(--el-bg-color); }
 .cm-reading:fullscreen { padding: 0 4vw; }
 .cm-reading .header-actions { gap: 14px; }
+.cm-reading-toolbar { flex-wrap: wrap; row-gap: 8px; }
+.cm-reading-toolbar .icon { flex: 0 0 auto; }
+.cm-toolbar-divider { width: 1px; height: 18px; background: var(--el-border-color); flex: 0 0 auto; }
+.cm-toolbar-dropdown { display: inline-flex; align-items: center; cursor: pointer; }
+.cm-toolbar-reply, .cm-toolbar-forward {
+  display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 14px;
+  border-radius: 8px; cursor: pointer; font: inherit; font-size: 13.5px; white-space: nowrap; flex: 0 0 auto;
+}
+.cm-toolbar-reply { border: 0; background: var(--compose-background, var(--el-color-primary)); color: var(--compose-text, #fff); }
+.cm-toolbar-reply:hover { filter: brightness(1.08); }
+.cm-toolbar-forward { background: transparent; color: var(--el-text-color-primary); border: 1px solid var(--el-border-color); }
+.cm-toolbar-forward:hover { background: var(--el-fill-color-light); }
 .cm-toolbar-spacer { flex: 1; }
 .cm-reading .scrollbar { flex: 1; height: auto !important; min-height: 0; }
 .cm-sender-head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
@@ -101,19 +113,6 @@
   border: 0; border-radius: 7px; padding: 6px 14px; cursor: pointer; font: inherit; font-size: 13px;
   background: var(--el-color-warning); color: #fff; white-space: nowrap;
 }
-.cm-reading-footer {
-  display: flex; gap: 12px; padding: 12px 20px calc(12px + env(safe-area-inset-bottom));
-  border-top: 1px solid var(--el-border-color-lighter, var(--el-border-color));
-  background: var(--el-bg-color);
-}
-.cm-reading-footer button {
-  flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-  height: 44px; border-radius: 10px; cursor: pointer; font: inherit; font-size: 15px;
-}
-.cm-footer-primary { border: 0; background: var(--compose-background, var(--el-color-primary)); color: var(--compose-text, #fff); }
-.cm-footer-primary:hover { filter: brightness(1.08); }
-.cm-footer-secondary { background: transparent; color: var(--el-text-color-primary); border: 1px solid var(--el-border-color); }
-.cm-footer-secondary:hover { background: var(--el-fill-color-light); }
 
 /* ---- 设置/统计：卡片化 ---- */
 .settings-container .settings-card,
@@ -138,6 +137,6 @@
 
 @media (max-width: 767px) {
   .cm-code-value { font-size: 20px; }
-  .cm-reading-footer { padding-inline: 14px; }
+  .cm-reading .header-actions { gap: 11px; padding-inline: 12px; }
   .cm-sender-avatar { display: none; }
 }
