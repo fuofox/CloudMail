@@ -19,23 +19,41 @@
               v-if="getSelectedMailsIds().length > 0 && showUnread"
               @click="handleRead"/>
         <Icon class="icon" icon="lucide:mail" width="20" height="20" :title="$t('markAsUnread')"
-              v-if="getSelectedMailsIds().length > 0 && ['email','archive','spam'].includes(props.type)"
+              v-if="getSelectedMailsIds().length > 0 && ['email','archive','spam','custom-folder','tag'].includes(props.type)"
               @click="handleUnread"/>
         <Icon class="icon" :icon="props.type === 'archive' ? 'lucide:inbox' : 'lucide:archive'" width="19" height="19"
               :title="props.type === 'archive' ? $t('moveToInbox') : $t('moveToArchive')"
-              v-if="getSelectedMailsIds().length > 0 && ['email','archive','spam'].includes(props.type)"
+              v-if="getSelectedMailsIds().length > 0 && ['email','archive','spam','custom-folder','tag'].includes(props.type)"
               @click="handleMove(props.type === 'archive' ? 0 : 1)"/>
         <Icon class="icon" :icon="props.type === 'spam' ? 'lucide:inbox' : 'lucide:shield-alert'" width="19" height="19"
               :title="props.type === 'spam' ? $t('notSpam') : $t('moveToSpam')"
-              v-if="getSelectedMailsIds().length > 0 && ['email','archive','spam'].includes(props.type)"
+              v-if="getSelectedMailsIds().length > 0 && ['email','archive','spam','custom-folder','tag'].includes(props.type)"
               @click="handleMove(props.type === 'spam' ? 0 : 2)"/>
+        <el-dropdown trigger="click" v-if="getSelectedMailsIds().length > 0 && ['email','archive','spam','custom-folder','tag'].includes(props.type) && organizeStore.folders.length">
+          <Icon class="icon" icon="lucide:folder-input" width="20" height="20" :title="$t('moveToFolder')"/>
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item v-for="f in organizeStore.folders" :key="f.folderId" @click="handleMoveToFolder(f.folderId)">{{ f.name }}</el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
+        <el-dropdown trigger="click" v-if="getSelectedMailsIds().length > 0 && ['email','archive','spam','custom-folder','tag'].includes(props.type) && organizeStore.tags.length">
+          <Icon class="icon" icon="lucide:tag" width="19" height="19" :title="$t('tags')"/>
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item v-for="tg in organizeStore.tags" :key="tg.tagId" @click="handleTag(tg.tagId)">
+                <span class="cm-tag-dot" :style="{background: tg.color}"></span>{{ tg.name }}
+              </el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
       </div>
 
       <div class="header-right">
         <span class="email-count" v-if="total">{{ $t('emailCount', {total: total}) }}</span>
       </div>
     </div>
-    <div class="cm-list-tabs" v-if="['email','archive','spam'].includes(props.type)">
+    <div class="cm-list-tabs" v-if="['email','archive','spam','custom-folder','tag'].includes(props.type)">
       <button type="button" :class="{ active: listTab === 'all' }" @click="listTab = 'all'">{{ $t('all') }}</button>
       <button type="button" :class="{ active: listTab === 'unread' }" @click="listTab = 'unread'">{{ $t('unreadTab') }}</button>
     </div>
@@ -98,6 +116,7 @@
                     <span class="email-subject" :style="(item.unread === EmailUnreadEnum.UNREAD && showUnread)  ? 'font-weight: bold' : ''">
                       <div class="unread" v-if="!isMobile && (item.unread === EmailUnreadEnum.UNREAD && showUnread) "/>
                       <span v-if="item.code" class="code-tag" @click.stop="copyCode(item.code)">[{{ t('codeLabel') }}{{ item.code }}]</span>
+                      <span v-for="tg in (item.tags || [])" :key="tg.tagId" class="cm-tag-chip" :style="{borderColor: tg.color, color: tg.color}">{{ tg.name }}</span>
                       <span class="subject-text">
                         <slot name="subject" :email="item" >
                           <span v-html="item.subjectHtml"></span>
@@ -178,7 +197,7 @@
               </div>
             </template>
           </el-dropdown-item>
-          <el-dropdown-item v-if="['email','archive','spam'].includes(props.type)" @click="emailRead(rightClickEmail.emailId)" >
+          <el-dropdown-item v-if="['email','archive','spam','custom-folder','tag'].includes(props.type)" @click="emailRead(rightClickEmail.emailId)" >
             <template #default>
               <div class="right-dropdown-item">
                 <Icon icon="lucide:mail-open" width="20" height="20" />
@@ -186,7 +205,7 @@
               </div>
             </template>
           </el-dropdown-item>
-          <el-dropdown-item v-if="['email','archive','spam'].includes(props.type)" @click="markUnread(rightClickEmail)">
+          <el-dropdown-item v-if="['email','archive','spam','custom-folder','tag'].includes(props.type)" @click="markUnread(rightClickEmail)">
             <template #default>
               <div class="right-dropdown-item">
                 <Icon icon="lucide:mail" width="20" height="20" />
@@ -194,7 +213,7 @@
               </div>
             </template>
           </el-dropdown-item>
-          <el-dropdown-item v-if="['email','archive','spam','star'].includes(props.type) && rightClickEmail.type === 0 && rightClickEmail.folder !== 1" @click="moveOne(rightClickEmail, 1)">
+          <el-dropdown-item v-if="['email','archive','spam','custom-folder','tag','star'].includes(props.type) && rightClickEmail.type === 0 && rightClickEmail.folder !== 1" @click="moveOne(rightClickEmail, 1)">
             <template #default>
               <div class="right-dropdown-item">
                 <Icon icon="lucide:archive" width="20" height="20" />
@@ -202,7 +221,7 @@
               </div>
             </template>
           </el-dropdown-item>
-          <el-dropdown-item v-if="['archive','spam','star'].includes(props.type) && rightClickEmail.type === 0 && rightClickEmail.folder !== 0" @click="moveOne(rightClickEmail, 0)">
+          <el-dropdown-item v-if="['archive','spam','custom-folder','tag','star'].includes(props.type) && rightClickEmail.type === 0 && (rightClickEmail.folder !== 0 || rightClickEmail.customFolderId)" @click="moveOne(rightClickEmail, 0)">
             <template #default>
               <div class="right-dropdown-item">
                 <Icon icon="lucide:inbox" width="20" height="20" />
@@ -210,7 +229,7 @@
               </div>
             </template>
           </el-dropdown-item>
-          <el-dropdown-item v-if="['email','archive','star'].includes(props.type) && rightClickEmail.type === 0 && rightClickEmail.folder !== 2" @click="moveOne(rightClickEmail, 2)">
+          <el-dropdown-item v-if="['email','archive','custom-folder','tag','star'].includes(props.type) && rightClickEmail.type === 0 && rightClickEmail.folder !== 2" @click="moveOne(rightClickEmail, 2)">
             <template #default>
               <div class="right-dropdown-item">
                 <Icon icon="lucide:shield-alert" width="20" height="20" />
@@ -218,7 +237,28 @@
               </div>
             </template>
           </el-dropdown-item>
-          <el-dropdown-item v-if="['email','star','archive','spam'].includes(props.type)" @click="openReply(rightClickEmail)">
+          <el-dropdown-item v-for="f in organizeStore.folders" :key="'mf-' + f.folderId"
+                            v-if="['email','archive','spam','custom-folder','tag','star'].includes(props.type) && rightClickEmail.type === 0 && rightClickEmail.customFolderId !== f.folderId"
+                            @click="moveOneToFolder(rightClickEmail, f.folderId)">
+            <template #default>
+              <div class="right-dropdown-item">
+                <Icon icon="lucide:folder-input" width="20" height="20" />
+                <span>{{t('moveToFolder')}}：{{ f.name }}</span>
+              </div>
+            </template>
+          </el-dropdown-item>
+          <el-dropdown-item v-for="tg in organizeStore.tags" :key="'tg-' + tg.tagId"
+                            v-if="['email','archive','spam','custom-folder','tag','star'].includes(props.type)"
+                            @click="toggleTag(rightClickEmail, tg)">
+            <template #default>
+              <div class="right-dropdown-item">
+                <span class="cm-tag-dot" :style="{background: tg.color}"></span>
+                <span>{{ tg.name }}</span>
+                <Icon v-if="(rightClickEmail.tags || []).some(x => x.tagId === tg.tagId)" icon="lucide:check" width="16" height="16" />
+              </div>
+            </template>
+          </el-dropdown-item>
+          <el-dropdown-item v-if="['email','star','archive','spam','custom-folder','tag'].includes(props.type)" @click="openReply(rightClickEmail)">
             <template #default>
               <div class="right-dropdown-item">
                 <Icon icon="lucide:reply" width="19" height="19"  />
@@ -226,7 +266,7 @@
               </div>
             </template>
           </el-dropdown-item>
-          <el-dropdown-item v-if="['email','send', 'star','archive','spam'].includes(props.type)" @click="openForward(rightClickEmail)">
+          <el-dropdown-item v-if="['email','send', 'star','archive','spam','custom-folder','tag'].includes(props.type)" @click="openForward(rightClickEmail)">
             <template #default>
               <div class="right-dropdown-item">
                 <Icon icon="lucide:forward" width="19" height="19"  />
@@ -234,7 +274,7 @@
               </div>
             </template>
           </el-dropdown-item>
-          <el-dropdown-item v-if="['email','send', 'star','archive','spam'].includes(props.type)" @click="starChange(rightClickEmail)">
+          <el-dropdown-item v-if="['email','send', 'star','archive','spam','custom-folder','tag'].includes(props.type)" @click="starChange(rightClickEmail)">
             <template #default>
               <div class="right-dropdown-item">
                 <Icon icon="lucide:star" width="19" height="19"/>
@@ -293,6 +333,8 @@ import {useI18n} from "vue-i18n";
 import {EmailUnreadEnum} from "@/enums/email-enum.js";
 import { UseVirtualList } from '@vueuse/components'
 import {emailUnread, emailMove} from "@/request/email.js";
+import {emailMoveToFolder, emailSetTag} from "@/request/organize.js";
+import {useOrganizeStore} from "@/store/organize.js";
 import { useScroll } from '@vueuse/core'
 
 const props = defineProps({
@@ -355,6 +397,8 @@ const {t} = useI18n()
 const settingStore = useSettingStore()
 const uiStore = useUiStore();
 const emailStore = useEmailStore();
+const organizeStore = useOrganizeStore();
+organizeStore.load();
 const loading = ref(false);
 const followLoading = ref(false);
 const noLoading = ref(false);
@@ -448,7 +492,7 @@ const { arrivedState } = useScroll(scrollbarRef, {
 
 
 const list = computed(() => {
-  const rows = (['email','archive','spam'].includes(props.type) && listTab.value === 'unread')
+  const rows = (['email','archive','spam','custom-folder','tag'].includes(props.type) && listTab.value === 'unread')
     ? emailList.filter(item => item.unread === EmailUnreadEnum.UNREAD)
     : emailList
   return [...rows, ...expandList]
@@ -709,7 +753,7 @@ function moveOne(item, folder) {
     if (emailStore.detailMap[item.emailId]) emailStore.detailMap[item.emailId].folder = folder
     ElMessage({message: t(moveMsgKey(folder)), type: 'success', plain: true})
     // 星标列表跨文件夹保留；收件箱/归档/垃圾列表中移出当前列表
-    if (['email','archive','spam'].includes(props.type)) {
+    if (['email','archive','spam','custom-folder','tag'].includes(props.type)) {
       total.value = Math.max(0, total.value - 1)
       deleteEmail([item.emailId])
       if (emailStore.contentData.email?.emailId === item.emailId) {
@@ -717,6 +761,58 @@ function moveOne(item, folder) {
         emailStore.contentData.email = null
       }
     }
+  })
+}
+
+// fork 新增（第二批）：移到自定义文件夹 / 打标签
+function removeFromCurrentList(ids) {
+  total.value = Math.max(0, total.value - ids.length)
+  deleteEmail(ids)
+  if (ids.includes(emailStore.contentData.email?.emailId)) {
+    emailStore.splitOpen = false
+    emailStore.contentData.email = null
+  }
+}
+function moveOneToFolder(item, customFolderId) {
+  emailMoveToFolder([item.emailId], customFolderId).then(() => {
+    item.customFolderId = customFolderId
+    item.folder = 0
+    ElMessage({message: t('movedToFolderMsg'), type: 'success', plain: true})
+    if (['email','archive','spam','custom-folder'].includes(props.type)) removeFromCurrentList([item.emailId])
+    organizeStore.refresh()
+  })
+}
+function handleMoveToFolder(customFolderId) {
+  const emailIds = getSelectedMailsIds();
+  emailMoveToFolder(emailIds, customFolderId).then(() => {
+    ElMessage({message: t('movedToFolderMsg'), type: 'success', plain: true})
+    if (['email','archive','spam','custom-folder'].includes(props.type)) removeFromCurrentList(emailIds)
+    organizeStore.refresh()
+  })
+}
+function toggleTag(item, tg) {
+  const has = (item.tags || []).some(x => x.tagId === tg.tagId)
+  emailSetTag([item.emailId], tg.tagId, has).then(() => {
+    item.tags = has ? (item.tags || []).filter(x => x.tagId !== tg.tagId)
+                     : [...(item.tags || []), {tagId: tg.tagId, name: tg.name, color: tg.color}]
+    ElMessage({message: t('tagMsg'), type: 'success', plain: true})
+    if (has && props.type === 'tag') removeFromCurrentList([item.emailId])
+    organizeStore.refresh()
+  })
+}
+function handleTag(tagId) {
+  const emailIds = getSelectedMailsIds();
+  emailSetTag(emailIds, tagId, false).then(() => {
+    const tg = organizeStore.tags.find(x => x.tagId === tagId)
+    emailIds.forEach(id => {
+      const item = emailList.find(e => e.emailId === id)
+      if (item && tg && !(item.tags || []).some(x => x.tagId === tagId)) {
+        item.tags = [...(item.tags || []), {tagId: tg.tagId, name: tg.name, color: tg.color}]
+      }
+      if (item) item.checked = false
+    })
+    ElMessage({message: t('tagMsg'), type: 'success', plain: true})
+    organizeStore.refresh()
   })
 }
 
@@ -1551,4 +1647,24 @@ ul {
   margin: 0;
 }
 
+
+.cm-tag-chip {
+  display: inline-block;
+  border: 1px solid;
+  border-radius: 999px;
+  padding: 0 7px;
+  margin-right: 5px;
+  font-size: 11px;
+  line-height: 17px;
+  vertical-align: 1px;
+  white-space: nowrap;
+}
+.cm-tag-dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  margin-right: 7px;
+  flex-shrink: 0;
+}
 </style>

@@ -8,8 +8,29 @@
         <Icon class="icon" @click="changeStar" v-else icon="lucide:star" width="18.5" height="18.5"/>
       </span>
       <Icon class="icon" v-if="email.type === 0 && emailStore.contentData.delType === 'logic' && email.folder !== 1" icon="lucide:archive" width="18" height="18" :title="$t('moveToArchive')" @click="moveCurrent(1)"/>
-      <Icon class="icon" v-if="email.type === 0 && emailStore.contentData.delType === 'logic' && email.folder !== 0" icon="lucide:inbox" width="19" height="19" :title="$t('moveToInbox')" @click="moveCurrent(0)"/>
+      <Icon class="icon" v-if="email.type === 0 && emailStore.contentData.delType === 'logic' && (email.folder !== 0 || email.customFolderId)" icon="lucide:inbox" width="19" height="19" :title="$t('moveToInbox')" @click="moveCurrent(0)"/>
       <Icon class="icon" v-if="email.type === 0 && emailStore.contentData.delType === 'logic' && email.folder !== 2" icon="lucide:shield-alert" width="18" height="18" :title="$t('moveToSpam')" @click="moveCurrent(2)"/>
+      <el-dropdown trigger="click" v-if="email.type === 0 && emailStore.contentData.delType === 'logic' && organizeStore.folders.length">
+        <Icon class="icon" icon="lucide:folder-input" width="19" height="19" :title="$t('moveToFolder')" />
+        <template #dropdown>
+          <el-dropdown-menu>
+            <el-dropdown-item v-for="f in organizeStore.folders" :key="f.folderId"
+                              :disabled="email.customFolderId === f.folderId"
+                              @click="moveCurrentToFolder(f.folderId)">{{ f.name }}</el-dropdown-item>
+          </el-dropdown-menu>
+        </template>
+      </el-dropdown>
+      <el-dropdown trigger="click" v-if="emailStore.contentData.delType === 'logic' && organizeStore.tags.length">
+        <Icon class="icon" icon="lucide:tag" width="18" height="18" :title="$t('tags')" />
+        <template #dropdown>
+          <el-dropdown-menu>
+            <el-dropdown-item v-for="tg in organizeStore.tags" :key="tg.tagId" @click="toggleCurrentTag(tg)">
+              <span class="cm-tag-dot" :style="{background: tg.color}"></span>{{ tg.name }}
+              <Icon v-if="(email.tags || []).some(x => x.tagId === tg.tagId)" icon="lucide:check" width="16" height="16" style="margin-left: 8px" />
+            </el-dropdown-item>
+          </el-dropdown-menu>
+        </template>
+      </el-dropdown>
       <Icon class="icon" v-if="emailStore.contentData.showReply" v-perm="'email:send'"  @click="openReply" icon="lucide:reply" width="19" height="19" />
       <Icon class="icon" v-if="emailStore.contentData.showReply" v-perm="'email:send'"  @click="openForward" icon="lucide:forward" width="20" height="20" />
       <span class="cm-toolbar-spacer"></span>
@@ -33,6 +54,9 @@
       <div class="container">
         <div class="email-title">
           {{ email.subject }}
+        </div>
+        <div class="cm-reading-tags" v-if="email.tags?.length">
+          <span v-for="tg in email.tags" :key="tg.tagId" class="cm-tag-chip" :style="{borderColor: tg.color, color: tg.color}">{{ tg.name }}</span>
         </div>
         <div class="content">
           <div class="email-info">
@@ -133,6 +157,8 @@ import {computed, reactive, ref, watch, onMounted, onUnmounted, nextTick} from "
 import {useRouter} from 'vue-router'
 import {ElMessage, ElMessageBox} from 'element-plus'
 import {emailDelete, emailRead, emailUnread, emailMove} from "@/request/email.js";
+import {emailMoveToFolder, emailSetTag} from "@/request/organize.js";
+import {useOrganizeStore} from "@/store/organize.js";
 import {Icon} from "@iconify/vue";
 import {useEmailStore} from "@/store/email.js";
 import {useAccountStore} from "@/store/account.js";
@@ -153,6 +179,8 @@ const uiStore = useUiStore();
 const settingStore = useSettingStore();
 const accountStore = useAccountStore();
 const emailStore = useEmailStore();
+const organizeStore = useOrganizeStore();
+organizeStore.load();
 const router = useRouter()
 const sendNameRef = ref(null)
 const senderWrapped = ref(false)
@@ -216,6 +244,29 @@ function moveCurrent(folder) {
     ElMessage({message: t(folder === 1 ? 'archivedMsg' : folder === 2 ? 'spamMsg' : 'inboxMsg'), type: 'success', plain: true})
     if (emailStore.contentData.source !== 'star') emailStore.deleteIds = [emailId]
     handleBack()
+  })
+}
+// fork 新增（第二批）：移到自定义文件夹 / 打标签
+function moveCurrentToFolder(customFolderId) {
+  if (!email.value?.emailId) return
+  const emailId = email.value.emailId
+  emailMoveToFolder([emailId], customFolderId).then(() => {
+    email.value.customFolderId = customFolderId
+    email.value.folder = 0
+    ElMessage({message: t('movedToFolderMsg'), type: 'success', plain: true})
+    if (!['star', 'tag'].includes(emailStore.contentData.source)) emailStore.deleteIds = [emailId]
+    organizeStore.refresh()
+    handleBack()
+  })
+}
+function toggleCurrentTag(tg) {
+  if (!email.value?.emailId) return
+  const has = (email.value.tags || []).some(x => x.tagId === tg.tagId)
+  emailSetTag([email.value.emailId], tg.tagId, has).then(() => {
+    email.value.tags = has ? (email.value.tags || []).filter(x => x.tagId !== tg.tagId)
+                           : [...(email.value.tags || []), {tagId: tg.tagId, name: tg.name, color: tg.color}]
+    ElMessage({message: t('tagMsg'), type: 'success', plain: true})
+    organizeStore.refresh()
   })
 }
 function toggleFullscreen() {
@@ -671,4 +722,14 @@ const handleDelete = () => {
 }
 
 
+
+.cm-reading-tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 2px; }
+.cm-tag-chip {
+  display: inline-block; border: 1px solid; border-radius: 999px;
+  padding: 0 8px; font-size: 11.5px; line-height: 19px; white-space: nowrap;
+}
+.cm-tag-dot {
+  display: inline-block; width: 9px; height: 9px; border-radius: 50%;
+  margin-right: 7px; flex-shrink: 0;
+}
 </style>

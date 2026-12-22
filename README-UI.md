@@ -113,3 +113,40 @@ git push origin main
 - 可见性：归档/垃圾邮件不再出现在收件箱；星标列表跨文件夹保留（归档星标邮件仍在星标中）；管理员「全部邮件」不按 folder 过滤，不受影响。
 - 前端入口：导航「已归档」「垃圾邮件」列表页（复用列表/阅读组件，含全部/未读页签）；列表右键菜单与批量工具栏（标未读/归档/移回收件箱/移入垃圾）；阅读区工具栏归档/移回收件箱/垃圾图标 + 更多菜单标为未读；个人设置存储容量卡片。
 - 本批只做手动移动，不做垃圾自动判定；稍后提醒、文件夹/标签、收信规则、安全评估留待后续批次。
+
+## 后端补充第二批（文件夹 / 标签 / 收信规则）
+
+与上游偏离文件新增：`mail-worker/src/entity/organize.js`、`service/organize-service.js`、
+`service/rule-service.js`、`api/organize-api.js`、`hono/webs.js`、`email/email.js`、
+`service/star-service.js`，以及前端 `request/organize.js`、`store/organize.js`、
+`views/organize-list/`、`views/rules/`、导航/列表/阅读相关文件。
+
+- 数据模型（迁移在 `init.js` 的 `forkDB()`，全部 IF NOT EXISTS / ALTER 失败跳过，幂等）：
+  - `email.custom_folder_id INTEGER NOT NULL DEFAULT 0`：自定义文件夹归属，与第一批 `email.folder`
+    枚举（0收件箱/1归档/2垃圾）区分。收件箱列表只显示 custom_folder_id=0；移到自定义文件夹时
+    folder 置 0；归档/垃圾/移回收件箱时 custom_folder_id 清 0。
+  - `mail_folder(folder_id, user_id, name, sort, create_time)`，同用户名称唯一（NOCASE）。
+    删除文件夹时其中邮件 custom_folder_id=0、folder=0 回落收件箱，不丢信。
+  - `mail_tag(tag_id, user_id, name, color, sort, create_time)` + `email_tag(email_id, tag_id, user_id)`
+    多对多（复合主键）。删除标签只删关联，邮件不受影响；物理删邮件时清理 email_tag。
+  - `mail_rule(rule_id, user_id, name, enabled, match_type, conditions, actions, sort, create_time)`，
+    conditions/actions 为 JSON。条件：fromContains/fromDomain/toContains/toDomain/subjectContains
+    （空不参与，match_type=any 任一/all 全部；域名匹配含子域名）。动作：moveToFolderId、tagId、
+    archive、spam、markRead、forwardTo（message.forward）、delete（软删 is_del=1）、stopProcessing。
+- 收信执行：`email/email.js` 入库 completeReceive 后、WS 推送与 TG/转发/webhook 通知前，
+  调用 `ruleService.applyOnReceive` 按 sort 顺序执行规则所属用户的启用规则；失败只记日志不阻断收信。
+  `/email/latest` 只返回收件箱（folder=0 且 custom_folder_id=0）新信，规则移走的邮件不弹回收件箱。
+- 接口（均需登录、校验归属当前用户）：
+  - 文件夹：`GET /folder/list`（含 total/unreadTotal）、`POST /folder/add`、`PUT /folder/update`、
+    `DELETE /folder/delete?folderId=`、`PUT /email/moveToFolder {emailIds, customFolderId}`（0=收件箱）。
+  - 标签：`GET /tag/list`（含 total）、`POST /tag/add`、`PUT /tag/update`、`DELETE /tag/delete?tagId=`、
+    `PUT /email/tag {emailIds, tagId, remove}`。
+  - 规则：`GET /rule/list`、`POST /rule/add`、`PUT /rule/update`、`PUT /rule/toggle`、`DELETE /rule/delete?ruleId=`。
+  - `GET /email/list` 新增 `customFolderId`（指定文件夹）、`tagId`（标签过滤）、`folder=-1`（不限文件夹，
+    标签视图跨收件箱/归档/垃圾/自定义文件夹）；列表项附加 `tags` 数组（星标列表同样附加）。
+- 前端入口：导航「文件夹」「标签」分组（+ 新建、悬停菜单重命名/删除、未读/总数徽标）、
+  邮件组「收信规则」管理页（列表/启停/新建编辑表单/空状态）；文件夹与标签列表页复用列表/阅读组件
+  （含全部/未读页签、三栏同屏）；列表右键与批量工具栏「移到文件夹/打标签」；列表项与阅读区标签胶囊；
+  阅读工具栏文件夹/标签下拉。
+- 取舍：规则只作用于新收邮件，不回溯已有邮件；转发动作受 Cloudflare Email Routing
+  目标地址验证限制（未验证地址转发会失败并记日志）；标签视图跨文件夹，文件夹视图只看该文件夹。

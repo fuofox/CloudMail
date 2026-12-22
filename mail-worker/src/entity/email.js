@@ -26,6 +26,8 @@ export const email = sqliteTable('email', {
 	unread: integer('unread').default(0).notNull(),
 	// fork 新增：0 收件箱/正常，1 已归档，2 垃圾邮件（仅收件有意义）
 	folder: integer('folder').default(0).notNull(),
+	// fork 新增（第二批）：自定义文件夹 mail_folder.folder_id，0 未放入（与 folder 枚举区分）
+	customFolderId: integer('custom_folder_id').default(0).notNull(),
 	createTime: text('create_time').default(sql`CURRENT_TIMESTAMP`).notNull(),
 	isDel: integer('is_del').default(0).notNull()
 });

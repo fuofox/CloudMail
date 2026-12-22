@@ -63,10 +63,61 @@
           <Icon icon="lucide:shield-alert" width="20" height="20" />
           <span class="menu-name" style="margin-left: 16px">{{$t('spam')}}</span>
         </el-menu-item>
+        <el-menu-item @click="router.push({name: 'rules'})" index="rules"
+                      :class="route.meta.name === 'rules' ? 'choose-item' : ''">
+          <Icon icon="lucide:filter" width="20" height="20" />
+          <span class="menu-name" style="margin-left: 16px">{{$t('rules')}}</span>
+        </el-menu-item>
         <el-menu-item @click="router.push({name: 'setting'})" index="setting"
                       :class="route.meta.name === 'setting' ? 'choose-item' : ''">
           <Icon icon="lucide:settings" width="20" height="20" />
           <span class="menu-name" style="margin-left: 16px">{{$t('settings')}}</span>
+        </el-menu-item>
+        <div class="manage-title cm-group-title cm-group-head">
+          <div>{{ $t('folders') }}</div>
+          <button class="cm-group-add" type="button" :title="$t('newFolder')" @click.stop="createFolder">
+            <Icon icon="lucide:plus" width="16" height="16" />
+          </button>
+        </div>
+        <el-menu-item v-for="f in organizeStore.folders" :key="'folder-' + f.folderId"
+                      @click="router.push({name: 'custom-folder', params: {id: f.folderId}})"
+                      :index="'folder-' + f.folderId"
+                      :class="route.name === 'custom-folder' && Number(route.params.id) === f.folderId ? 'choose-item' : ''">
+          <Icon icon="lucide:folder" width="20" height="20" />
+          <span class="menu-name cm-nav-label" style="margin-left: 16px">{{ f.name }}</span>
+          <span class="cm-nav-count" v-if="f.unreadTotal">{{ f.unreadTotal }}</span>
+          <el-dropdown trigger="click" @click.stop>
+            <span class="cm-nav-more" @click.stop><Icon icon="lucide:ellipsis" width="16" height="16" /></span>
+            <template #dropdown>
+              <el-dropdown-menu>
+                <el-dropdown-item @click="renameFolder(f)">{{ $t('rename') }}</el-dropdown-item>
+                <el-dropdown-item @click="removeFolder(f)">{{ $t('delete') }}</el-dropdown-item>
+              </el-dropdown-menu>
+            </template>
+          </el-dropdown>
+        </el-menu-item>
+        <div class="manage-title cm-group-title cm-group-head">
+          <div>{{ $t('tags') }}</div>
+          <button class="cm-group-add" type="button" :title="$t('newTag')" @click.stop="createTag">
+            <Icon icon="lucide:plus" width="16" height="16" />
+          </button>
+        </div>
+        <el-menu-item v-for="tg in organizeStore.tags" :key="'tag-' + tg.tagId"
+                      @click="router.push({name: 'tag-list', params: {id: tg.tagId}})"
+                      :index="'tag-' + tg.tagId"
+                      :class="route.name === 'tag-list' && Number(route.params.id) === tg.tagId ? 'choose-item' : ''">
+          <span class="cm-tag-dot" :style="{background: tg.color}"></span>
+          <span class="menu-name cm-nav-label" style="margin-left: 12px">{{ tg.name }}</span>
+          <span class="cm-nav-count" v-if="tg.total">{{ tg.total }}</span>
+          <el-dropdown trigger="click" @click.stop>
+            <span class="cm-nav-more" @click.stop><Icon icon="lucide:ellipsis" width="16" height="16" /></span>
+            <template #dropdown>
+              <el-dropdown-menu>
+                <el-dropdown-item @click="renameTag(tg)">{{ $t('rename') }}</el-dropdown-item>
+                <el-dropdown-item @click="removeTag(tg)">{{ $t('delete') }}</el-dropdown-item>
+              </el-dropdown-menu>
+            </template>
+          </el-dropdown>
         </el-menu-item>
         <div class="manage-title" v-perm="['all-email:query','user:query','role:query','setting:query','analysis:query','reg-key:query']">
           <div>{{$t('manage')}}</div>
@@ -120,12 +171,15 @@ import {useUiStore} from "@/store/ui.js";
 import {useUserStore} from "@/store/user.js";
 import {useAccountStore} from "@/store/account.js";
 import {accountList} from "@/request/account.js";
+import {useOrganizeStore} from "@/store/organize.js";
+import {folderAdd, folderUpdate, folderDelete, tagAdd, tagUpdate, tagDelete} from "@/request/organize.js";
 import {useI18n} from "vue-i18n";
 
 const settingStore = useSettingStore();
 const uiStore = useUiStore();
 const userStore = useUserStore();
 const accountStore = useAccountStore();
+const organizeStore = useOrganizeStore();
 const {t} = useI18n();
 const selectedAccount = ref('all');
 let lastLightTheme = uiStore.dark ? 'linear' : uiStore.theme;
@@ -137,7 +191,7 @@ async function loadAccounts() {
     accountStore.accounts = Array.isArray(list) ? list : (list?.list || []);
   } catch (e) { console.error(e); }
 }
-onMounted(loadAccounts);
+onMounted(() => { loadAccounts(); organizeStore.load(); });
 watch(() => userStore.refreshList, loadAccounts);
 
 function onAccountChange(value) {
@@ -179,6 +233,51 @@ const titleUsesDisplayFont = computed(() => !/\p{Script=Han}/u.test(settingStore
 
 function openCompose() {
   uiStore.writerRef.open()
+}
+
+// fork 新增（第二批）：文件夹/标签新建、重命名、删除
+async function promptName(title, value = '') {
+  const {value: name} = await ElMessageBox.prompt('', title, {
+    inputValue: value,
+    inputValidator: v => !!v?.trim(),
+  });
+  return name.trim();
+}
+async function createFolder() {
+  const name = await promptName(t('newFolder'));
+  const folder = await folderAdd(name);
+  await organizeStore.refresh();
+  router.push({name: 'custom-folder', params: {id: folder.folderId}});
+}
+async function renameFolder(f) {
+  const name = await promptName(t('rename'), f.name);
+  await folderUpdate(f.folderId, name, f.sort);
+  await organizeStore.refresh();
+}
+async function removeFolder(f) {
+  await ElMessageBox.confirm(t('deleteFolderConfirm', {name: f.name}), {type: 'warning'});
+  await folderDelete(f.folderId);
+  await organizeStore.refresh();
+  ElMessage({message: t('folderDeletedMsg'), type: 'success', plain: true});
+  if (route.name === 'custom-folder' && Number(route.params.id) === f.folderId) router.push({name: 'email'});
+}
+async function createTag() {
+  const name = await promptName(t('newTag'));
+  const tag = await tagAdd(name);
+  await organizeStore.refresh();
+  router.push({name: 'tag-list', params: {id: tag.tagId}});
+}
+async function renameTag(tg) {
+  const name = await promptName(t('rename'), tg.name);
+  await tagUpdate(tg.tagId, name, tg.color, tg.sort);
+  await organizeStore.refresh();
+}
+async function removeTag(tg) {
+  await ElMessageBox.confirm(t('deleteTagConfirm', {name: tg.name}), {type: 'warning'});
+  await tagDelete(tg.tagId);
+  await organizeStore.refresh();
+  ElMessage({message: t('tagDeletedMsg'), type: 'success', plain: true});
+  if (route.name === 'tag-list' && Number(route.params.id) === tg.tagId) router.push({name: 'email'});
 }
 
 </script>
@@ -321,5 +420,47 @@ function openCompose() {
 
 .scroll {
 
+}
+
+.cm-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-right: 16px;
+}
+.cm-group-add {
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  color: inherit;
+  opacity: .7;
+  padding: 2px;
+  display: inline-flex;
+}
+.cm-group-add:hover { opacity: 1; }
+.cm-nav-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cm-nav-count {
+  font-size: 11px;
+  opacity: .6;
+  margin-right: 4px;
+}
+.cm-nav-more {
+  display: inline-flex;
+  opacity: 0;
+  padding: 2px;
+}
+.el-menu-item:hover .cm-nav-more { opacity: .8; }
+.cm-tag-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  margin-left: 5px;
 }
 </style>

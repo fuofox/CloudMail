@@ -20,7 +20,8 @@ const dbInit = {
 		await userService.initAdmin(c);
 	},
 
-	// fork（fuofox/CloudMail）自有迁移：归档/垃圾邮件 folder 字段，幂等
+	// fork（fuofox/CloudMail）自有迁移，幂等：
+	// 第一批 归档/垃圾邮件 folder 字段；第二批 自定义文件夹/标签/收信规则
 	async forkDB(c) {
 		try {
 			await c.env.db.prepare(`ALTER TABLE email ADD COLUMN folder INTEGER NOT NULL DEFAULT 0;`).run();
@@ -29,6 +30,64 @@ const dbInit = {
 		}
 		try {
 			await c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_email_user_folder ON email(user_id, type, folder, is_del, email_id)`).run();
+		} catch (e) {
+			console.warn(`sql skip:${e.message}`);
+		}
+		try {
+			await c.env.db.prepare(`ALTER TABLE email ADD COLUMN custom_folder_id INTEGER NOT NULL DEFAULT 0;`).run();
+		} catch (e) {
+			console.warn(`sql skip:${e.message}`);
+		}
+		try {
+			await c.env.db.batch([
+				c.env.db.prepare(`
+					CREATE TABLE IF NOT EXISTS mail_folder (
+						folder_id INTEGER PRIMARY KEY AUTOINCREMENT,
+						user_id INTEGER NOT NULL,
+						name TEXT NOT NULL,
+						sort INTEGER NOT NULL DEFAULT 0,
+						create_time DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL
+					)
+				`),
+				c.env.db.prepare(`
+					CREATE TABLE IF NOT EXISTS mail_tag (
+						tag_id INTEGER PRIMARY KEY AUTOINCREMENT,
+						user_id INTEGER NOT NULL,
+						name TEXT NOT NULL,
+						color TEXT NOT NULL DEFAULT '#3b82f6',
+						sort INTEGER NOT NULL DEFAULT 0,
+						create_time DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL
+					)
+				`),
+				c.env.db.prepare(`
+					CREATE TABLE IF NOT EXISTS email_tag (
+						email_id INTEGER NOT NULL,
+						tag_id INTEGER NOT NULL,
+						user_id INTEGER NOT NULL,
+						create_time DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL,
+						PRIMARY KEY (email_id, tag_id)
+					)
+				`),
+				c.env.db.prepare(`
+					CREATE TABLE IF NOT EXISTS mail_rule (
+						rule_id INTEGER PRIMARY KEY AUTOINCREMENT,
+						user_id INTEGER NOT NULL,
+						name TEXT NOT NULL,
+						enabled INTEGER NOT NULL DEFAULT 1,
+						match_type TEXT NOT NULL DEFAULT 'any',
+						conditions TEXT NOT NULL DEFAULT '{}',
+						actions TEXT NOT NULL DEFAULT '{}',
+						sort INTEGER NOT NULL DEFAULT 0,
+						create_time DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL
+					)
+				`),
+				c.env.db.prepare(`CREATE UNIQUE INDEX IF NOT EXISTS idx_mail_folder_user_name ON mail_folder(user_id, name COLLATE NOCASE)`),
+				c.env.db.prepare(`CREATE UNIQUE INDEX IF NOT EXISTS idx_mail_tag_user_name ON mail_tag(user_id, name COLLATE NOCASE)`),
+				c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_email_tag_tag ON email_tag(tag_id, user_id, email_id)`),
+				c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_email_tag_user ON email_tag(user_id, email_id)`),
+				c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_mail_rule_user ON mail_rule(user_id, enabled, sort, rule_id)`),
+				c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_email_custom_folder ON email(user_id, custom_folder_id, is_del, email_id)`),
+			]);
 		} catch (e) {
 			console.warn(`sql skip:${e.message}`);
 		}

@@ -22,7 +22,7 @@ const routes = [
                 }
             },
             {
-                path: '/:mailbox(inbox|starred|sent|all-mail|archived|spam)/messages',
+                path: '/:mailbox(inbox|starred|sent|all-mail|archived|spam|folder|tag)/messages',
                 name: 'content',
                 component: () => import('@/views/content/index.vue'),
                 meta: {
@@ -44,6 +44,26 @@ const routes = [
                 component: () => import('@/views/folder/index.vue'),
                 props: { folder: 2 },
                 meta: { title: 'spam', name: 'spam', menu: true }
+            },
+            {
+                path: '/folders/:id',
+                name: 'custom-folder',
+                component: () => import('@/views/organize-list/index.vue'),
+                props: route => ({ mode: 'folder', id: Number(route.params.id) }),
+                meta: { title: 'folders', name: 'custom-folder', menu: true }
+            },
+            {
+                path: '/tags/:id',
+                name: 'tag-list',
+                component: () => import('@/views/organize-list/index.vue'),
+                props: route => ({ mode: 'tag', id: Number(route.params.id) }),
+                meta: { title: 'tags', name: 'tag-list', menu: true }
+            },
+            {
+                path: '/rules',
+                name: 'rules',
+                component: () => import('@/views/rules/index.vue'),
+                meta: { title: 'rules', name: 'rules', menu: true }
             },
             {
                 path: '/settings',

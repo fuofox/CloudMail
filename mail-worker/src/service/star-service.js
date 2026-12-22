@@ -8,6 +8,7 @@ import { emailListColumns, emailBriefColumns } from '../lib/email-list-columns';
 import { isDel } from '../const/entity-const';
 import attService from "./att-service";
 import { t } from '../i18n/i18n'
+import organizeService from './organize-service';
 const starService = {
 
 	async add(c, params, userId) {
@@ -63,6 +64,7 @@ const starService = {
 			.limit(size)
 			.all();
 
+		await organizeService.attachTags(c, list, userId);
 		if (full) {
 			const emailIds = list.map(item => item.emailId);
 			const attsList = await attService.selectByEmailIds(c, emailIds);

@@ -28,6 +28,8 @@ import forwardMime from '../utils/forward-mime';
 import verifyUtils from '../utils/verify-utils';
 import { notifyMailWsFromContext } from '../websocket/notify';
 import proxyService from './proxy-service';
+import organizeService from './organize-service';
+import { emailTag } from '../entity/organize';
 
 const emailService = {
 
@@ -46,6 +48,8 @@ const emailService = {
 			startDate,
 			endDate,
 			folder,
+			customFolderId,
+			tagId,
 		} = params;
 
 		size = Number(size);
@@ -56,9 +60,12 @@ const emailService = {
 		allReceive = Number(allReceive);
 		full = Number(full);
 		folder = Number(folder);
-		if (![emailConst.folder.INBOX, emailConst.folder.ARCHIVE, emailConst.folder.SPAM].includes(folder)) {
+		// fork：folder=-1 表示不限文件夹（标签视图跨收件箱/归档/垃圾/自定义文件夹）
+		if (![-1, emailConst.folder.INBOX, emailConst.folder.ARCHIVE, emailConst.folder.SPAM].includes(folder)) {
 			folder = emailConst.folder.INBOX;
 		}
+		customFolderId = Number(customFolderId) || 0;
+		tagId = Number(tagId) || 0;
 
 		if (isNaN(type)) {
 			type = 0;
@@ -99,6 +106,8 @@ const emailService = {
 			startDate,
 			endDate,
 			folder,
+			customFolderId,
+			tagId,
 		});
 		const countFilters = this.emailListFilters({
 			userId,
@@ -111,6 +120,8 @@ const emailService = {
 			startDate,
 			endDate,
 			folder,
+			customFolderId,
+			tagId,
 		});
 		const columns = full ? emailListColumns : emailBriefColumns;
 
@@ -132,6 +143,9 @@ const emailService = {
 				eq(account.accountId, email.accountId)
 			)
 			.where(and(...filters));
+		if (tagId) {
+			query.innerJoin(emailTag, and(eq(emailTag.emailId, email.emailId), eq(emailTag.tagId, tagId), eq(emailTag.userId, userId)));
+		}
 
 		if (timeSort) {
 			query.orderBy(asc(email.emailId));
@@ -141,13 +155,16 @@ const emailService = {
 
 		const listQuery = query.limit(size).all();
 
-		const totalQuery = orm(c).select({ total: count() }).from(email)
+		const totalQueryBuilder = orm(c).select({ total: count() }).from(email)
 			.innerJoin(
 				account,
 				eq(account.accountId, email.accountId)
 			)
-			.where(and(...countFilters))
-			.get();
+			.where(and(...countFilters));
+		if (tagId) {
+			totalQueryBuilder.innerJoin(emailTag, and(eq(emailTag.emailId, email.emailId), eq(emailTag.tagId, tagId), eq(emailTag.userId, userId)));
+		}
+		const totalQuery = totalQueryBuilder.get();
 
 		const latestEmailQuery = orm(c).select({
 			emailId: email.emailId,
@@ -158,7 +175,8 @@ const emailService = {
 				eq(email.userId, userId),
 				eq(email.type, type),
 				eq(email.isDel, isDel.NORMAL),
-				eq(email.folder, type === emailConst.type.RECEIVE ? folder : emailConst.folder.INBOX),
+				folder >= 0 ? eq(email.folder, type === emailConst.type.RECEIVE ? folder : emailConst.folder.INBOX) : undefined,
+				type === emailConst.type.RECEIVE && folder === emailConst.folder.INBOX ? eq(email.customFolderId, customFolderId) : undefined,
 				allReceive ? undefined : eq(email.accountId, accountId)
 			))
 			.orderBy(desc(email.emailId)).limit(1).get();
@@ -170,6 +188,7 @@ const emailService = {
 			isStar: item.starId != null ? 1 : 0
 		}));
 
+		await organizeService.attachTags(c, list, userId);
 		if (full) {
 			await this.emailAddAtt(c, list);
 		} else {
@@ -234,14 +253,20 @@ const emailService = {
 		startDate,
 		endDate,
 		folder = emailConst.folder.INBOX,
+		customFolderId = 0,
+		tagId = 0,
 	}) {
 		const conditions = [
 			eq(email.userId, userId),
 			eq(email.type, type),
 			eq(email.isDel, isDel.NORMAL),
 			eq(account.isDel, isDel.NORMAL),
-			// fork：收件按 folder 分收件箱/归档/垃圾；发件恒为 INBOX
-			eq(email.folder, type === emailConst.type.RECEIVE ? folder : emailConst.folder.INBOX),
+			// fork：收件按 folder 分收件箱/归档/垃圾，folder=-1 不限（标签视图）；发件恒为 INBOX
+			folder >= 0 ? eq(email.folder, type === emailConst.type.RECEIVE ? folder : emailConst.folder.INBOX) : undefined,
+			// fork：收件箱只显示未放入自定义文件夹的；指定 customFolderId 时只显示该文件夹
+			type === emailConst.type.RECEIVE && folder === emailConst.folder.INBOX
+				? eq(email.customFolderId, customFolderId)
+				: undefined,
 		];
 		if (!allReceive) {
 			conditions.push(eq(email.accountId, accountId));
@@ -1247,6 +1272,7 @@ const emailService = {
 		emailIds = emailIds.split(',').map(Number);
 		await attService.removeByEmailIds(c, emailIds);
 		await starService.removeByEmailIds(c, emailIds);
+		await orm(c).delete(emailTag).where(inArray(emailTag.emailId, emailIds)).run();
 		await orm(c).delete(email).where(inArray(email.emailId, emailIds)).run();
 	},
 
@@ -1346,6 +1372,7 @@ const emailService = {
 
 		let [list, totalRow, latestEmail] = await Promise.all([listQuery, totalQuery, latestEmailQuery]);
 
+		await organizeService.attachTags(c, list, userId);
 		if (full) {
 			await this.emailAddAtt(c, list);
 		} else {
@@ -1551,7 +1578,7 @@ const emailService = {
 		if (![emailConst.folder.INBOX, emailConst.folder.ARCHIVE, emailConst.folder.SPAM].includes(folder)) {
 			throw new BizError('invalid folder');
 		}
-		await orm(c).update(email).set({ folder })
+		await orm(c).update(email).set({ folder, customFolderId: 0 })
 			.where(and(
 				eq(email.userId, userId),
 				eq(email.type, emailConst.type.RECEIVE),
