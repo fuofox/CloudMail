@@ -47,6 +47,12 @@ app.put('/email/move', async (c) => {
 	return c.json(result.ok());
 })
 
+// fork 新增（第三批）：设置/取消稍后提醒（snoozeUntil epoch 毫秒，null 取消）
+app.put('/email/snooze', async (c) => {
+	await emailService.snooze(c, await c.req.json(), userContext.getUserId(c));
+	return c.json(result.ok());
+})
+
 // fork 新增：当前用户存储统计
 app.get('/email/storage', async (c) => {
 	const data = await emailService.storageStats(c, userContext.getUserId(c));

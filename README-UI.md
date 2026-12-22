@@ -161,3 +161,45 @@ git push origin main
 - 外观设置新增「主题样式」行，复用个人设置的 ThemeSelector（5 套主题）；其余设置项与
   功能全部保留，后端 API 未改。改名同步 i18n：customization=外观设置/Appearance，
   新增 securityLogin=安全登录/Security & Login、searchSettings 搜索占位文案。
+
+## 后端补充第三批（稍后提醒 / 安全评估）
+
+与上游偏离文件新增：`mail-worker/src/utils/auth-assess.js`、`email/email.js`、
+`service/email-service.js`、`service/organize-service.js`、`api/email-api.js`、
+`entity/email.js`、`lib/email-list-columns.js`、`init/init.js`、`index.js`（scheduled），
+以及前端 `components/snooze-picker/`、`views/snoozed/`、`utils/auth-badge.js`、
+`request/email.js`、路由/导航/列表/阅读/i18n 相关文件。
+
+- 数据模型（迁移在 `init.js` 的 `forkDB()`，逐列 ALTER 失败跳过，幂等）：
+  - `email.snooze_until INTEGER`（epoch 毫秒，NULL 未设置）+ 部分索引 `idx_email_snooze`。
+  - `email.auth_spf/auth_dkim/auth_dmarc TEXT NOT NULL DEFAULT 'unknown'`、
+    `email.risk_score INTEGER`（NULL=未评估）。旧邮件默认 unknown/NULL，前端显示未评估不误报。
+- 稍后提醒：
+  - `PUT /email/snooze {emailIds:[...], snoozeUntil:<epoch毫秒>|null}` 设置/取消（批量、仅收件、
+    校验归属；时间须为将来，上限一年）。
+  - 提醒中邮件从收件箱隐藏（`GET /email/list` 收件箱过滤 snooze_until 未到期；
+    `/email/latest` 不推送提醒中邮件）；归档/垃圾/自定义文件夹/标签/星标视图不受影响。
+    `GET /email/list?snoozed=1&folder=-1` 为稍后提醒视图（不限 folder，只看未到期）。
+  - 到期唤醒：清 snooze_until、回落收件箱（folder=0、custom_folder_id=0）、标未读。
+    手动移动（归档/垃圾/移回收件箱/移到自定义文件夹）自动取消提醒。
+  - **cron 要求**：`wrangler.toml` 的 `[triggers] crons` 需包含 `"*/5 * * * *"`
+    （每 5 分钟 `wakeSnoozed` 全量唤醒；原每小时 cron 也会顺带唤醒）。
+    仓库示例配置 `wrangler-action.toml`/`wrangler-test.toml` 已同步。
+    兜底：打开邮件列表/拉取 latest 时先唤醒当前用户到期提醒，cron 缺失也不丢提醒，
+    只是要等下次打开页面才恢复。
+  - 前端入口：阅读工具栏时钟图标、列表右键/批量工具栏时钟图标，弹出时间选择
+    （1 小时后/今晚 20:00/明天 9:00/下周一 9:00/自定义）；导航「稍后提醒」列表
+    （显示提醒时间，可取消）；阅读区提醒横幅可取消。
+- 安全评估：
+  - 收信时解析 `Authentication-Results`（Cloudflare Email Routing 注入，
+    取 `message.headers` 与 PostalMime 解析头合并），提取 spf/dkim/dmarc 结果
+    （同一机制多条：任一 pass 为 pass，无 pass 且有 fail 为 fail）与域名对齐信号
+    （DKIM header.d / SPF smtp.mailfrom 与 From 域名不一致扣分）。
+    无头或解析不到任何结果：三项 unknown、risk_score=NULL（未评估，不造假）。
+  - 风险评分（0–100，越高越危险）：SPF pass 0 / softfail·neutral·none +15 / fail +40 /
+    unknown +10；DKIM pass 0 / none +20 / fail +40 / unknown +10；
+    DMARC pass 0 / none +20 / fail +60 / unknown +10；域名不对齐 +10。
+    等级：<25 低风险，25–59 中风险，>=60 高风险（DMARC fail 单独即高风险）。
+  - 前端：列表项认证徽标（盾牌图标，绿/黄/红，悬停显示已认证 n/3 与风险分）；
+    阅读区发件人旁「已认证 n/3」徽标 + 安全评估条（低/中/高风险+分数，
+    展开看 SPF/DKIM/DMARC 各自结果与说明）；未评估显示「未评估」。

@@ -22,7 +22,7 @@ const routes = [
                 }
             },
             {
-                path: '/:mailbox(inbox|starred|sent|all-mail|archived|spam|folder|tag)/messages',
+                path: '/:mailbox(inbox|starred|sent|all-mail|archived|spam|snoozed|folder|tag)/messages',
                 name: 'content',
                 component: () => import('@/views/content/index.vue'),
                 meta: {
@@ -44,6 +44,12 @@ const routes = [
                 component: () => import('@/views/folder/index.vue'),
                 props: { folder: 2 },
                 meta: { title: 'spam', name: 'spam', menu: true }
+            },
+            {
+                path: '/snoozed',
+                name: 'snoozed',
+                component: () => import('@/views/snoozed/index.vue'),
+                meta: { title: 'snoozed', name: 'snoozed', menu: true }
             },
             {
                 path: '/folders/:id',

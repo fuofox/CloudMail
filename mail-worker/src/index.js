@@ -50,6 +50,13 @@ export default {
 			return;
 		}
 
+		// fork 新增（第三批）：每 5 分钟唤醒到期稍后提醒（需 crons 含 "*/5 * * * *"）
+		if (c.cron === '*/5 * * * *') {
+			await emailService.wakeSnoozed({ env })
+			return;
+		}
+
+		await emailService.wakeSnoozed({ env })
 		await verifyRecordService.clearRecord({ env })
 		await userService.resetDaySendCount({ env })
 		await emailService.completeReceiveAll({ env })

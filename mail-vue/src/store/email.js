@@ -19,6 +19,7 @@ export const useEmailStore = defineStore('email', {
         sendScroll: null,
         archiveScroll: null,
         spamScroll: null,
+        snoozeScroll: null,
         splitOpen: false,
         detailMap: {},
         searchParams: {
@@ -87,7 +88,7 @@ export const useEmailStore = defineStore('email', {
             }
         },
         markListRead(emailId) {
-            const scrolls = [this.emailScroll, this.starScroll, this.sendScroll, this.archiveScroll, this.spamScroll]
+            const scrolls = [this.emailScroll, this.starScroll, this.sendScroll, this.archiveScroll, this.spamScroll, this.snoozeScroll]
             for (const scroll of scrolls) {
                 const list = scroll?.emailList
                 if (!list?.length) continue
@@ -96,7 +97,7 @@ export const useEmailStore = defineStore('email', {
             }
         },
         markListUnread(emailId) {
-            const scrolls = [this.emailScroll, this.starScroll, this.sendScroll, this.archiveScroll, this.spamScroll]
+            const scrolls = [this.emailScroll, this.starScroll, this.sendScroll, this.archiveScroll, this.spamScroll, this.snoozeScroll]
             for (const scroll of scrolls) {
                 const list = scroll?.emailList
                 if (!list?.length) continue

@@ -2,7 +2,7 @@ import orm from '../entity/orm';
 import email from '../entity/email';
 import { emailListColumns, emailBriefColumns, EMAIL_LIST_TEXT_LEN } from '../lib/email-list-columns';
 import { attConst, emailConst, isDel, settingConst } from '../const/entity-const';
-import { and, desc, eq, gt, inArray, notInArray, lt, count, asc, sql, ne, or, like, lte, gte } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, notInArray, lt, count, asc, sql, ne, or, like, lte, gte, isNull } from 'drizzle-orm';
 import { star } from '../entity/star';
 import settingService from './setting-service';
 import accountService from './account-service';
@@ -50,7 +50,11 @@ const emailService = {
 			folder,
 			customFolderId,
 			tagId,
+			snoozed,
 		} = params;
+
+		// fork 新增（第三批）：打开列表时兜底唤醒到期提醒（cron 之外双保险）
+		await this.wakeSnoozed(c, userId);
 
 		size = Number(size);
 		type = Number(type);
@@ -66,6 +70,7 @@ const emailService = {
 		}
 		customFolderId = Number(customFolderId) || 0;
 		tagId = Number(tagId) || 0;
+		snoozed = Number(snoozed) === 1 ? 1 : 0;
 
 		if (isNaN(type)) {
 			type = 0;
@@ -108,6 +113,7 @@ const emailService = {
 			folder,
 			customFolderId,
 			tagId,
+			snoozed,
 		});
 		const countFilters = this.emailListFilters({
 			userId,
@@ -122,6 +128,7 @@ const emailService = {
 			folder,
 			customFolderId,
 			tagId,
+			snoozed,
 		});
 		const columns = full ? emailListColumns : emailBriefColumns;
 
@@ -175,8 +182,13 @@ const emailService = {
 				eq(email.userId, userId),
 				eq(email.type, type),
 				eq(email.isDel, isDel.NORMAL),
-				folder >= 0 ? eq(email.folder, type === emailConst.type.RECEIVE ? folder : emailConst.folder.INBOX) : undefined,
-				type === emailConst.type.RECEIVE && folder === emailConst.folder.INBOX ? eq(email.customFolderId, customFolderId) : undefined,
+				snoozed ? undefined
+					: folder >= 0 ? eq(email.folder, type === emailConst.type.RECEIVE ? folder : emailConst.folder.INBOX) : undefined,
+				!snoozed && type === emailConst.type.RECEIVE && folder === emailConst.folder.INBOX ? eq(email.customFolderId, customFolderId) : undefined,
+				snoozed ? gt(email.snoozeUntil, Date.now())
+					: type === emailConst.type.RECEIVE && folder === emailConst.folder.INBOX && !customFolderId
+						? or(isNull(email.snoozeUntil), lte(email.snoozeUntil, Date.now()))
+						: undefined,
 				allReceive ? undefined : eq(email.accountId, accountId)
 			))
 			.orderBy(desc(email.emailId)).limit(1).get();
@@ -255,18 +267,28 @@ const emailService = {
 		folder = emailConst.folder.INBOX,
 		customFolderId = 0,
 		tagId = 0,
+		snoozed = 0,
 	}) {
+		const now = Date.now();
 		const conditions = [
 			eq(email.userId, userId),
 			eq(email.type, type),
 			eq(email.isDel, isDel.NORMAL),
 			eq(account.isDel, isDel.NORMAL),
 			// fork：收件按 folder 分收件箱/归档/垃圾，folder=-1 不限（标签视图）；发件恒为 INBOX
-			folder >= 0 ? eq(email.folder, type === emailConst.type.RECEIVE ? folder : emailConst.folder.INBOX) : undefined,
+			// fork（第三批）：稍后提醒视图不限 folder，只看未到期的提醒邮件
+			snoozed ? undefined
+				: folder >= 0 ? eq(email.folder, type === emailConst.type.RECEIVE ? folder : emailConst.folder.INBOX) : undefined,
 			// fork：收件箱只显示未放入自定义文件夹的；指定 customFolderId 时只显示该文件夹
-			type === emailConst.type.RECEIVE && folder === emailConst.folder.INBOX
+			!snoozed && type === emailConst.type.RECEIVE && folder === emailConst.folder.INBOX
 				? eq(email.customFolderId, customFolderId)
 				: undefined,
+			// fork（第三批）：提醒中邮件从收件箱隐藏；稍后提醒视图只显示提醒中的
+			snoozed
+				? gt(email.snoozeUntil, now)
+				: type === emailConst.type.RECEIVE && folder === emailConst.folder.INBOX && !customFolderId
+					? or(isNull(email.snoozeUntil), lte(email.snoozeUntil, now))
+					: undefined,
 		];
 		if (!allReceive) {
 			conditions.push(eq(email.accountId, accountId));
@@ -1235,6 +1257,7 @@ const emailService = {
 	},
 
 	async latest(c, params, userId) {
+		await this.wakeSnoozed(c, userId);
 		let { emailId, accountId, allReceive } = params;
 		allReceive = Number(allReceive);
 
@@ -1255,7 +1278,9 @@ const emailService = {
 					eq(email.isDel, isDel.NORMAL),
 					eq(account.isDel, isDel.NORMAL),
 					allReceive ? undefined : eq(email.accountId, accountId),
-					eq(email.type, emailConst.type.RECEIVE)
+					eq(email.type, emailConst.type.RECEIVE),
+					// fork（第三批）：提醒中的邮件不作为新信推送
+					or(isNull(email.snoozeUntil), lte(email.snoozeUntil, Date.now()))
 				))
 			.orderBy(desc(email.emailId))
 			.limit(50);
@@ -1578,12 +1603,51 @@ const emailService = {
 		if (![emailConst.folder.INBOX, emailConst.folder.ARCHIVE, emailConst.folder.SPAM].includes(folder)) {
 			throw new BizError('invalid folder');
 		}
-		await orm(c).update(email).set({ folder, customFolderId: 0 })
+		// 手动移动即取消稍后提醒，避免到期时被拉回收件箱
+		await orm(c).update(email).set({ folder, customFolderId: 0, snoozeUntil: null })
 			.where(and(
 				eq(email.userId, userId),
 				eq(email.type, emailConst.type.RECEIVE),
 				inArray(email.emailId, emailIds)))
 			.run();
+	},
+
+	// fork 新增（第三批）：设置/取消稍后提醒。snoozeUntil 为 epoch 毫秒，null/0 取消。
+	async snooze(c, params, userId) {
+		const emailIds = this.normalizeIds(params?.emailIds);
+		if (!emailIds.length) return;
+		let until = Number(params?.snoozeUntil) || null;
+		if (until !== null) {
+			if (!Number.isFinite(until) || until <= Date.now()) {
+				throw new BizError('invalid snooze time');
+			}
+			// 上限一年，防止误填
+			until = Math.min(until, Date.now() + 365 * 24 * 3600 * 1000);
+		}
+		await orm(c).update(email).set({ snoozeUntil: until })
+			.where(and(
+				eq(email.userId, userId),
+				eq(email.type, emailConst.type.RECEIVE),
+				inArray(email.emailId, emailIds)))
+			.run();
+	},
+
+	// fork 新增（第三批）：唤醒到期提醒——清提醒、回落收件箱、标未读。
+	// userId 为空时全量（cron）；带 userId 时只处理该用户（打开列表兜底）。
+	async wakeSnoozed(c, userId) {
+		const conditions = [
+			eq(email.type, emailConst.type.RECEIVE),
+			eq(email.isDel, isDel.NORMAL),
+			lte(email.snoozeUntil, Date.now()),
+		];
+		if (userId) conditions.push(eq(email.userId, userId));
+		const result = await orm(c).update(email).set({
+			snoozeUntil: null,
+			folder: emailConst.folder.INBOX,
+			customFolderId: 0,
+			unread: emailConst.unread.UNREAD,
+		}).where(and(...conditions)).run();
+		return result?.meta?.changes || 0;
 	},
 
 	normalizeIds(value) {

@@ -7,6 +7,7 @@
         <Icon class="icon cm-star-on" @click="changeStar" v-if="email.isStar" icon="lucide:star-filled" width="20" height="20"/>
         <Icon class="icon" @click="changeStar" v-else icon="lucide:star" width="18.5" height="18.5"/>
       </span>
+      <Icon class="icon" v-if="email.type === 0 && emailStore.contentData.delType === 'logic'" icon="lucide:clock" width="18" height="18" :title="$t('snooze')" @click="snoozePickerRef?.open(!!email.snoozeUntil)"/>
       <Icon class="icon" v-if="email.type === 0 && emailStore.contentData.delType === 'logic' && email.folder !== 1" icon="lucide:archive" width="18" height="18" :title="$t('moveToArchive')" @click="moveCurrent(1)"/>
       <Icon class="icon" v-if="email.type === 0 && emailStore.contentData.delType === 'logic' && (email.folder !== 0 || email.customFolderId)" icon="lucide:inbox" width="19" height="19" :title="$t('moveToInbox')" @click="moveCurrent(0)"/>
       <Icon class="icon" v-if="email.type === 0 && emailStore.contentData.delType === 'logic' && email.folder !== 2" icon="lucide:shield-alert" width="18" height="18" :title="$t('moveToSpam')" @click="moveCurrent(2)"/>
@@ -63,9 +64,42 @@
             <div class="cm-sender-head">
               <div class="cm-sender-avatar-lg">{{ senderInitial }}</div>
               <div class="cm-sender-head-meta">
-                <div class="cm-sender-head-name">{{ email.name || email.sendEmail }}</div>
+                <div class="cm-sender-head-name">{{ email.name || email.sendEmail }}
+                  <span v-if="email.type === 0 && authAssessed(email)" class="cm-auth-pill" :class="'cm-auth-' + riskLevel(email)"
+                        @click="authExpanded = !authExpanded">
+                    <Icon :icon="riskLevel(email) === 'low' ? 'lucide:shield-check' : 'lucide:shield-alert'" width="14" height="14"/>
+                    {{ $t('authVerified', {count: authPassCount(email)}) }}
+                    <Icon :icon="authExpanded ? 'lucide:chevron-up' : 'lucide:chevron-down'" width="13" height="13"/>
+                  </span>
+                </div>
                 <div class="cm-sender-head-mail">&lt;{{ email.sendEmail }}&gt;</div>
               </div>
+            </div>
+            <div v-if="email.type === 0" class="cm-security-bar" :class="'cm-security-' + riskLevel(email)">
+              <button type="button" class="cm-security-head" @click="authExpanded = !authExpanded">
+                <Icon icon="lucide:shield" width="15" height="15" />
+                <span>{{ $t('securityAssessment') }}</span>
+                <span class="cm-security-level" v-if="authAssessed(email)">
+                  {{ $t(riskLevel(email) === 'high' ? 'riskHigh' : riskLevel(email) === 'medium' ? 'riskMedium' : 'riskLow') }}
+                  · {{ $t('authRisk', {score: email.riskScore}) }}
+                </span>
+                <span class="cm-security-level" v-else>{{ $t('authNotAssessed') }}</span>
+                <Icon :icon="authExpanded ? 'lucide:chevron-up' : 'lucide:chevron-down'" width="14" height="14" />
+              </button>
+              <div v-if="authExpanded" class="cm-security-detail">
+                <div v-for="row in authRows" :key="row.name" class="cm-security-row">
+                  <span class="cm-security-name">{{ row.name }}</span>
+                  <span class="cm-security-result" :class="'cm-auth-' + (row.value === 'pass' ? 'low' : row.value === 'fail' ? 'high' : 'medium')">
+                    {{ $t(authResultKey(row.value)) }}
+                  </span>
+                  <span class="cm-security-desc">{{ $t(row.desc) }}</span>
+                </div>
+              </div>
+            </div>
+            <div v-if="email.snoozeUntil && email.snoozeUntil > Date.now()" class="cm-snooze-banner">
+              <Icon icon="lucide:clock" width="15" height="15" />
+              <span>{{ $t('snoozeUntil', {time: formatSnooze(email.snoozeUntil)}) }}</span>
+              <button type="button" @click="onSnoozePick(null)">{{ $t('snoozeCancel') }}</button>
             </div>
             <div v-if="email.code" class="cm-code-card" @click="copyText(email.code)">
               <Icon icon="lucide:key-round" width="22" height="22" />
@@ -149,6 +183,7 @@
         show-progress
         @close="showPreview = false"
     />
+    <snoozePicker ref="snoozePickerRef" @pick="onSnoozePick" />
   </div>
 </template>
 <script setup>
@@ -156,7 +191,9 @@ import ShadowHtml from '@/components/shadow-html/index.vue'
 import {computed, reactive, ref, watch, onMounted, onUnmounted, nextTick} from "vue";
 import {useRouter} from 'vue-router'
 import {ElMessage, ElMessageBox} from 'element-plus'
-import {emailDelete, emailRead, emailUnread, emailMove} from "@/request/email.js";
+import {emailDelete, emailRead, emailUnread, emailMove, emailSnooze} from "@/request/email.js";
+import snoozePicker from "@/components/snooze-picker/index.vue";
+import {authAssessed, authPassCount, riskLevel, authResultKey} from "@/utils/auth-badge.js";
 import {emailMoveToFolder, emailSetTag} from "@/request/organize.js";
 import {useOrganizeStore} from "@/store/organize.js";
 import {Icon} from "@iconify/vue";
@@ -233,6 +270,37 @@ function markUnreadNow() {
     emailStore.markListUnread(emailId)
     ElMessage({message: t('unreadMsg'), type: 'success', plain: true})
     handleBack()
+  })
+}
+// fork 新增（第三批）：稍后提醒 + 安全评估
+const snoozePickerRef = ref(null)
+const authExpanded = ref(false)
+const authRows = computed(() => [
+  {name: 'SPF', value: email.value.authSpf, desc: 'authSpfDesc'},
+  {name: 'DKIM', value: email.value.authDkim, desc: 'authDkimDesc'},
+  {name: 'DMARC', value: email.value.authDmarc, desc: 'authDmarcDesc'},
+])
+watch(() => email.value?.emailId, () => { authExpanded.value = false })
+function formatSnooze(ts) {
+  const d = new Date(ts)
+  const pad = n => String(n).padStart(2, '0')
+  return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+function onSnoozePick(until) {
+  if (!email.value?.emailId) return
+  const emailId = email.value.emailId
+  emailSnooze([emailId], until).then(() => {
+    email.value.snoozeUntil = until
+    if (emailStore.detailMap[emailId]) emailStore.detailMap[emailId].snoozeUntil = until
+    ElMessage({message: t(until ? 'snoozedMsg' : 'snoozeCancelledMsg'), type: 'success', plain: true})
+    if (until && emailStore.contentData.source === 'email') {
+      emailStore.deleteIds = [emailId]
+      handleBack()
+    }
+    if (!until && emailStore.contentData.source === 'snoozed') {
+      emailStore.deleteIds = [emailId]
+      handleBack()
+    }
   })
 }
 function moveCurrent(folder) {
@@ -731,5 +799,43 @@ const handleDelete = () => {
 .cm-tag-dot {
   display: inline-block; width: 9px; height: 9px; border-radius: 50%;
   margin-right: 7px; flex-shrink: 0;
+}
+/* fork 新增（第三批）：认证徽标 / 安全评估条 / 提醒横幅 */
+.cm-auth-pill {
+  display: inline-flex; align-items: center; gap: 4px; cursor: pointer;
+  border: 1px solid currentColor; border-radius: 999px;
+  padding: 0 8px; margin-left: 8px; font-size: 11.5px; line-height: 19px;
+  font-weight: normal; vertical-align: 2px; white-space: nowrap;
+}
+.cm-auth-low { color: var(--el-color-success); }
+.cm-auth-medium { color: var(--el-color-warning); }
+.cm-auth-high { color: var(--el-color-danger); }
+.cm-security-bar {
+  border: 1px solid var(--el-border-color-light); border-radius: 10px;
+  margin: 10px 0 2px; overflow: hidden; font-size: 13px;
+}
+.cm-security-low { background: var(--el-color-success-light-9); }
+.cm-security-medium { background: var(--el-color-warning-light-9); }
+.cm-security-high { background: var(--el-color-danger-light-9); }
+.cm-security-unknown { background: var(--el-fill-color-light); }
+.cm-security-head {
+  display: flex; align-items: center; gap: 7px; width: 100%;
+  padding: 8px 12px; background: transparent; border: 0; color: inherit;
+  cursor: pointer; font-size: 13px; text-align: left;
+}
+.cm-security-level { margin-left: auto; opacity: .75; }
+.cm-security-detail { padding: 2px 12px 10px; display: flex; flex-direction: column; gap: 5px; }
+.cm-security-row { display: flex; align-items: baseline; gap: 10px; }
+.cm-security-name { font-weight: 600; width: 52px; flex-shrink: 0; }
+.cm-security-result { width: 56px; flex-shrink: 0; }
+.cm-security-desc { opacity: .65; }
+.cm-snooze-banner {
+  display: flex; align-items: center; gap: 7px; margin: 10px 0 2px;
+  border: 1px solid var(--el-border-color-light); border-radius: 10px;
+  padding: 8px 12px; font-size: 13px; background: var(--el-fill-color-light);
+}
+.cm-snooze-banner button {
+  margin-left: auto; background: transparent; border: 0; cursor: pointer;
+  color: var(--el-color-primary); font-size: 13px;
 }
 </style>

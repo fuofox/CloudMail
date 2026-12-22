@@ -76,7 +76,7 @@ const organizeService = {
 		const customFolderId = Number(params?.customFolderId) || 0;
 		if (!emailIds.length) return;
 		await this.assertFolderOwned(c, customFolderId, userId);
-		await orm(c).update(email).set({ customFolderId, folder: emailConst.folder.INBOX })
+		await orm(c).update(email).set({ customFolderId, folder: emailConst.folder.INBOX, snoozeUntil: null })
 			.where(and(
 				eq(email.userId, userId),
 				eq(email.type, emailConst.type.RECEIVE),

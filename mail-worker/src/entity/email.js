@@ -28,6 +28,13 @@ export const email = sqliteTable('email', {
 	folder: integer('folder').default(0).notNull(),
 	// fork 新增（第二批）：自定义文件夹 mail_folder.folder_id，0 未放入（与 folder 枚举区分）
 	customFolderId: integer('custom_folder_id').default(0).notNull(),
+	// fork 新增（第三批）：稍后提醒到期时间（epoch 毫秒，null 未设置）
+	snoozeUntil: integer('snooze_until'),
+	// fork 新增（第三批）：收信安全评估（unknown 未评估/无头）
+	authSpf: text('auth_spf').default('unknown').notNull(),
+	authDkim: text('auth_dkim').default('unknown').notNull(),
+	authDmarc: text('auth_dmarc').default('unknown').notNull(),
+	riskScore: integer('risk_score'),
 	createTime: text('create_time').default(sql`CURRENT_TIMESTAMP`).notNull(),
 	isDel: integer('is_del').default(0).notNull()
 });

@@ -63,6 +63,11 @@
           <Icon icon="lucide:shield-alert" width="20" height="20" />
           <span class="menu-name" style="margin-left: 16px">{{$t('spam')}}</span>
         </el-menu-item>
+        <el-menu-item @click="router.push({name: 'snoozed'})" index="snoozed"
+                      :class="route.meta.name === 'snoozed' ? 'choose-item' : ''">
+          <Icon icon="lucide:clock" width="20" height="20" />
+          <span class="menu-name" style="margin-left: 16px">{{$t('snoozed')}}</span>
+        </el-menu-item>
         <el-menu-item @click="router.push({name: 'rules'})" index="rules"
                       :class="route.meta.name === 'rules' ? 'choose-item' : ''">
           <Icon icon="lucide:filter" width="20" height="20" />

@@ -22,6 +22,7 @@ const dbInit = {
 
 	// fork（fuofox/CloudMail）自有迁移，幂等：
 	// 第一批 归档/垃圾邮件 folder 字段；第二批 自定义文件夹/标签/收信规则
+	// 第三批 稍后提醒 snooze_until + 安全评估 auth_*/risk_score
 	async forkDB(c) {
 		try {
 			await c.env.db.prepare(`ALTER TABLE email ADD COLUMN folder INTEGER NOT NULL DEFAULT 0;`).run();
@@ -90,6 +91,21 @@ const dbInit = {
 			]);
 		} catch (e) {
 			console.warn(`sql skip:${e.message}`);
+		}
+		// 第三批：稍后提醒 + 安全评估（逐列 ALTER，重复执行失败跳过）
+		for (const ddl of [
+			`ALTER TABLE email ADD COLUMN snooze_until INTEGER;`,
+			`ALTER TABLE email ADD COLUMN auth_spf TEXT NOT NULL DEFAULT 'unknown';`,
+			`ALTER TABLE email ADD COLUMN auth_dkim TEXT NOT NULL DEFAULT 'unknown';`,
+			`ALTER TABLE email ADD COLUMN auth_dmarc TEXT NOT NULL DEFAULT 'unknown';`,
+			`ALTER TABLE email ADD COLUMN risk_score INTEGER;`,
+			`CREATE INDEX IF NOT EXISTS idx_email_snooze ON email(snooze_until) WHERE snooze_until IS NOT NULL`,
+		]) {
+			try {
+				await c.env.db.prepare(ddl).run();
+			} catch (e) {
+				console.warn(`sql skip:${e.message}`);
+			}
 		}
 	},
 

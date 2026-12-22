@@ -13,6 +13,7 @@ import telegramService from '../service/telegram-service';
 import aiService from '../service/ai-service';
 import webhookService from '../service/webhook-service';
 import ruleService from '../service/rule-service';
+import { parseAuthenticationResults, collectAuthHeader } from '../utils/auth-assess';
 import { notifyMailWs } from '../websocket/notify';
 
 export async function email(message, env, ctx) {
@@ -108,6 +109,8 @@ export async function email(message, env, ctx) {
 		const toName = email.to.find(item => item.address === message.to)?.name || '';
 		const code = await aiService.extractCode({ env }, email, { aiCode, aiCodeFilter });
 		const fromAddress = email.from?.address || '';
+		// fork 新增（第三批）：安全评估，解析 Authentication-Results（无头记 unknown 不造假）
+		const auth = parseAuthenticationResults(collectAuthHeader(message, email), fromAddress);
 
 		const params = {
 			toEmail: message.to,
@@ -127,6 +130,10 @@ export async function email(message, env, ctx) {
 			messageId: email.messageId,
 			userId: account ? account.userId : 0,
 			accountId: account ? account.accountId : 0,
+			authSpf: auth.spf,
+			authDkim: auth.dkim,
+			authDmarc: auth.dmarc,
+			riskScore: auth.riskScore,
 			isDel: isDel.DELETE,
 			status: emailConst.status.SAVING
 		};
