@@ -24,6 +24,10 @@
         <span class="email-count" v-if="total">{{ $t('emailCount', {total: total}) }}</span>
       </div>
     </div>
+    <div class="cm-list-tabs" v-if="props.type === 'email'">
+      <button type="button" :class="{ active: listTab === 'all' }" @click="listTab = 'all'">{{ $t('all') }}</button>
+      <button type="button" :class="{ active: listTab === 'unread' }" @click="listTab = 'unread'">{{ $t('unreadTab') }}</button>
+    </div>
 
     <div ref="scroll" class="scroll">
       <UseVirtualList ref="scrollbarRef"
@@ -52,6 +56,7 @@
                 <Icon v-else icon="lucide:star" width="18" height="18"/>
               </div>
               <div v-if="!showStar"></div>
+              <div class="cm-sender-avatar" aria-hidden="true">{{ senderInitial(item) }}</div>
               <div class="title" :class="accountShow ? 'title-column' : 'title-column'">
 
                 <div class="email-sender" :style=" (showStatus ? 'gap: 10px;' : '') + ((item.unread === EmailUnreadEnum.UNREAD && showUnread)  ? 'font-weight: bold' : '')">
@@ -332,6 +337,7 @@ const dropdownShow = ref(false);
 const rightClickEmail = ref({});
 const MAX_SELECT_COUNT = 95;
 const checkedEmailCount = ref(0);
+const listTab = ref('all');
 const isSelectMax = computed(() => checkedEmailCount.value >= MAX_SELECT_COUNT);
 let timer = null
 const position = ref(
@@ -398,8 +404,16 @@ const { arrivedState } = useScroll(scrollbarRef, {
 
 
 const list = computed(() => {
-  return [...emailList, ...expandList]
+  const rows = (props.type === 'email' && listTab.value === 'unread')
+    ? emailList.filter(item => item.unread === EmailUnreadEnum.UNREAD)
+    : emailList
+  return [...rows, ...expandList]
 })
+
+function senderInitial(item) {
+  const raw = String(item.name || item.sendEmail || '?').trim()
+  return raw.charAt(0).toUpperCase() || '?'
+}
 
 const itemHeight = computed(() => {
     if (props.type === 'all-email') {

@@ -4,6 +4,8 @@ export const useAccountStore = defineStore('account', {
     state: () => ({
         currentAccountId: 0,
         currentAccount: {},
-        changeUserAccountName: ''
+        changeUserAccountName: '',
+        filterVersion: 0,
+        accounts: []
     })
 })

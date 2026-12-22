@@ -38,7 +38,7 @@ onMounted(() => {
   emailStore.sendScroll = sendScroll;
 })
 
-watch(() => accountStore.currentAccountId, () => {
+watch(() => [accountStore.currentAccountId, accountStore.filterVersion], () => {
   sendScroll.value.refreshList();
 })
 

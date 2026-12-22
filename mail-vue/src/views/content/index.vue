@@ -1,5 +1,5 @@
 <template>
-  <div class="box">
+  <div class="box cm-reading" ref="boxRef">
     <div class="header-actions">
       <Icon class="icon" :icon="embedded ? 'lucide:x' : 'lucide:chevron-left'" width="20" height="20" @click="handleBack"/>
       <Icon v-perm="'email:delete'" class="icon" icon="lucide:trash-2" width="16" height="16" @click="handleDelete"/>
@@ -9,6 +9,20 @@
       </span>
       <Icon class="icon" v-if="emailStore.contentData.showReply" v-perm="'email:send'"  @click="openReply" icon="lucide:reply" width="19" height="19" />
       <Icon class="icon" v-if="emailStore.contentData.showReply" v-perm="'email:send'"  @click="openForward" icon="lucide:forward" width="20" height="20" />
+      <span class="cm-toolbar-spacer"></span>
+      <el-dropdown trigger="click">
+        <Icon class="icon" icon="lucide:ellipsis" width="20" height="20" :title="$t('moreActions')" />
+        <template #dropdown>
+          <el-dropdown-menu>
+            <el-dropdown-item @click="copyText(email.sendEmail)"><Icon icon="lucide:copy" width="16" height="16" />&nbsp;{{ $t('copyAddress') }}</el-dropdown-item>
+            <el-dropdown-item v-if="email.code" @click="copyText(email.code)"><Icon icon="lucide:key-round" width="16" height="16" />&nbsp;{{ $t('copyCode') }}</el-dropdown-item>
+            <el-dropdown-item @click="markReadNow"><Icon icon="lucide:mail-open" width="16" height="16" />&nbsp;{{ $t('markAsRead') }}</el-dropdown-item>
+          </el-dropdown-menu>
+        </template>
+      </el-dropdown>
+      <Icon class="icon" :icon="isFullscreen ? 'lucide:minimize' : 'lucide:maximize'" width="18" height="18"
+            :title="isFullscreen ? $t('exitFullscreen') : $t('fullscreen')" @click="toggleFullscreen" />
+      <Icon class="icon" icon="lucide:x" width="20" height="20" @click="handleBack" />
     </div>
     <div></div>
     <el-scrollbar class="scrollbar">
@@ -18,6 +32,22 @@
         </div>
         <div class="content">
           <div class="email-info">
+            <div class="cm-sender-head">
+              <div class="cm-sender-avatar-lg">{{ senderInitial }}</div>
+              <div class="cm-sender-head-meta">
+                <div class="cm-sender-head-name">{{ email.name || email.sendEmail }}</div>
+                <div class="cm-sender-head-mail">&lt;{{ email.sendEmail }}&gt;</div>
+              </div>
+            </div>
+            <div v-if="email.code" class="cm-code-card" @click="copyText(email.code)">
+              <Icon icon="lucide:key-round" width="22" height="22" />
+              <div class="cm-code-meta">
+                <div class="cm-code-title">{{ $t('codeDetected') }}</div>
+                <div class="cm-code-hint">{{ $t('codeCopyHint') }}</div>
+              </div>
+              <div class="cm-code-value">{{ email.code }}</div>
+              <span class="cm-code-copy"><Icon icon="lucide:copy" width="16" height="16" /> {{ $t('copy') }}</span>
+            </div>
             <div class="address-meta">
               <div class="send"><span class="send-source">{{$t('from')}}</span>
                 <div class="send-name" ref="sendNameRef" :class="{ 'is-wrapped': senderWrapped }">
@@ -43,7 +73,11 @@
             <el-alert v-if="email.status === 5" :closable="false" :title="$t('delayed')" class="email-msg" type="warning" show-icon />
           </div>
           <el-scrollbar class="htm-scrollbar" :class="!email.attList?.length ? 'bottom-distance' : ''">
-            <ShadowHtml class="shadow-html" :html="formatImage(email.content)" v-if="email.content" />
+            <div v-if="hasRemoteImages && !imagesLoaded" class="cm-image-banner">
+              <span><Icon icon="lucide:shield" width="16" height="16" /> {{ $t('remoteImagesBlocked') }}</span>
+              <button type="button" @click="imagesLoaded = true">{{ $t('loadImages') }}</button>
+            </div>
+            <ShadowHtml class="shadow-html" :html="displayHtml" v-if="email.content" />
             <pre v-else class="email-text" >{{email.text}}</pre>
           </el-scrollbar>
           <div class="att" v-if="email.attList?.length > 0">
@@ -73,6 +107,14 @@
         </div>
       </div>
     </el-scrollbar>
+    <div class="cm-reading-footer" v-if="emailStore.contentData.showReply" v-perm="'email:send'">
+      <button type="button" class="cm-footer-primary" @click="openReply">
+        <Icon icon="lucide:reply" width="18" height="18" /> {{ $t('reply') }}
+      </button>
+      <button type="button" class="cm-footer-secondary" @click="openForward">
+        <Icon icon="lucide:forward" width="18" height="18" /> {{ $t('forward') }}
+      </button>
+    </div>
     <el-image-viewer
         v-if="showPreview"
         :url-list="srcList"
@@ -113,6 +155,9 @@ const senderWrapped = ref(false)
 let senderResizeObserver = null
 
 const showPreview = ref(false)
+const boxRef = ref(null)
+const isFullscreen = ref(false)
+const imagesLoaded = ref(false)
 const srcList = reactive([])
 
 
@@ -125,6 +170,34 @@ const email = computed(() => emailStore.contentData.email || {
 })
 
 const ccText = computed(() => formateReceive(email.value.cc))
+const senderInitial = computed(() => String(email.value.name || email.value.sendEmail || '?').trim().charAt(0).toUpperCase() || '?')
+const hasRemoteImages = computed(() => /<img[^>]+src\s*=\s*["'](https?:|\/proxy\?)/i.test(email.value.content || ''))
+const displayHtml = computed(() => {
+  const html = formatImage(email.value.content)
+  if (imagesLoaded.value || !hasRemoteImages.value) return html
+  return html.replace(/(<img[^>]+src\s*=\s*["'])(?:https?:[^"']*|\/proxy\?[^"']*)(["'])/gi,
+    '$1data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==$2')
+})
+watch(() => email.value?.emailId, () => { imagesLoaded.value = false })
+
+async function copyText(text) {
+  if (!text) return
+  try {
+    await navigator.clipboard.writeText(text)
+    ElMessage({message: t('copySuccessMsg'), type: 'success', plain: true})
+  } catch { ElMessage({message: t('copyFailMsg'), type: 'error', plain: true}) }
+}
+function markReadNow() {
+  if (!email.value?.emailId) return
+  email.value.unread = EmailUnreadEnum.READ
+  emailStore.markListRead(email.value.emailId)
+  emailRead([email.value.emailId])
+}
+function toggleFullscreen() {
+  if (document.fullscreenElement) document.exitFullscreen()
+  else boxRef.value?.requestFullscreen?.()
+}
+function onFullscreenChange() { isFullscreen.value = !!document.fullscreenElement }
 
 const sentViaEmail = computed(() => {
   const raw = String(email.value.senderEmail || '').trim()
@@ -210,6 +283,7 @@ watch(
 )
 
 onMounted(() => {
+  document.addEventListener('fullscreenchange', onFullscreenChange)
   tryMarkRead()
   window.addEventListener('keydown', handleKeyDown);
   senderResizeObserver = new ResizeObserver(() => updateSenderWrap())
@@ -218,6 +292,7 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  document.removeEventListener('fullscreenchange', onFullscreenChange)
   emailStore.contentData.showUnread = false;
   readRequesting = false
   window.removeEventListener('keydown', handleKeyDown);

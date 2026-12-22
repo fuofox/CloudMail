@@ -1,14 +1,37 @@
 <template>
-  <el-scrollbar class="scroll">
+  <el-scrollbar class="scroll cm-nav" :class="{ 'cm-nav-collapsed': uiStore.asideCollapsed }">
     <div>
       <div class="title" :class="{ 'title-display': titleUsesDisplayFont }">
         <img class="logo" :src="logoUrl" alt="" />
         <div>{{settingStore.settings.title}}</div>
       </div>
+      <div class="cm-user-head">
+        <div class="cm-user-avatar">{{ userInitial }}</div>
+        <div class="cm-user-meta">
+          <div class="cm-user-name">{{ userStore.user.name || userStore.user.email || settingStore.settings.title }}</div>
+          <div class="cm-user-mail">{{ userStore.user.email }}</div>
+        </div>
+        <button class="cm-icon-btn" type="button" :title="$t('toggleDark')" @click="toggleDark">
+          <Icon :icon="uiStore.dark ? 'lucide:sun' : 'lucide:moon'" width="18" height="18" />
+        </button>
+        <button class="cm-icon-btn" type="button" :title="$t('settings')" @click="router.push({name: 'setting'})">
+          <Icon icon="lucide:settings" width="18" height="18" />
+        </button>
+      </div>
+      <div class="cm-account-switch">
+        <el-select v-model="selectedAccount" class="cm-account-select" @change="onAccountChange">
+          <el-option :label="$t('allMailboxes')" value="all" />
+          <el-option v-for="acc in accountStore.accounts" :key="acc.accountId" :label="acc.email" :value="acc.accountId" />
+        </el-select>
+        <button class="cm-icon-btn cm-copy-btn" type="button" :title="$t('copyAddress')" @click="copyCurrentAddress">
+          <Icon icon="lucide:copy" width="16" height="16" />
+        </button>
+      </div>
       <button v-perm="'email:send'" class="compose-bar" type="button" @click="openCompose">
         <Icon icon="lucide:square-pen" width="22" height="22" />
         <span>{{ $t('compose') }}</span>
       </button>
+      <div class="manage-title cm-group-title"><div>{{ $t('mailGroup') }}</div></div>
       <el-menu :collapse="false" style="margin-top: 6px">
         <el-menu-item @click="router.push({name: 'email'})" index="email"
                       :class="route.meta.name === 'email' ? 'choose-item' : ''">
@@ -69,20 +92,77 @@
           <span class="menu-name" style="margin-left: 17px">{{$t('SystemSettings')}}</span>
         </el-menu-item>
       </el-menu>
+      <button class="cm-collapse-btn" type="button" @click="uiStore.asideCollapsed = !uiStore.asideCollapsed">
+        <Icon :icon="uiStore.asideCollapsed ? 'lucide:chevrons-right' : 'lucide:chevrons-left'" width="18" height="18" />
+        <span>{{ uiStore.asideCollapsed ? $t('expandNav') : $t('collapseNav') }}</span>
+      </button>
     </div>
   </el-scrollbar>
 </template>
 
 <script setup>
 import router from "@/router/index.js";
-import {computed} from "vue";
+import {computed, onMounted, ref, watch} from "vue";
 import { useRoute } from "vue-router";
 import {Icon} from "@iconify/vue";
 import {useSettingStore} from "@/store/setting.js";
 import {useUiStore} from "@/store/ui.js";
+import {useUserStore} from "@/store/user.js";
+import {useAccountStore} from "@/store/account.js";
+import {accountList} from "@/request/account.js";
+import {useI18n} from "vue-i18n";
 
 const settingStore = useSettingStore();
 const uiStore = useUiStore();
+const userStore = useUserStore();
+const accountStore = useAccountStore();
+const {t} = useI18n();
+const selectedAccount = ref('all');
+let lastLightTheme = uiStore.dark ? 'linear' : uiStore.theme;
+const userInitial = computed(() => (userStore.user.name || userStore.user.email || 'U').trim().charAt(0).toUpperCase());
+
+async function loadAccounts() {
+  try {
+    const list = await accountList(0, 100, null);
+    accountStore.accounts = Array.isArray(list) ? list : (list?.list || []);
+  } catch (e) { console.error(e); }
+}
+onMounted(loadAccounts);
+watch(() => userStore.refreshList, loadAccounts);
+
+function onAccountChange(value) {
+  if (value === 'all') {
+    const primary = accountStore.accounts[0] || userStore.user.account || {};
+    accountStore.currentAccountId = primary.accountId || accountStore.currentAccountId;
+    accountStore.currentAccount = {...primary, allReceive: 1};
+  } else {
+    const acc = accountStore.accounts.find(a => a.accountId === value);
+    if (!acc) return;
+    accountStore.currentAccountId = acc.accountId;
+    accountStore.currentAccount = {...acc, allReceive: 0};
+  }
+  accountStore.filterVersion++;
+}
+
+async function copyCurrentAddress() {
+  const addr = selectedAccount.value === 'all'
+    ? (userStore.user.email || accountStore.currentAccount.email)
+    : accountStore.accounts.find(a => a.accountId === selectedAccount.value)?.email;
+  if (!addr) return;
+  try {
+    await navigator.clipboard.writeText(addr);
+    ElMessage({message: t('copySuccessMsg'), type: 'success', plain: true});
+  } catch { ElMessage({message: t('copyFailMsg'), type: 'error', plain: true}); }
+}
+
+function toggleDark() {
+  if (uiStore.dark) {
+    uiStore.setTheme(lastLightTheme || 'linear');
+  } else {
+    lastLightTheme = uiStore.theme;
+    uiStore.setTheme('dark');
+  }
+}
 const route = useRoute();
 const logoUrl = `${import.meta.env.BASE_URL}mail.png`
 const titleUsesDisplayFont = computed(() => !/\p{Script=Han}/u.test(settingStore.settings.title || ''))

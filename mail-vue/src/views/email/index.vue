@@ -61,7 +61,7 @@ onBeforeUnmount(() => {
   inboxWs.stop()
 })
 
-watch(() => accountStore.currentAccountId, () => {
+watch(() => [accountStore.currentAccountId, accountStore.filterVersion], () => {
   scroll.value.refreshList();
 })
 

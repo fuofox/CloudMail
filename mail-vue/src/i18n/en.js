@@ -399,6 +399,21 @@ const en = {
     clientId: 'Client ID',
     clientSecret: 'Client Secret',
     notOwner: 'Base email does not belong to you',
+    allMailboxes: 'All mailboxes',
+    mailGroup: 'Mail',
+    collapseNav: 'Collapse navigation',
+    expandNav: 'Expand navigation',
+    unreadTab: 'Unread',
+    codeDetected: 'Verification code detected',
+    codeCopyHint: 'Click to copy; read state unchanged',
+    remoteImagesBlocked: 'Remote images blocked for privacy',
+    loadImages: 'Load images',
+    fullscreen: 'Fullscreen reading',
+    exitFullscreen: 'Exit fullscreen',
+    markAsUnread: 'Mark as unread',
+    moreActions: 'More actions',
+    copyAddress: 'Copy email address',
+    toggleDark: 'Toggle dark mode',
 }
 
 export default en

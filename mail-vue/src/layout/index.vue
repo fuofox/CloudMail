@@ -2,10 +2,10 @@
   <el-container class="layout">
     <el-aside
         class="aside"
-        :class="uiStore.asideShow ? 'aside-show' : 'el-aside-hide'">
+        :class="[uiStore.asideShow ? 'aside-show' : 'el-aside-hide', { 'cm-aside-collapsed': uiStore.asideCollapsed }]">
       <Aside />
     </el-aside>
-    <resize-handle v-if="uiStore.asideShow" pane="aside" />
+    <resize-handle v-if="uiStore.asideShow && !uiStore.asideCollapsed" pane="aside" />
     <div
         :class="(uiStore.asideShow && isMobile)? 'overlay-show':'overlay-hide'"
         @click="uiStore.asideShow = false"
@@ -77,6 +77,9 @@ onBeforeUnmount(() => {
   }
 }
 
+.el-aside.cm-aside-collapsed {
+  width: 76px !important;
+}
 .el-aside {
   width: var(--cm-aside-width, 248px);
   flex-shrink: 0;

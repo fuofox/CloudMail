@@ -10,6 +10,7 @@ import 'nprogress/nprogress.css';
 import perm from "@/perm/perm.js";
 import './theme/themes.css';
 import './theme/minimal.css';
+import './theme/polish.css';
 import './theme/flat-icons.js';
 import {applyPanes} from '@/theme/panes.js';
 applyPanes()

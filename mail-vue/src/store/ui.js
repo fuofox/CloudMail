@@ -4,6 +4,7 @@ import {applyThemeToDom, persistThemeId, storedThemeId} from '@/theme/themes.js'
 export const useUiStore = defineStore('ui', {
     state: () => ({
         asideShow: window.innerWidth > 1024,
+        asideCollapsed: false,
         accountShow: false,
         backgroundLoading: true,
         changeNotice: 0,
@@ -35,6 +36,6 @@ export const useUiStore = defineStore('ui', {
         }
     },
     persist: {
-        pick: ['accountShow','dark','theme'],
+        pick: ['accountShow','dark','theme','asideCollapsed'],
     },
 })
