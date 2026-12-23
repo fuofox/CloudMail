@@ -9,6 +9,13 @@ import settingService from '../service/setting-service';
 import { t } from '../i18n/i18n'
 import app from '../hono/hono';
 
+// 批次 A：网关专用入口精确放行（应用密码换 token / 心跳自校验），
+///imap/password 等管理接口不在此列，仍需网页登录 token
+const exactExclude = [
+	'/imap/auth',
+	'/imap/heartbeat'
+];
+
 const exclude = [
 	'/login',
 	'/register',
@@ -43,6 +50,7 @@ const requirePerms = [
 	'/setting/deleteBackground',
 	'/setting/set',
 	'/setting/query',
+	'/setting/imapGateway',
 	'/setting/setBlacklist',
 	'/setting/tgStatus',
 	'/setting/tgDetectChatId',
@@ -87,7 +95,7 @@ const premKey = {
 	'user:delete': ['/user/delete','/user/deleteAccount'],
 	'all-email:query': ['/allEmail/list','/allEmail/latest'],
 	'all-email:delete': ['/allEmail/delete','/allEmail/batchDelete'],
-	'setting:query': ['/setting/query', '/setting/tgStatus'],
+	'setting:query': ['/setting/query', '/setting/tgStatus', '/setting/imapGateway'],
 	'setting:set': ['/setting/set', '/setting/setBackground','/setting/deleteBackground','/setting/setBlacklist','/setting/tgDetectChatId','/setting/tgTest','/setting/tgBroadcast','/setting/tgInstallWebhook','/setting/tgUninstallWebhook'],
 	'analysis:query': ['/analysis/echarts'],
 	'reg-key:add': ['/regKey/add'],
@@ -95,11 +103,35 @@ const premKey = {
 	'reg-key:delete': ['/regKey/delete','/regKey/clearNotUse'],
 };
 
+// 批次 A：imap token（应用密码换出）的方法+路径最小集白名单。
+// 只含网关（kxx4988/cloud-mail-imap worker-client/smtp）实际调用的接口；
+// 账号/设置/用户管理/应用密码管理等一律不在内，越权返回 403。
+const imapAllowlist = [
+	['GET', '/email/list'],
+	['GET', '/email/detail'],
+	['PUT', '/email/read'],
+	['DELETE', '/email/delete'],
+	['POST', '/email/spam'],
+	['POST', '/email/send'],
+	['POST', '/star/add'],
+	['DELETE', '/star/cancel'],
+	['GET', '/star/list'],
+];
+
+function imapPathAllowed(method, path) {
+	if (method === 'GET' && path.startsWith('/oss/')) return true;
+	return imapAllowlist.some(([m, p]) => m === method && p === path);
+}
+
 app.use('*', async (c, next) => {
 
 	await settingService.query(c);
 
 	const path = c.req.path;
+
+	if (exactExclude.includes(path)) {
+		return await next();
+	}
 
 	const index = exclude.findIndex(item => {
 		return path.startsWith(item);
@@ -126,6 +158,44 @@ app.use('*', async (c, next) => {
 
 	if (!result || result.gen !== constant.AUTH_GEN) {
 		throw new BizError(t('authExpired'), 401);
+	}
+
+	// 批次 A：imap token 不走网页 KV 会话校验，改走路径白名单 + 应用密码状态逐请求校验。
+	// 吊销（停用/删除）或过期后，已签发 token 立即失效，不等 1 小时到期。
+	if (result.scope === 'imap') {
+		if (!imapPathAllowed(c.req.method, path)) {
+			throw new BizError(t('imapScopeForbidden'), 403);
+		}
+		const accountId = Number(result.accountId);
+		// 列表只能拉本应用密码绑定账号（网关固定传 accountId）
+		if (path === '/email/list') {
+			const qAccountId = Number(c.req.query('accountId'));
+			if (qAccountId && qAccountId !== accountId) {
+				throw new BizError(t('imapScopeForbidden'), 403);
+			}
+		}
+		let pwRow = null;
+		try {
+			pwRow = await c.env.db.prepare(
+				`SELECT status, deleted_at, expire_time FROM imap_password
+				 WHERE imap_password_id = ? AND user_id = ? AND account_id = ?`
+			).bind(Number(result.imapPasswordId) || 0, result.userId, accountId).first();
+		} catch (e) {
+			pwRow = null;
+		}
+		const nowUtc = new Date().toISOString().slice(0, 19).replace('T', ' ');
+		if (!pwRow || Number(pwRow.status) !== 0 || pwRow.deleted_at
+			|| (pwRow.expire_time && pwRow.expire_time <= nowUtc)) {
+			throw new BizError(t('authExpired'), 401);
+		}
+		c.set('user', {
+			userId: result.userId,
+			accountId,
+			email: result.email || '',
+			scope: 'imap',
+			imapPasswordId: Number(result.imapPasswordId) || 0,
+		});
+		return await next();
 	}
 
 	const { userId, token } = result;

@@ -13,6 +13,36 @@ import domainUtils from '../utils/domain-uitls';
 import { dbInit } from '../init/init';
 import { CLEAN_SCOPES, normalizeCleanDays, parseCleanExclude } from '../utils/clean-query';
 
+// 批次 A：IMAP/SMTP 网关域名校验（空 = 未配置；只接受裸域名，自动剥协议/端口/路径）
+export function normalizeGatewayDomain(value) {
+	let v = String(value ?? '').trim().toLowerCase();
+	if (!v) return '';
+	v = v.replace(/^https?:\/\//, '').split('/')[0].split(':')[0].replace(/\.+$/, '');
+	if (!/^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/.test(v)) {
+		throw new BizError(t('imapGatewayDomainInvalid'));
+	}
+	return v;
+}
+
+function safeEqual(a, b) {
+	if (a.length !== b.length) return false;
+	let diff = 0;
+	for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+	return diff === 0;
+}
+
+function nowUtcStr() {
+	return new Date().toISOString().slice(0, 19).replace('T', ' ');
+}
+
+// 网关心跳每小时一次；2 小时内有心跳视为在线
+export function gatewayOnline(settingRow) {
+	const hb = String(settingRow?.imapHbTime || '').trim();
+	if (!hb) return false;
+	const ts = Date.parse(hb.replace(' ', 'T') + 'Z');
+	return Number.isFinite(ts) && Date.now() - ts < 2 * 3600 * 1000;
+}
+
 const settingService = {
 
 	async refresh(c) {
@@ -96,6 +126,10 @@ const settingService = {
 		settingRow.s3SecretKey = settingRow.s3SecretKey ? `${settingRow.s3SecretKey.slice(0, 12)}******` : null;
 		settingRow.tgBotToken = settingRow.tgBotToken ? `${settingRow.tgBotToken.slice(0, 20)}******` : null;
 		settingRow.tgWebhookSecret = settingRow.tgWebhookSecret ? '******' : '';
+		// 批次 A：心跳密钥永不经 setting/query 下发（管理员经 /setting/imapGateway 取安装命令）
+		settingRow.imapHbKey = settingRow.imapHbKey ? '******' : '';
+		settingRow.imapGatewayDomain = settingRow.imapGatewayDomain || '';
+		settingRow.imapGatewayOnline = gatewayOnline(settingRow);
 		settingRow.hasR2 = !!c.env.r2
 		settingRow.hasCfEmail = !!c.env.email
 
@@ -183,6 +217,19 @@ const settingService = {
 			params.loginVerifyCount = 1;
 		}
 
+		// 批次 A：心跳状态/密钥只能由网关心跳与服务端生成，禁止经 setting/set 写入
+		// （前端 change() 会整包回传 setting，这里兜底剥离，避免掩码覆盖真密钥）
+		delete params.imapHbKey;
+		delete params.imapHbTime;
+		delete params.imapHbFirstTime;
+		delete params.imapHbVersion;
+		delete params.imapHbCertDays;
+		delete params.imapHbDomain;
+		delete params.imapGatewayOnline;
+		if (params.imapGatewayDomain !== undefined) {
+			params.imapGatewayDomain = normalizeGatewayDomain(params.imapGatewayDomain);
+		}
+
 		await orm(c).update(setting).set({ ...params }).returning().get();
 		await this.refresh(c);
 	},
@@ -240,6 +287,67 @@ const settingService = {
 		return this.get(c);
 	},
 
+	// 批次 A：网关状态（登录用户可见，不含密钥）：个人设置第三方客户端卡片用。
+	// 直读 D1 而非 KV 缓存：心跳刚落库时 KV 可能尚未传播，状态不能显示陈旧值。
+	async imapGatewayStatus(c) {
+		const settingRow = await orm(c).select().from(setting).get();
+		const domain = String(settingRow.imapGatewayDomain || '').trim();
+		return {
+			gatewayDomain: domain,
+			configured: !!domain,
+			online: gatewayOnline(settingRow),
+			version: settingRow.imapHbVersion || '',
+			certDays: Number.isFinite(Number(settingRow.imapHbCertDays)) ? Number(settingRow.imapHbCertDays) : -1,
+			hbTime: settingRow.imapHbTime || '',
+			hbDomain: settingRow.imapHbDomain || '',
+		};
+	},
+
+	// 批次 A：管理员网关状态（含心跳密钥，供生成 install.sh 命令；接口层走 setting:query 权限）
+	async imapGatewayAdmin(c) {
+		const key = await this.ensureImapHbKey(c);
+		const status = await this.imapGatewayStatus(c);
+		return { ...status, hbKey: key };
+	},
+
+	async ensureImapHbKey(c) {
+		const settingRow = await orm(c).select().from(setting).get();
+		const exist = String(settingRow.imapHbKey || '').trim();
+		if (exist) return exist;
+		const buf = new Uint8Array(32);
+		crypto.getRandomValues(buf);
+		const key = [...buf].map(b => b.toString(16).padStart(2, '0')).join('');
+		await orm(c).update(setting).set({ imapHbKey: key }).run();
+		await this.refresh(c);
+		return key;
+	},
+
+	// 批次 A：网关心跳（网关每小时 POST，凭密钥自校验）。只落状态字段，不记录 IP，
+	// 响应不含站点信息。未生成密钥（管理员从未打开网关设置）时一律拒绝。
+	async touchImapHeartbeat(c, params) {
+		// 直读 D1：管理员刚生成密钥就部署网关时，KV 缓存可能还没传播到新密钥
+		const settingRow = await orm(c).select().from(setting).get();
+		const expect = String(settingRow.imapHbKey || '').trim();
+		const got = String(params?.key || '').trim();
+		if (!expect || !got || !safeEqual(expect, got)) {
+			throw new BizError(t('unauthorized'), 401);
+		}
+		const now = nowUtcStr();
+		const certDays = Number(params?.certDays);
+		const patch = {
+			imapHbTime: now,
+			imapHbVersion: String(params?.version || '').slice(0, 32),
+			imapHbDomain: String(params?.domain || '').trim().toLowerCase().slice(0, 253),
+			imapHbCertDays: Number.isFinite(certDays) ? Math.max(-1, Math.min(3650, Math.trunc(certDays))) : -1
+		};
+		if (!String(settingRow.imapHbFirstTime || '').trim()) {
+			patch.imapHbFirstTime = now;
+		}
+		await orm(c).update(setting).set(patch).run();
+		await this.refresh(c);
+		return { serverTime: now };
+	},
+
 	async websiteConfig(c) {
 
 		const settingRow = await this.get(c);
@@ -262,6 +370,7 @@ const settingService = {
 			domainList: settingRow.loginDomain === 1 && !token ? [] : settingRow.domainList,
 			regKey: settingRow.regKey,
 			recycleDays: settingRow.recycleDays ?? 30,
+			imapGatewayDomain: settingRow.imapGatewayDomain || '',
 			regVerifyOpen: settingRow.regVerifyOpen,
 			addVerifyOpen: settingRow.addVerifyOpen,
 			loginVerifyOpen: settingRow.loginVerifyOpen,

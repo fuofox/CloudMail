@@ -55,6 +55,8 @@ const emailService = {
 			order,
 			global,
 			recycle,
+			deleted,
+			spam,
 		} = params;
 
 		// fork 新增（第三批）：打开列表时兜底唤醒到期提醒（cron 之外双保险）
@@ -84,6 +86,23 @@ const emailService = {
 		// 红尘整合第 6 批：回收站列表（本人全部账号、收发不限，只看 is_del=1）
 		recycle = Number(recycle) === 1 ? 1 : 0;
 		if (recycle) allReceive = 1;
+		// 批次 A 网关文件夹映射（kxx4988/cloud-mail-imap list 参数）：
+		// Trash {deleted:1} = 回收站 is_del=1（收发不限，但只限绑定账号，不全收）；
+		// Junk {spam:1} = 垃圾箱 folder=2（仅收件）；INBOX {type:0} = 收件箱 folder=0；
+		// Sent {type:1} = 已发送。归档/自定义文件夹邮件不在 IMAP 四文件夹内。
+		const gatewayTrash = Number(deleted) === 1;
+		const gatewaySpam = Number(spam) === 1;
+		if (gatewayTrash) {
+			recycle = 1;
+			allReceive = 0;
+		}
+		if (gatewaySpam) {
+			type = emailConst.type.RECEIVE;
+			folder = emailConst.folder.SPAM;
+			allReceive = 0;
+		}
+		// 稍后看邮件在 IMAP INBOX 中显示（网页仍隐藏到期前），避免客户端看不到新信
+		const imapScope = c.get?.('user')?.scope === 'imap';
 
 		if (isNaN(type)) {
 			type = 0;
@@ -129,6 +148,7 @@ const emailService = {
 			snoozed,
 			global,
 			recycle,
+			includeSnoozed: imapScope ? 1 : 0,
 		});
 		const countFilters = this.emailListFilters({
 			userId,
@@ -146,6 +166,7 @@ const emailService = {
 			snoozed,
 			global,
 			recycle,
+			includeSnoozed: imapScope ? 1 : 0,
 		});
 		const columns = full ? emailListColumns : emailBriefColumns;
 
@@ -288,6 +309,7 @@ const emailService = {
 		snoozed = 0,
 		global = 0,
 		recycle = 0,
+		includeSnoozed = 0,
 	}) {
 		const now = Date.now();
 		const conditions = [
@@ -307,7 +329,7 @@ const emailService = {
 				? eq(email.customFolderId, customFolderId)
 				: undefined,
 			// fork（第三批）：提醒中邮件从收件箱隐藏；稍后提醒视图只显示提醒中的；全局搜索不限
-			global || recycle ? undefined
+			global || recycle || includeSnoozed ? undefined
 				: snoozed
 					? gt(email.snoozeUntil, now)
 					: type === emailConst.type.RECEIVE && folder === emailConst.folder.INBOX && !customFolderId
@@ -452,12 +474,18 @@ const emailService = {
 
 	async delete(c, params, userId) {
 		const { emailIds } = params;
-		const emailIdList = emailIds.split(',').map(Number);
+		const emailIdList = String(emailIds ?? '').split(',').map(Number).filter(id => Number.isInteger(id) && id > 0);
+		if (!emailIdList.length) return;
 		const { syncDelete } = await settingService.query(c);
+		// 批次 A：imap token 只能删绑定账号的邮件（进回收站；同步删除开启时同网页语义物理删）
+		const imapUser = c.get?.('user');
+		const imapAccountId = imapUser?.scope === 'imap' ? Number(imapUser.accountId) : 0;
 
 		if (syncDelete === settingConst.syncDelete.OPEN) {
 			const owned = await orm(c).select({ emailId: email.emailId }).from(email)
-				.where(and(eq(email.userId, userId), inArray(email.emailId, emailIdList)))
+				.where(and(eq(email.userId, userId),
+					imapAccountId ? eq(email.accountId, imapAccountId) : undefined,
+					inArray(email.emailId, emailIdList)))
 				.all();
 			const ownedIds = owned.map(row => row.emailId);
 			if (ownedIds.length) {
@@ -471,8 +499,9 @@ const emailService = {
 		await c.env.db.prepare(
 			`UPDATE email SET prev_folder = folder, prev_custom_folder_id = custom_folder_id,
 			        is_del = 1, deleted_at = ?
-			 WHERE user_id = ? AND is_del = 0 AND email_id IN (${placeholders})`
-		).bind(Date.now(), userId, ...emailIdList).run();
+			 WHERE user_id = ? AND is_del = 0 ${imapAccountId ? 'AND account_id = ?' : ''}
+			   AND email_id IN (${placeholders})`
+		).bind(Date.now(), userId, ...(imapAccountId ? [imapAccountId] : []), ...emailIdList).run();
 	},
 
 	// 红尘整合第 6 批：回收站恢复（回原文件夹；原自定义文件夹已删则回落收件箱）
@@ -586,6 +615,11 @@ const emailService = {
 
 	// 发送入口：公共校验、参数准备、渠道选择和结果汇总。
 	async send(c, params, userId) {
+		// 批次 A：imap token 发信账号必须等于应用密码绑定账号（SMTP MAIL FROM 同理在网关校验）
+		const imapUser = c.get?.('user');
+		if (imapUser?.scope === 'imap' && Number(params?.accountId) !== Number(imapUser.accountId)) {
+			throw new BizError(t('imapScopeForbidden'), 403);
+		}
 		let {
 			accountId, //发送账号id
 			name, //发件人名字
@@ -1695,8 +1729,61 @@ const emailService = {
 	},
 
 	async read(c, params, userId) {
-		const { emailIds } = params;
-		await orm(c).update(email).set({ unread: emailConst.unread.READ }).where(and(eq(email.userId, userId), inArray(email.emailId, emailIds)));
+		// 网页端只传 emailIds（标已读）；网关传 unread:1=已读 / 0=未读（IMAP \Seen 双向）
+		const emailIds = this.normalizeIds(params?.emailIds);
+		if (!emailIds.length) return;
+		const target = params?.unread === undefined || Number(params.unread) === emailConst.unread.READ
+			? emailConst.unread.READ
+			: emailConst.unread.UNREAD;
+		const imapUser = c.get?.('user');
+		await orm(c).update(email).set({ unread: target }).where(and(
+			eq(email.userId, userId),
+			imapUser?.scope === 'imap' ? eq(email.accountId, Number(imapUser.accountId)) : undefined,
+			inArray(email.emailId, emailIds)
+		)).run();
+	},
+
+	// 批次 A：网关详情适配。deleted=1 时允许取回收站邮件（Trash FETCH），
+	// 归属校验不变（本人 + imap 时绑定账号），非本人一律返回 null 由 api 层 404。
+	async detail(c, params, userId) {
+		const emailId = Number(params?.emailId);
+		if (!emailId) return null;
+		const includeDeleted = Number(params?.deleted) === 1;
+		const imapUser = c.get?.('user');
+		const row = await orm(c).select().from(email).where(and(
+			eq(email.emailId, emailId),
+			eq(email.userId, userId),
+			imapUser?.scope === 'imap' ? eq(email.accountId, Number(imapUser.accountId)) : undefined,
+			includeDeleted ? undefined : eq(email.isDel, isDel.NORMAL)
+		)).get();
+		if (!row) return null;
+		const attList = await attService.list(c, { emailId }, userId);
+		return { ...row, attList: attList || [] };
+	},
+
+	// 批次 A：网关标记/取消垃圾邮件适配。spam=1 移入垃圾箱 folder=2，
+	// spam=0 移回收件箱 folder=0（均清自定义文件夹与稍后提醒，同网页 move 语义）；
+	// 只对本人收件生效，imap 时限绑定账号。回收站邮件不处理（先恢复再移动）。
+	async spam(c, params, userId) {
+		const emailIds = this.normalizeIds(params?.emailIds);
+		if (!emailIds.length) return { count: 0 };
+		const flag = Number(params?.spam) === 1 ? 1 : 0;
+		const imapUser = c.get?.('user');
+		const owned = await orm(c).select({ emailId: email.emailId }).from(email).where(and(
+			eq(email.userId, userId),
+			eq(email.type, emailConst.type.RECEIVE),
+			eq(email.isDel, isDel.NORMAL),
+			imapUser?.scope === 'imap' ? eq(email.accountId, Number(imapUser.accountId)) : undefined,
+			inArray(email.emailId, emailIds)
+		)).all();
+		const ownedIds = owned.map(row => row.emailId);
+		if (!ownedIds.length) return { count: 0 };
+		await orm(c).update(email).set({
+			folder: flag ? emailConst.folder.SPAM : emailConst.folder.INBOX,
+			customFolderId: 0,
+			snoozeUntil: null,
+		}).where(and(eq(email.userId, userId), inArray(email.emailId, ownedIds))).run();
+		return { count: ownedIds.length };
 	},
 
 	// fork 新增：标为未读（单个/批量，与 read 同模式，校验归属）

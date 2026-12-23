@@ -236,6 +236,16 @@
                   </el-button>
                 </div>
               </div>
+              <div class="setting-item">
+                <div><span>{{ $t('imapGatewaySetting') }}</span></div>
+                <div class="forward">
+                  <span>{{ imapGatewayStatusText }}</span>
+                  <el-button class="opt-button" style="margin-top: 0" @click="openImapGateway" size="small"
+                             type="primary">
+                    <Icon icon="lucide:settings" width="16" height="16"/>
+                  </el-button>
+                </div>
+              </div>
             </div>
           </div>
 
@@ -974,6 +984,34 @@ Authorization: &lt;secret&gt;</pre>
         </el-form>
         <el-button type="primary" style="width: 100%;" :loading="settingLoading" @click="saveAutoClean">{{ $t('save') }}</el-button>
       </el-dialog>
+      <el-dialog v-model="imapGatewayShow" :title="t('imapGatewaySetting')" class="forward-dialog">
+        <el-alert v-if="imapGateway && !imapGateway.configured" :title="t('imapGatewayNotConfigured')"
+                  type="warning" :closable="false" show-icon style="margin-bottom: 14px"/>
+        <el-alert v-else-if="imapGateway && !imapGateway.online" :title="t('imapGatewayOffline')"
+                  type="warning" :closable="false" show-icon style="margin-bottom: 14px"/>
+        <el-form>
+          <el-form-item :label="t('imapGatewayDomain')" label-position="top">
+            <el-input v-model="imapGatewayDomainInput" :placeholder="t('imapGatewayDomainPlaceholder')" clearable/>
+            <div style="font-size: 12px; opacity: .7; margin-top: 4px; line-height: 1.6">{{ t('imapGatewayDomainDesc') }}</div>
+          </el-form-item>
+          <el-form-item :label="t('imapGatewayStatus')" label-position="top">
+            <div class="imap-gw-status">
+              <span>{{ imapGatewayStatusText }}</span>
+              <span v-if="imapGateway?.version">· {{ t('imapGatewayVersion') }} {{ imapGateway.version }}</span>
+              <span v-if="imapGateway && imapGateway.certDays >= 0">· {{ t('imapCertDays', {days: imapGateway.certDays}) }}</span>
+              <span v-if="imapGateway?.hbTime">· {{ t('imapLastHeartbeat') }} {{ formatImapUtc(imapGateway.hbTime) }}</span>
+            </div>
+          </el-form-item>
+          <el-form-item :label="t('imapInstallCommand')" label-position="top">
+            <el-input type="textarea" :rows="3" readonly :model-value="imapInstallCommand"/>
+            <div style="font-size: 12px; opacity: .7; margin-top: 4px; line-height: 1.6">{{ t('imapInstallDesc') }}</div>
+          </el-form-item>
+        </el-form>
+        <div style="display: flex; gap: 10px">
+          <el-button @click="copyImapInstallCommand">{{ t('imapCopy') }}</el-button>
+          <el-button type="primary" style="flex: 1" :loading="settingLoading" @click="saveImapGatewayDomain">{{ t('save') }}</el-button>
+        </div>
+      </el-dialog>
       <el-dialog v-model="aiCodeFilterShow" class="forward-dialog" @closed="resetAiCodeFilter">
         <template #header>
           <div class="forward-head">
@@ -1003,7 +1041,7 @@ import {hasPerm} from "@/perm/perm.js";
 import UserList from "@/views/user/index.vue";
 import RoleList from "@/views/role/index.vue";
 import RegKeyList from "@/views/reg-key/index.vue";
-import {deleteBackground, setBackground, setBlackList, settingQuery, settingSet, tgStatus, tgDetectChatId, tgTest, tgBroadcast, tgInstallWebhook, tgUninstallWebhook} from "@/request/setting.js";
+import {deleteBackground, setBackground, setBlackList, settingQuery, settingSet, tgStatus, tgDetectChatId, tgTest, tgBroadcast, tgInstallWebhook, tgUninstallWebhook, imapGateway as imapGatewayQuery} from "@/request/setting.js";
 import {useSettingStore} from "@/store/setting.js";
 import {useUiStore} from "@/store/ui.js";
 import {useUserStore} from "@/store/user.js";
@@ -1054,7 +1092,7 @@ const settingSearch = ref('')
 const settingSearchIndex = [
   {group: 'basic', keys: ['websiteReg','loginDomain','regKey','addAccount','multipleEmail','syncDelete','emailPrefix']},
   {group: 'appearance', keys: ['customization','websiteTitle','themeStyle','loginBoxOpacity','loginBackground']},
-  {group: 'mail', keys: ['receiveEmail','autoRefresh','sendEmail','noRecipientTitle','resendToken','cloudflareEmailSending','blackList','autoClean','recycleBin','recycleDays']},
+  {group: 'mail', keys: ['receiveEmail','autoRefresh','sendEmail','noRecipientTitle','resendToken','cloudflareEmailSending','blackList','autoClean','recycleBin','recycleDays','imapGatewaySetting','imapGatewayDomain','thirdPartyClient']},
   {group: 'push', keys: ['emailPush','tgBot','otherEmail','webhook','forwardingRules']},
   {group: 'oss', keys: ['oss','s3Configuration','storageType']},
   {group: 'security', keys: ['securityLogin','turnstileSetting','signUpVerification','loginVerification','addEmailVerification','codeRecognition','oauthLogin']},
@@ -1067,7 +1105,7 @@ let searchHighlightTimer = null
 function onSettingSearch(value) {
   const q = (value || '').trim().toLowerCase()
   if (!q) return
-  const extra = {token: 'mail', resend: 'mail', '主题': 'appearance', theme: 'appearance', oauth: 'security', turnstile: 'security', ai: 'security', s3: 'oss', r2: 'oss', telegram: 'push', tg: 'push', '用户': 'users', user: 'users', '权限': 'permissions', role: 'permissions', '注册密钥': 'regkey', '密钥': 'regkey', invite: 'regkey'}
+  const extra = {token: 'mail', resend: 'mail', '主题': 'appearance', theme: 'appearance', oauth: 'security', turnstile: 'security', ai: 'security', s3: 'oss', r2: 'oss', telegram: 'push', tg: 'push', '用户': 'users', user: 'users', '权限': 'permissions', role: 'permissions', '注册密钥': 'regkey', '密钥': 'regkey', invite: 'regkey', imap: 'mail', smtp: 'mail', '网关': 'mail', gateway: 'mail'}
   let group = extra[q]
   if (!group) {
     for (const entry of settingSearchIndex) {
@@ -1124,6 +1162,48 @@ const cleanScopes = [
 ]
 const cleanForm = reactive({})
 const autoCleanEnabledCount = computed(() => cleanScopes.filter(scope => Number(setting.value[scope.enabled]) === 1).length)
+// 批次 A：IMAP/SMTP 网关（邮箱设置组）
+const imapGatewayShow = ref(false)
+const imapGateway = ref(null)
+const imapGatewayDomainInput = ref('')
+const imapGatewayStatusText = computed(() => {
+  const gw = imapGateway.value
+  const domain = gw?.gatewayDomain || setting.value.imapGatewayDomain || ''
+  if (!domain) return t('imapGatewayNotConfiguredShort')
+  if (gw?.online) return `${t('imapGatewayOnline')} · ${domain}`
+  return `${t('imapGatewayOfflineShort')} · ${domain}`
+})
+const imapInstallCommand = computed(() => {
+  const domain = (imapGatewayDomainInput.value || '').trim() || 'imap.ciceng.org'
+  const origin = window.location.origin
+  const hbKey = imapGateway.value?.hbKey || ''
+  return `curl -fsSL https://raw.githubusercontent.com/fuofox/cloud-mail-imap/main/install.sh | sudo bash -s -- --worker ${origin} --domain ${domain} --hb-url ${origin} --hb-key ${hbKey}`
+})
+function formatImapUtc(v) {
+  if (!v) return ''
+  const d = new Date(String(v).replace(' ', 'T') + 'Z')
+  return isNaN(d) ? v : d.toLocaleString()
+}
+function loadImapGateway() {
+  return imapGatewayQuery().then(data => {
+    imapGateway.value = data
+    imapGatewayDomainInput.value = data.gatewayDomain || ''
+    setting.value.imapGatewayDomain = data.gatewayDomain || ''
+  }).catch(() => {})
+}
+function openImapGateway() {
+  imapGatewayShow.value = true
+  loadImapGateway()
+}
+function saveImapGatewayDomain() {
+  editSetting({imapGatewayDomain: imapGatewayDomainInput.value.trim()})
+}
+async function copyImapInstallCommand() {
+  try {
+    await navigator.clipboard.writeText(imapInstallCommand.value)
+    ElMessage({message: t('imapCopied'), type: 'success', plain: true})
+  } catch (e) { /* 剪贴板不可用时可手动复制 */ }
+}
 const backgroundUrl = ref('')
 let backgroundFile = {}
 const showSetBackground = ref(false)
@@ -1259,6 +1339,7 @@ function getSettings() {
     resetEmailPrefix()
     resetBlackList()
     resetAiCodeFilter()
+    loadImapGateway()
     nextTick(() => {
       settingReady.value = true
     })
@@ -1884,6 +1965,13 @@ function change(e) {
   delete settingForm.s3SecretKey
   delete settingForm.tgBotToken
   delete settingForm.resendTokens
+  delete settingForm.imapHbKey
+  delete settingForm.imapHbTime
+  delete settingForm.imapHbFirstTime
+  delete settingForm.imapHbVersion
+  delete settingForm.imapHbCertDays
+  delete settingForm.imapHbDomain
+  delete settingForm.imapGatewayOnline
   editSetting(settingForm, false)
 }
 
@@ -1937,6 +2025,7 @@ function editSetting(settingForm, refreshStatus = true) {
     aiCodeFilterShow.value = false
     autoCleanShow.value = false
     oauthSettingShow.value = false
+    if (imapGatewayShow.value) loadImapGateway()
   }).catch((e) => {
     loginOpacity.value = setting.value.loginOpacity
     setting.value = {...setting.value, ...JSON.parse(backup)}

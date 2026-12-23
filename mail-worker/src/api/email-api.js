@@ -29,6 +29,20 @@ app.post('/email/send', async (c) => {
 	return c.json(result.ok(email));
 });
 
+// 批次 A：网关适配接口（IMAP Trash/Junk FETCH 与 MOVE/COPY 依赖）
+app.get('/email/detail', async (c) => {
+	const data = await emailService.detail(c, c.req.query(), userContext.getUserId(c));
+	if (!data) {
+		return c.json({ code: 404, message: 'email not found' });
+	}
+	return c.json(result.ok(data));
+});
+
+app.post('/email/spam', async (c) => {
+	const data = await emailService.spam(c, await c.req.json(), userContext.getUserId(c));
+	return c.json(result.ok(data));
+});
+
 app.put('/email/read', async (c) => {
 	await emailService.read(c, await c.req.json(), userContext.getUserId(c));
 	return c.json(result.ok());

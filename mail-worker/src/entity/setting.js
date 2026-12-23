@@ -91,6 +91,14 @@ export const setting = sqliteTable('setting', {
 	cleanNooneExclude: text('clean_noone_exclude').default('').notNull(),
 	cleanMigrated: integer('clean_migrated').default(0).notNull(),
 	// 红尘整合第 6 批：回收站保留天数（超期 cron 物理删除）
-	recycleDays: integer('recycle_days').default(30).notNull()
+	recycleDays: integer('recycle_days').default(30).notNull(),
+	// 批次 A：IMAP/SMTP 网关（域名为空 = 未配置网关，第三方客户端不可用，网页端不受影响）
+	imapGatewayDomain: text('imap_gateway_domain').default('').notNull(),
+	imapHbKey: text('imap_hb_key').default('').notNull(),
+	imapHbTime: text('imap_hb_time').default('').notNull(),
+	imapHbFirstTime: text('imap_hb_first_time').default('').notNull(),
+	imapHbVersion: text('imap_hb_version').default('').notNull(),
+	imapHbCertDays: integer('imap_hb_cert_days').default(-1).notNull(),
+	imapHbDomain: text('imap_hb_domain').default('').notNull()
 });
 export default setting

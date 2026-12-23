@@ -26,6 +26,7 @@ const dbInit = {
 	// 红尘整合第 2 批 联系人 contact 表（kxx4988/cloud-mail-hongchen, MIT）
 	// 红尘整合第 5 批 分范围自动清理 setting 新列（默认全关）
 	// 红尘整合第 6 批 回收站：email.deleted_at/prev_* + setting.recycle_days
+	// 批次 A IMAP/SMTP：imap_password 表 + setting 网关/心跳列（纯新增）
 	async forkDB(c) {
 		try {
 			await c.env.db.prepare(`ALTER TABLE email ADD COLUMN folder INTEGER NOT NULL DEFAULT 0;`).run();
@@ -208,6 +209,45 @@ const dbInit = {
 			await c.env.db.prepare(`ALTER TABLE account ADD COLUMN is_default INTEGER NOT NULL DEFAULT 0;`).run();
 		} catch (e) {
 			console.warn(`sql skip:${e.message}`);
+		}
+		// 批次 A：IMAP/SMTP 应用密码表 + 网关设置列（纯新增、幂等；
+		// 未配置网关时 imap_gateway_domain 为空，网页端完全不受影响）
+		try {
+			await c.env.db.batch([
+				c.env.db.prepare(`CREATE TABLE IF NOT EXISTS imap_password (
+					imap_password_id INTEGER PRIMARY KEY AUTOINCREMENT,
+					user_id INTEGER NOT NULL,
+					account_id INTEGER NOT NULL,
+					name TEXT NOT NULL DEFAULT '',
+					hash TEXT NOT NULL,
+					status INTEGER NOT NULL DEFAULT 0,
+					expire_time TEXT,
+					last_used TEXT,
+					reset_time TEXT,
+					deleted_at TEXT,
+					create_time DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL
+				)`),
+				c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_imap_pw_account ON imap_password(account_id)`),
+				c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_imap_pw_user ON imap_password(user_id)`),
+			]);
+		} catch (e) {
+			console.warn(`sql skip:${e.message}`);
+		}
+		for (const ddl of [
+			`ALTER TABLE imap_password ADD COLUMN expire_time TEXT;`,
+			`ALTER TABLE setting ADD COLUMN imap_gateway_domain TEXT NOT NULL DEFAULT '';`,
+			`ALTER TABLE setting ADD COLUMN imap_hb_key TEXT NOT NULL DEFAULT '';`,
+			`ALTER TABLE setting ADD COLUMN imap_hb_time TEXT NOT NULL DEFAULT '';`,
+			`ALTER TABLE setting ADD COLUMN imap_hb_first_time TEXT NOT NULL DEFAULT '';`,
+			`ALTER TABLE setting ADD COLUMN imap_hb_version TEXT NOT NULL DEFAULT '';`,
+			`ALTER TABLE setting ADD COLUMN imap_hb_cert_days INTEGER NOT NULL DEFAULT -1;`,
+			`ALTER TABLE setting ADD COLUMN imap_hb_domain TEXT NOT NULL DEFAULT '';`,
+		]) {
+			try {
+				await c.env.db.prepare(ddl).run();
+			} catch (e) {
+				console.warn(`sql skip:${e.message}`);
+			}
 		}
 	// 第三批：稍后提醒 + 安全评估（逐列 ALTER，重复执行失败跳过）
 		for (const ddl of [

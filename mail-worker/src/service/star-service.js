@@ -20,6 +20,11 @@ const starService = {
 		if (email.userId !== userId) {
 			throw new BizError(t('starNotExistEmail'));
 		}
+		// 批次 A：imap token 只能星标绑定账号的邮件
+		const imapUser = c.get?.('user');
+		if (imapUser?.scope === 'imap' && Number(email.accountId) !== Number(imapUser.accountId)) {
+			throw new BizError(t('starNotExistEmail'));
+		}
 		const exist = await orm(c).select().from(star).where(
 			and(
 				eq(star.userId, userId),
@@ -35,6 +40,12 @@ const starService = {
 
 	async cancel(c, params, userId) {
 		const { emailId } = params;
+		// 批次 A：imap token 只能取消绑定账号邮件的星标
+		const imapUser = c.get?.('user');
+		if (imapUser?.scope === 'imap') {
+			const row = await emailService.selectById(c, emailId);
+			if (!row || row.userId !== userId || Number(row.accountId) !== Number(imapUser.accountId)) return;
+		}
 		await orm(c).delete(star).where(
 			and(
 				eq(star.userId, userId),
@@ -47,6 +58,8 @@ const starService = {
 		const ascOrder = order === 'asc';
 		emailId = Number(emailId) || 0;
 		size = Number(size);
+		if (!Number.isInteger(size) || size < 1) size = 10;
+		if (size > 50) size = 50;
 		full = Number(full) === 1;
 		const columns = full ? emailListColumns : emailBriefColumns;
 
@@ -60,6 +73,8 @@ const starService = {
 				and(
 					eq(star.userId, userId),
 					eq(email.isDel, isDel.NORMAL),
+					// 批次 A：imap token 星标列表只看绑定账号
+					c.get?.('user')?.scope === 'imap' ? eq(email.accountId, Number(c.get('user').accountId)) : undefined,
 					...this.searchConditions(text, searchType, startDate, endDate),
 					emailId ? (ascOrder ? gt(star.emailId, emailId) : lt(star.emailId, emailId)) : undefined))
 			.orderBy(ascOrder ? asc(star.emailId) : desc(star.emailId))

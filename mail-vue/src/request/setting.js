@@ -30,3 +30,6 @@ export function tgTest() { return http.post('/setting/tgTest') }
 export function tgBroadcast(text) { return http.post('/setting/tgBroadcast', {text}) }
 export function tgInstallWebhook(origin) { return http.post('/setting/tgInstallWebhook', {origin}) }
 export function tgUninstallWebhook() { return http.post('/setting/tgUninstallWebhook') }
+
+// 批次 A：管理员网关状态（含心跳密钥，生成 install.sh 命令用）
+export function imapGateway() { return http.get('/setting/imapGateway') }

@@ -28,6 +28,11 @@ app.delete('/setting/deleteBackground', async (c) => {
 	return c.json(result.ok());
 });
 
+// 批次 A：管理员网关状态（含心跳密钥，供生成 install.sh 命令；security.js 走 setting:query 权限）
+app.get('/setting/imapGateway', async (c) => {
+	return c.json(result.ok(await settingService.imapGatewayAdmin(c)));
+});
+
 app.put('/setting/setBlacklist', async (c) => {
 	const setting = await settingService.setBlacklist(c, await c.req.json());
 	return c.json(result.ok(setting));

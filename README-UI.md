@@ -403,3 +403,52 @@ maillab/cloud-mail 二次开发，MIT 协议）。本批按本 fork 的 UI/数�
   （原星标箱）/稍后看（原稍后提醒）/已归档/联系人/垃圾箱/回收站；
   文件夹/标签区居中不变；管理组 无人收件/收信规则/邮件分析/
   个人设置/邮箱设置（原系统设置）。路由与权限可见性不变。
+
+## 批次 A：IMAP/SMTP 主程序 + 网关同步（2026-12-23）
+
+主程序侧对接 kxx4988/cloud-mail-imap 网关（MIT，应用密码服务移植自
+kxx4988/cloud-mail-hongchen 并收紧）。**网关尚未部署、网关域名未配置**：
+`setting.imap_gateway_domain` 为空时个人设置明确显示第三方客户端不可用，
+网页端收发完全不受影响；Jeremy 后期自行在 VPS 部署网关后填域名即可。
+
+- 数据模型：新表 `imap_password`（PBKDF2-SHA256 10 万次哈希、备注、
+  `expire_time` 有效期、最近使用时间、停用/软删）+ setting 网关/心跳 7 列
+  （`imap_gateway_domain`、`imap_hb_key/time/first_time/version/cert_days/domain`），
+  forkDB() 幂等迁移，SETTING_VERSION 304。部署前已备份 D1 到
+  `backups/d1-before-imap-20261223.sql`（本地不提交）。
+- 应用密码：个人设置「第三方客户端」卡片生成/重新生成/停用（吊销）/启用/
+  删除/改备注，每邮箱上限 5 个，16 位明文只显示一次；使用说明弹窗含
+  IMAP 993 / SMTP 2465、完整邮箱用户名、服务器地址（取邮箱设置网关域名，
+  未配置时按 `imap.<邮箱域名>` 推断并标注）。未配置/未在线均有明确提示，
+  在线时显示网关版本、证书剩余天数、最近心跳。
+- 网关对接：系统设置→邮箱设置「IMAP/SMTP 网关」保存网关域名、显示心跳
+  状态（在线判定为 2 小时内有心跳）、生成带 `--hb-url/--hb-key` 的
+  install.sh 一条命令；`POST /api/imap/heartbeat` 凭心跳密钥自校验落库
+  （直读 D1，避免 KV 缓存传播延迟）。心跳密钥不经 `setting/query` 下发
+  （掩码），仅管理员 `GET /setting/imapGateway`（setting:query 权限）可见，
+  `setting/set` 服务端剥离心跳字段防整包回传覆盖。
+- 鉴权收紧（不照搬红尘无路径限定）：`POST /api/imap/auth` 完整邮箱 +
+  应用密码换 1 小时 `scope='imap'` token（IP 失败限流 15 分钟 10 次）；
+  security.js 对 imap token 做方法+路径最小集白名单——仅网关实际调用的
+  `GET /email/list|detail`、`PUT /email/read`、`DELETE /email/delete`、
+  `POST /email/spam|send`、`POST /star/add`、`DELETE /star/cancel`、
+  `GET /star/list`、`GET /oss/*`，其余（账号/设置/用户管理/应用密码管理）
+  一律 403；且逐请求校验应用密码仍生效，停用/删除/过期即时失效。
+  列表/发信/详情/垃圾/已读/删除/星标另限绑定账号，不能跨账号。
+- 文件夹映射：网关 list 参数兼容——INBOX `{type:0}`=收件箱 folder=0
+  （稍后看邮件在 IMAP 中显示，网页仍隐藏）、Sent `{type:1}`=已发送、
+  Trash `{deleted:1}`=回收站 is_del=1（只限绑定账号）、Junk `{spam:1}`=
+  垃圾箱 folder=2；补 `GET /email/detail`（`deleted=1` 可取回收站详情，
+  含 attList，归属校验不变）与 `POST /email/spam`（spam=1 进垃圾箱、
+  0 回收件箱）；`/email/read` 兼容网关 `unread:1/0` 双向已读语义。
+  归档/自定义文件夹邮件不在 IMAP 四文件夹内；每文件夹客户端最多最近
+  250 封（网关 50/页 × 5 页上限），使用说明已注明。
+- 网关同步 GitHub：fork [fuofox/cloud-mail-imap](https://github.com/fuofox/cloud-mail-imap)
+  （未改网关核心代码），README 顶部加驰骋邮箱对接说明：主程序地址填法、
+  应用密码生成位置、`imap.ciceng.org` 灰云 A 记录、端口 80/993/2465、
+  install.sh 一条命令、后期 Jeremy 自行部署 VPS。
+- 验证（2026-12-23 已部署）：9 个 `mail.*` 入口均 200；管理员登录、
+  应用密码生成/换 token、四文件夹 list、detail、spam/read/delete 空操作、
+  错误密码 401、10 类越权路径全部 403、心跳错密钥 401/对密钥 200 后
+  状态在线、停用后已签发 token 立即 401；测试应用密码与心跳状态已清理，
+  恢复未配置网关（域名空、未在线）。
