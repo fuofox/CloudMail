@@ -20,4 +20,5 @@ import '../api/public-api'
 import '../api/telegram-api'
 import '../api/oauth-api'
 import '../api/organize-api'
+import '../api/contact-api'
 export default app;

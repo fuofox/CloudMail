@@ -68,6 +68,11 @@
           <Icon icon="lucide:filter" width="20" height="20" />
           <span class="menu-name" style="margin-left: 16px">{{$t('rules')}}</span>
         </el-menu-item>
+        <el-menu-item @click="router.push({name: 'contact'})" index="contact"
+                      :class="route.meta.name === 'contact' ? 'choose-item' : ''">
+          <Icon icon="lucide:contact-round" width="20" height="20" />
+          <span class="menu-name" style="margin-left: 16px">{{$t('contacts')}}</span>
+        </el-menu-item>
         <el-menu-item @click="router.push({name: 'setting'})" index="setting"
                       :class="route.meta.name === 'setting' ? 'choose-item' : ''">
           <Icon icon="lucide:settings" width="20" height="20" />

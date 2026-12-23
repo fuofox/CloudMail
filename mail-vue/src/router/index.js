@@ -72,6 +72,12 @@ const routes = [
                 meta: { title: 'rules', name: 'rules', menu: true }
             },
             {
+                path: '/contacts',
+                name: 'contact',
+                component: () => import('@/views/contact/index.vue'),
+                meta: { title: 'contacts', name: 'contact', menu: true }
+            },
+            {
                 path: '/settings',
                 name: 'setting',
                 component: () => import('@/views/setting/index.vue'),

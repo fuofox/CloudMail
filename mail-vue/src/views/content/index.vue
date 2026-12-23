@@ -105,7 +105,16 @@
                 </div>
                 <div class="cm-sender-head-mail">&lt;{{ email.sendEmail }}&gt;</div>
               </div>
+              <div class="cm-sender-actions" v-if="email.sendEmail">
+                <button type="button" class="cm-sender-action" @click="historyRef?.open(email.sendEmail, email.name)">
+                  <Icon icon="lucide:history" width="15" height="15" /> {{ $t('viewHistory') }}
+                </button>
+                <button v-if="!contactStore.isAdded(email.sendEmail)" type="button" class="cm-sender-action" @click="addSenderToContacts">
+                  <Icon icon="lucide:user-plus" width="15" height="15" /> {{ $t('addToContacts') }}
+                </button>
+              </div>
             </div>
+            <contactHistory ref="historyRef" />
             <div v-if="email.type === 0" class="cm-security-bar" :class="'cm-security-' + riskLevel(email)">
               <button type="button" class="cm-security-head" @click="authExpanded = !authExpanded">
                 <Icon icon="lucide:shield" width="15" height="15" />
@@ -216,6 +225,9 @@ import {useRouter} from 'vue-router'
 import {ElMessage, ElMessageBox} from 'element-plus'
 import {emailDelete, emailRead, emailUnread, emailMove, emailSnooze} from "@/request/email.js";
 import snoozePicker from "@/components/snooze-picker/index.vue";
+import contactHistory from "@/components/contact-history/index.vue";
+import {useContactStore} from "@/store/contact.js";
+import {contactAdd} from "@/request/contact.js";
 import {authAssessed, authPassCount, riskLevel, authResultKey} from "@/utils/auth-badge.js";
 import {emailMoveToFolder, emailSetTag} from "@/request/organize.js";
 import {useOrganizeStore} from "@/store/organize.js";
@@ -240,6 +252,9 @@ const settingStore = useSettingStore();
 const accountStore = useAccountStore();
 const emailStore = useEmailStore();
 const organizeStore = useOrganizeStore();
+const contactStore = useContactStore();
+const historyRef = ref(null);
+contactStore.fetchList();
 organizeStore.load();
 const router = useRouter()
 const sendNameRef = ref(null)
@@ -278,6 +293,11 @@ async function copyText(text) {
     await navigator.clipboard.writeText(text)
     ElMessage({message: t('copySuccessMsg'), type: 'success', plain: true})
   } catch { ElMessage({message: t('copyFailMsg'), type: 'error', plain: true}) }
+}
+async function addSenderToContacts() {
+  await contactAdd({name: email.value.name || '', email: email.value.sendEmail});
+  await contactStore.fetchList(true);
+  ElMessage({message: t('contactAddedMsg'), type: 'success', plain: true});
 }
 function markReadNow() {
   if (!email.value?.emailId) return
@@ -861,4 +881,8 @@ const handleDelete = () => {
   margin-left: auto; background: transparent; border: 0; cursor: pointer;
   color: var(--el-color-primary); font-size: 13px;
 }
+
+.cm-sender-actions { margin-left: auto; display: flex; gap: 8px; flex-shrink: 0; }
+.cm-sender-action { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--cm-border, rgba(0,0,0,.1)); background: transparent; color: inherit; border-radius: 999px; padding: 4px 10px; font-size: 12px; cursor: pointer; opacity: .85; }
+.cm-sender-action:hover { opacity: 1; }
 </style>

@@ -257,3 +257,18 @@ maillab/cloud-mail 二次开发，MIT 协议）。本批按本 fork 的 UI/数�
 同批附带防白屏修复（Jeremy 2026-12-23 批准）：`vite:preloadError` 时 30 秒内至多自动刷新一次
 拿新版 chunk；PWA 改 autoUpdate + skipWaiting + clientsClaim，部署后旧标签页自动接管新版。
 是否真正解决刷新打不开，需在真实浏览器普通刷新确认。
+
+## 红尘云邮整合第 2 批（联系人/通讯录，2026-12-23）
+
+整合来源同第 1 批（kxx4988/cloud-mail-hongchen，MIT）。后端移植其 contact
+表 + api/service/dao（userId 一律取登录态、请求体 userId 被忽略，管理员也不能
+看他人联系人），`forkDB()` 幂等迁移纯新增 `contact` 表与唯一索引
+`uniq_contact_user_email(user_id, email)`，不改现有表；部署前已备份 D1。
+前端按本 fork 风格重写，未搬其页面文件：
+
+- 左侧导航「收信规则」与「个人设置」之间新增「联系人」入口（/contacts）：
+  搜索、增删改、写信、查看往来。
+- 写信联想：通讯录 ∪ 最近联系人合并，收件人/抄送/密送输入按姓名或邮箱匹配，
+  候选显示「姓名 <邮箱>」；选联系人弹窗同步显示姓名列。
+- 邮件详情发件人区新增「查看往来」（收发双向合并、时间倒序）与
+  「添加联系人」（已在通讯录时隐藏），不改变阅读工具栏高度。

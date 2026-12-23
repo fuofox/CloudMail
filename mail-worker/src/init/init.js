@@ -23,6 +23,7 @@ const dbInit = {
 	// fork（fuofox/CloudMail）自有迁移，幂等：
 	// 第一批 归档/垃圾邮件 folder 字段；第二批 自定义文件夹/标签/收信规则
 	// 第三批 稍后提醒 snooze_until + 安全评估 auth_*/risk_score
+	// 红尘整合第 2 批 联系人 contact 表（kxx4988/cloud-mail-hongchen, MIT）
 	async forkDB(c) {
 		try {
 			await c.env.db.prepare(`ALTER TABLE email ADD COLUMN folder INTEGER NOT NULL DEFAULT 0;`).run();
@@ -88,6 +89,24 @@ const dbInit = {
 				c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_email_tag_user ON email_tag(user_id, email_id)`),
 				c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_mail_rule_user ON mail_rule(user_id, enabled, sort, rule_id)`),
 				c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_email_custom_folder ON email(user_id, custom_folder_id, is_del, email_id)`),
+			]);
+		} catch (e) {
+			console.warn(`sql skip:${e.message}`);
+		}
+		// 红尘整合第 2 批：联系人表（纯新增，幂等）
+		try {
+			await c.env.db.batch([
+				c.env.db.prepare(`CREATE TABLE IF NOT EXISTS contact (
+					contact_id INTEGER PRIMARY KEY AUTOINCREMENT,
+					user_id INTEGER NOT NULL,
+					name TEXT NOT NULL DEFAULT '',
+					email TEXT NOT NULL,
+					source INTEGER NOT NULL DEFAULT 0,
+					create_time DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL,
+					update_time TEXT
+				)`),
+				c.env.db.prepare(`CREATE UNIQUE INDEX IF NOT EXISTS uniq_contact_user_email ON contact(user_id, email)`),
+				c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_contact_user_id ON contact(user_id, contact_id)`),
 			]);
 		} catch (e) {
 			console.warn(`sql skip:${e.message}`);

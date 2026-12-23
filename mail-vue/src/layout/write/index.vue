@@ -35,9 +35,9 @@
               >
                 <el-option
                     v-for="item in selectRecipientList"
-                    :key="item"
-                    :label="item"
-                    :value="item"
+                    :key="item.value"
+                    :label="item.label"
+                    :value="item.value"
                     style="color: #999896;"
                 />
               </el-select>
@@ -65,9 +65,9 @@
               >
                 <el-option
                     v-for="item in ccSuggestList"
-                    :key="item"
-                    :label="item"
-                    :value="item"
+                    :key="item.value"
+                    :label="item.label"
+                    :value="item.value"
                     style="color: #999896;"
                 />
               </el-select>
@@ -93,9 +93,9 @@
               >
                 <el-option
                     v-for="item in bccSuggestList"
-                    :key="item"
-                    :label="item"
-                    :value="item"
+                    :key="item.value"
+                    :label="item.label"
+                    :value="item.value"
                     style="color: #999896;"
                 />
               </el-select>
@@ -143,9 +143,14 @@
         </div>
       </div>
     </div>
-    <el-dialog top="10vh" v-model="showContacts" @closed="clearSelectContact" :title="t('recentContacts')">
+    <el-dialog top="10vh" v-model="showContacts" @closed="clearSelectContact" :title="t('contacts')">
       <el-table class="contacts-table" ref="contactsTabRef" row-key="email" :data="contacts" style="height: 445px" @row-click="toggleContactRow">
         <el-table-column type="selection" width="32" />
+        <el-table-column property="name" :label="t('contactName')" min-width="110">
+          <template #default="props">
+            <div class="email-row">{{ props.row.name || '—' }}</div>
+          </template>
+        </el-table-column>
         <el-table-column property="email" :label="t('emailAccount')" >
           <template #default="props">
             <div class="email-row">{{ props.row.email }}</div>
@@ -183,6 +188,7 @@ import {formatDetailDate} from "@/utils/day.js";
 import {useSettingStore} from "@/store/setting.js";
 import {userDraftStore} from "@/store/draft.js";
 import {useWriterStore} from "@/store/writer.js";
+import {useContactStore} from "@/store/contact.js"; // 红尘整合第 2 批：通讯录联想
 import {accountList} from "@/request/account.js";
 import db from "@/db/db.js";
 import dayjs from "dayjs";
@@ -192,6 +198,7 @@ import {ElMessageBox} from "element-plus";
 
 defineExpose({
   open,
+  openTo,
   openReply,
   openForward,
   openDraft
@@ -199,6 +206,7 @@ defineExpose({
 
 const {t} = useI18n()
 const writerStore = useWriterStore();
+const contactStore = useContactStore();
 const draftStore = userDraftStore()
 const settingStore = useSettingStore()
 const emailStore = useEmailStore();
@@ -293,7 +301,17 @@ const suggestListMap = { receive: selectRecipientList, cc: ccSuggestList, bcc: b
 const suggestSelectMap = { receive: mySelect, cc: ccSelectRef, bcc: bccSelectRef }
 const suggestFieldMap = { receive: 'receiveEmail', cc: 'ccEmail', bcc: 'bccEmail' }
 
-const contacts = computed(() => writerStore.sendRecipientRecord.map(item => ({email: item})))
+// 红尘整合第 2 批：通讯录 ∪ 最近联系人（通讯录优先带姓名）
+const contacts = computed(() => {
+  const map = new Map()
+  for (const item of contactStore.list || []) {
+    map.set(item.email.toLowerCase(), {name: item.name || '', email: item.email, saved: true})
+  }
+  for (const email of writerStore.sendRecipientRecord) {
+    if (!map.has(email.toLowerCase())) map.set(email.toLowerCase(), {name: '', email, saved: false})
+  }
+  return [...map.values()]
+})
 const togetherSendLabel = computed(() => {
   if (form.sendType === 'reply') return t('reply')
   if (form.sendType === 'forward') return t('forward')
@@ -329,14 +347,14 @@ function targetAddressKey() {
   return 'receiveEmail'
 }
 
-function openContacts(target = 'receive') {
+async function openContacts(target = 'receive') {
   contactTarget.value = target
+  await contactStore.fetchList()
   showContacts.value = true
   nextTick(() => {
     form[targetAddressKey()].forEach(item => {
-      if (writerStore.sendRecipientRecord.includes(item)) {
-        contactsTabRef.value.toggleRowSelection({email: item});
-      }
+      const row = contacts.value.find(c => c.email.toLowerCase() === item.toLowerCase())
+      if (row) contactsTabRef.value.toggleRowSelection(row);
     })
   })
 }
@@ -364,8 +382,9 @@ function chooseContact() {
     }
   })
 
+  const known = contacts.value.map(c => c.email)
   form[key] = form[key].filter(item => {
-    return contactList.includes(item) || !writerStore.sendRecipientRecord.includes(item);
+    return contactList.includes(item) || !known.includes(item);
   });
 
   showContacts.value = false
@@ -394,7 +413,12 @@ function suggestChange(target, value) {
 
 function updateSuggest(target, value) {
   const field = suggestFieldMap[target]
-  const list = writerStore.sendRecipientRecord.filter(item => value && !form[field].includes(item) && item.startsWith(value)).slice(0, 10)
+  const kw = String(value || '').trim().toLowerCase()
+  const list = !kw ? [] : contacts.value
+    .filter(item => !form[field].includes(item.email)
+      && (item.email.toLowerCase().includes(kw) || (item.name || '').toLowerCase().includes(kw)))
+    .slice(0, 10)
+    .map(item => ({value: item.email, label: item.name ? `${item.name} <${item.email}>` : item.email}))
   suggestListMap[target].value = list
 
   if (!suggestOpen[target] && list.length > 0) {
@@ -734,8 +758,14 @@ function formatImage(content) {
   return content.replace(/{{domain}}/g, toOssDomain(domain) + '/');
 }
 
+function openTo(email) {
+  open()
+  if (email && !form.receiveEmail.includes(email)) form.receiveEmail = [email]
+}
+
 function open(preferredAccount = null) {
   loadSenderAccounts()
+  contactStore.fetchList()
   if (preferredAccount) {
     applySender(preferredAccount)
   } else if (!accountStore.currentAccount.email) {

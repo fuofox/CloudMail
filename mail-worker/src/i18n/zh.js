@@ -3,6 +3,8 @@ const zh = {
 	addAccountDisabled: '添加邮箱功能已关闭',
 	regDisabled: '注册功能已关闭',
 	emptyEmail: '邮箱不能为空',
+	contactExists: '该邮箱已在联系人中',
+	contactInvalidEmail: '邮箱格式不正确',
 	emptyAccountId: 'accountId不能为空',
 	notEmail: '非法邮箱',
 	notExistDomain: '不存在的邮箱域名',
