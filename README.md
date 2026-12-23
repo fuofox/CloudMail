@@ -1,4 +1,36 @@
 # cloud-mail-hongchen IMAP / SMTP 网关（主项目:[kxx4988/cloud-mail-hongchen](https://github.com/kxx4988/cloud-mail-hongchen))
+## 驰骋邮箱（fuofox/CloudMail）对接说明
+
+本仓库是 [kxx4988/cloud-mail-imap](https://github.com/kxx4988/cloud-mail-imap) 的 fork，未改网关核心代码，
+供驰骋邮箱主程序 [fuofox/CloudMail](https://github.com/fuofox/CloudMail) 对接 IMAP/SMTP 网关使用。
+主程序侧已实现应用密码、网关鉴权（imap token 路径白名单）、`/email/detail` 与 `/email/spam` 适配接口和网关心跳；
+**网关本身尚未部署**，需 Jeremy 后期自行在一台 VPS 上部署，部署前第三方客户端不可用，网页端收发完全不受影响。
+
+对接步骤：
+
+1. **DNS**：给 `imap.ciceng.org` 加 A 记录指向 VPS 公网 IP，Cloudflare 必须为「仅 DNS」**灰云**（橙云代理会让 993 连不上）。
+   9 个邮箱域名共用这一个网关即可，登录用户名用完整邮箱区分。
+2. **端口**：VPS 安全组/防火墙放行 **80**（acme.sh 签证书）、**993**（IMAP）、**2465**（SMTP）三个端口。
+3. **保存网关域名**：登录驰骋邮箱 → 系统设置（邮箱设置）→ 邮箱设置 →「IMAP/SMTP 网关」，
+   填网关域名 `imap.ciceng.org` 并保存；弹窗里会生成带心跳参数的部署命令（也可直接复制使用）。
+4. **一条命令部署**（在 VPS 上执行；`--worker` 填主程序地址，任一 `mail.*` 入口均可，如 `https://mail.ciceng.org`）：
+
+   ```bash
+   curl -fsSL https://raw.githubusercontent.com/fuofox/cloud-mail-imap/main/install.sh \
+     | sudo bash -s -- --worker https://mail.ciceng.org --domain imap.ciceng.org
+   ```
+
+   建议改用系统设置弹窗里生成的命令，它额外带 `--hb-url` / `--hb-key` 心跳参数，
+   部署后系统设置与个人设置里能看到网关在线状态、版本与证书剩余天数。
+5. **生成应用密码**：登录驰骋邮箱 → 个人设置 →「第三方客户端」→ 选邮箱、填备注、选有效期后生成 16 位应用密码（只显示一次）。
+6. **客户端配置**：收件 IMAP 与发件 SMTP 服务器都填 `imap.ciceng.org`，端口分别为 **993** 与 **2465**，加密选 SSL/TLS；
+   用户名填完整邮箱地址，密码填应用密码（不是网页登录密码）。
+   客户端只显示收件箱 / 已发送 / 回收站 / 垃圾箱四个文件夹，每文件夹最多最近 250 封；
+   归档与自定义文件夹邮件不在客户端显示。
+
+停掉网关（`docker compose stop`）不影响网页端收发；应用密码可在个人设置随时停用/删除，停用后已连接客户端立即失效。
+
+---
 
 让 Apple Mail、Outlook、Foxmail、Thunderbird、网易邮箱大师、QQ邮箱、手机自带邮件 App 通过标准 **IMAP 993 / SMTP 2465** 收发你的 cloud-mail-hongchen（Cloudflare Workers 版）邮箱，或做为SMTP发信服务器接入第三方（比如WordPress发信等）。
 
