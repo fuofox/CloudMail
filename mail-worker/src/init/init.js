@@ -25,6 +25,7 @@ const dbInit = {
 	// 第三批 稍后提醒 snooze_until + 安全评估 auth_*/risk_score
 	// 红尘整合第 2 批 联系人 contact 表（kxx4988/cloud-mail-hongchen, MIT）
 	// 红尘整合第 5 批 分范围自动清理 setting 新列（默认全关）
+	// 红尘整合第 6 批 回收站：email.deleted_at/prev_* + setting.recycle_days
 	async forkDB(c) {
 		try {
 			await c.env.db.prepare(`ALTER TABLE email ADD COLUMN folder INTEGER NOT NULL DEFAULT 0;`).run();
@@ -169,6 +170,30 @@ const dbInit = {
 					clean_migrated = 1
 				WHERE clean_migrated = 0
 			`).run();
+		} catch (e) {
+			console.warn(`sql skip:${e.message}`);
+		}
+		// 红尘整合第 6 批：回收站（复用 is_del=1 语义，新增删除时间与原文件夹；幂等）
+		for (const ddl of [
+			`ALTER TABLE email ADD COLUMN deleted_at INTEGER;`,
+			`ALTER TABLE email ADD COLUMN prev_folder INTEGER NOT NULL DEFAULT 0;`,
+			`ALTER TABLE email ADD COLUMN prev_custom_folder_id INTEGER NOT NULL DEFAULT 0;`,
+			`ALTER TABLE setting ADD COLUMN recycle_days INTEGER NOT NULL DEFAULT 30;`,
+			`CREATE INDEX IF NOT EXISTS idx_email_recycle ON email(user_id, is_del, deleted_at)`,
+		]) {
+			try {
+				await c.env.db.prepare(ddl).run();
+			} catch (e) {
+				console.warn(`sql skip:${e.message}`);
+			}
+		}
+		// 存量已软删邮件回填删除时间为升级时刻，避免一上线就被超期清理；
+		// 保存中（status=6）是收信中间态不是回收站，不回填。
+		try {
+			await c.env.db.prepare(
+				`UPDATE email SET deleted_at = CAST(strftime('%s','now') AS INTEGER) * 1000
+				 WHERE is_del = 1 AND deleted_at IS NULL AND status <> 6`
+			).run();
 		} catch (e) {
 			console.warn(`sql skip:${e.message}`);
 		}

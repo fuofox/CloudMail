@@ -9,7 +9,7 @@ import utc from 'dayjs/plugin/utc';
 import timezone from 'dayjs/plugin/timezone';
 dayjs.extend(utc);
 dayjs.extend(timezone);
-import { and, desc, eq, inArray } from 'drizzle-orm';
+import { and, desc, eq, inArray, ne } from 'drizzle-orm';
 import jwtUtils from '../utils/jwt-utils';
 import emailMsgTemplate from '../template/email-msg';
 import emailTextTemplate from '../template/email-text';
@@ -30,8 +30,8 @@ const LIST_KINDS = {
 	sent: { label: '已发送', cond: () => and(eq(email.type, emailConst.type.SEND), eq(email.isDel, isDel.NORMAL)) },
 	spam: { label: '垃圾邮件', cond: () => and(eq(email.type, emailConst.type.RECEIVE), eq(email.folder, emailConst.folder.SPAM), eq(email.isDel, isDel.NORMAL)) },
 	noone: { label: '无人收件', cond: () => and(eq(email.status, emailConst.status.NOONE), eq(email.isDel, isDel.NORMAL)) },
-	// 本 fork 无回收站（删除为 is_del 软删标记），/deleted 列出已删除邮件供查看，不提供恢复
-	deleted: { label: '已删除', cond: () => eq(email.isDel, isDel.DELETE) },
+	// 红尘整合第 6 批：/deleted 列回收站（排除保存中中间态），详情可恢复
+	deleted: { label: '回收站', cond: () => and(eq(email.isDel, isDel.DELETE), ne(email.status, emailConst.status.SAVING)) },
 };
 
 function esc(s) {
@@ -246,7 +246,7 @@ const telegramService = {
 				{ command: 'star', description: '星标邮件' },
 				{ command: 'spam', description: '垃圾邮件' },
 				{ command: 'noone', description: '无人收件' },
-				{ command: 'deleted', description: '已删除' },
+				{ command: 'deleted', description: '回收站' },
 				{ command: 'more', description: '下一页' },
 				{ command: 'webmail', description: '网页版邮箱' },
 				{ command: 'cancel', description: '取消回复' }
@@ -312,7 +312,7 @@ const telegramService = {
 			const cmd = text.split(/\s+/)[0].replace(/@\w+$/, '').toLowerCase();
 			if (cmd === '/start' || cmd === '/help') {
 				await this.reply(c, setting, chatId,
-					'驰骋邮箱管理员 bot\n/inbox 收件箱\n/sent 已发送\n/star 星标邮件\n/spam 垃圾邮件\n/noone 无人收件\n/deleted 已删除\n/more 下一页\n/webmail 网页版\n/cancel 取消回复');
+					'驰骋邮箱管理员 bot\n/inbox 收件箱\n/sent 已发送\n/star 星标邮件\n/spam 垃圾邮件\n/noone 无人收件\n/deleted 回收站\n/more 下一页\n/webmail 网页版\n/cancel 取消回复');
 			} else if (cmd === '/webmail') {
 				const url = this.webmailUrl(setting);
 				await this.reply(c, setting, chatId, url ? `网页版邮箱：${esc(url)}` : '未配置网页版域名');
@@ -346,6 +346,13 @@ const telegramService = {
 		} else if (data.startsWith('list:')) {
 			const [, kind, offset] = data.split(':');
 			await this.sendList(c, setting, chatId, kind, Number(offset) || 0);
+		} else if (data.startsWith('restore:')) {
+			const emailId = Number(data.slice(8));
+			const row = await orm(c).select({ userId: email.userId }).from(email).where(eq(email.emailId, emailId)).get();
+			if (!row) { await this.reply(c, setting, chatId, '邮件不存在'); return; }
+			const { default: emailService } = await import('./email-service');
+			const count = await emailService.recycleRestore(c, { emailIds: [emailId] }, row.userId);
+			await this.reply(c, setting, chatId, count ? '已恢复到原文件夹 ✅' : '恢复失败（可能已不在回收站）');
 		} else if (data.startsWith('reply:')) {
 			const emailId = Number(data.slice(6));
 			await c.env.kv.put(`tg:reply:${chatId}`, String(emailId), { expirationTtl: 3600 });
@@ -411,6 +418,9 @@ const telegramService = {
 		const keyboard = [];
 		if (row.type === emailConst.type.RECEIVE && row.isDel === isDel.NORMAL) {
 			keyboard.push([{ text: '回复', callback_data: `reply:${row.emailId}` }]);
+		}
+		if (row.isDel === isDel.DELETE && row.status !== emailConst.status.SAVING) {
+			keyboard.push([{ text: '恢复到原文件夹', callback_data: `restore:${row.emailId}` }]);
 		}
 		const url = this.webmailUrl(setting);
 		if (url) keyboard.push([{ text: '网页版打开', url }]);

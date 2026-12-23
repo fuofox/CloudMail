@@ -54,6 +54,22 @@ app.put('/email/snooze', async (c) => {
 })
 
 // fork 新增：当前用户存储统计
+// 红尘整合第 6 批：回收站恢复 / 彻底删除 / 清空（仅本人回收站）
+app.put('/email/recycleRestore', async (c) => {
+	const count = await emailService.recycleRestore(c, await c.req.json(), userContext.getUserId(c));
+	return c.json(result.ok(count));
+})
+
+app.delete('/email/recycleDelete', async (c) => {
+	const count = await emailService.recycleDelete(c, c.req.query(), userContext.getUserId(c));
+	return c.json(result.ok(count));
+})
+
+app.delete('/email/recycleEmpty', async (c) => {
+	const count = await emailService.recycleEmpty(c, userContext.getUserId(c));
+	return c.json(result.ok(count));
+})
+
 app.get('/email/storage', async (c) => {
 	const data = await emailService.storageStats(c, userContext.getUserId(c));
 	return c.json(result.ok(data));

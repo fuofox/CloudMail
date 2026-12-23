@@ -1208,9 +1208,18 @@ function adjustWidth() {
   display: flex;
   gap: 10px;
   margin-bottom: 14px;
-  .add-account-select { width: 150px; }
+  width: 100%;
+  box-sizing: border-box;
+  /* 修复顶部新增行溢出：输入框可收缩、域名下拉固定宽、按钮不被压 */
+  > .el-input { flex: 1 1 auto; min-width: 0; }
+  > .el-button { flex: 0 0 auto; }
+  .add-account-select { width: 140px; }
+  :deep(.el-input-group__append) { padding: 0; }
+  :deep(.el-select__wrapper) { min-height: 32px; }
 }
 .add-account-turnstile { margin-bottom: 14px; }
+:deep(.account-dialog .el-dialog__body) { overflow-x: hidden; }
+:deep(.account-dialog .el-table) { width: 100%; }
 
 .header-actions {
   padding: 9px 15px;

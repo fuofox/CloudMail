@@ -22,7 +22,7 @@ const routes = [
                 }
             },
             {
-                path: '/:mailbox(inbox|starred|sent|all-mail|archived|spam|snoozed|folder|tag|search|noone)/messages',
+                path: '/:mailbox(inbox|starred|sent|all-mail|archived|spam|snoozed|folder|tag|search|noone|recycle)/messages',
                 name: 'content',
                 component: () => import('@/views/content/index.vue'),
                 meta: {
@@ -44,6 +44,12 @@ const routes = [
                 component: () => import('@/views/folder/index.vue'),
                 props: { folder: 2 },
                 meta: { title: 'spamBox', name: 'spam', menu: true }
+            },
+            {
+                path: '/recycle',
+                name: 'recycle',
+                component: () => import('@/views/recycle/index.vue'),
+                meta: { title: 'recycleBin', name: 'recycle', menu: true }
             },
             {
                 path: '/snoozed',

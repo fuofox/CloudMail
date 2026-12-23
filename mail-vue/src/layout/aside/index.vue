@@ -70,6 +70,11 @@
           <Icon icon="lucide:shield-alert" width="20" height="20" />
           <span class="menu-name" style="margin-left: 16px">{{$t('spamBox')}}</span>
         </el-menu-item>
+        <el-menu-item @click="router.push({name: 'recycle'})" index="recycle"
+                      :class="route.meta.name === 'recycle' ? 'choose-item' : ''">
+          <Icon icon="lucide:trash-2" width="20" height="20" />
+          <span class="menu-name" style="margin-left: 16px">{{$t('recycleBin')}}</span>
+        </el-menu-item>
         <el-menu-item @click="router.push({name: 'snoozed'})" index="snoozed"
                       :class="route.meta.name === 'snoozed' ? 'choose-item' : ''">
           <Icon icon="lucide:clock" width="20" height="20" />

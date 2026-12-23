@@ -175,6 +175,10 @@ const settingService = {
 			params.cleanMigrated = 1;
 		}
 
+		if (params.recycleDays !== undefined) {
+			params.recycleDays = normalizeCleanDays(params.recycleDays, 30);
+		}
+
 		if (params.loginVerifyCount !== undefined && (!Number.isSafeInteger(params.loginVerifyCount) || params.loginVerifyCount < 1)) {
 			params.loginVerifyCount = 1;
 		}
@@ -257,6 +261,7 @@ const settingService = {
 			loginOpacity: settingRow.loginOpacity,
 			domainList: settingRow.loginDomain === 1 && !token ? [] : settingRow.domainList,
 			regKey: settingRow.regKey,
+			recycleDays: settingRow.recycleDays ?? 30,
 			regVerifyOpen: settingRow.regVerifyOpen,
 			addVerifyOpen: settingRow.addVerifyOpen,
 			loginVerifyOpen: settingRow.loginVerifyOpen,

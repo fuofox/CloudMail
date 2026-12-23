@@ -54,6 +54,7 @@ const emailService = {
 			snoozed,
 			order,
 			global,
+			recycle,
 		} = params;
 
 		// fork 新增（第三批）：打开列表时兜底唤醒到期提醒（cron 之外双保险）
@@ -80,6 +81,9 @@ const emailService = {
 		// 红尘整合第3批：global=1 跨账号全局搜索（本人全部账号、收发不限、文件夹不限）
 		global = Number(global) === 1 ? 1 : 0;
 		if (global) allReceive = 1;
+		// 红尘整合第 6 批：回收站列表（本人全部账号、收发不限，只看 is_del=1）
+		recycle = Number(recycle) === 1 ? 1 : 0;
+		if (recycle) allReceive = 1;
 
 		if (isNaN(type)) {
 			type = 0;
@@ -124,6 +128,7 @@ const emailService = {
 			tagId,
 			snoozed,
 			global,
+			recycle,
 		});
 		const countFilters = this.emailListFilters({
 			userId,
@@ -140,6 +145,7 @@ const emailService = {
 			tagId,
 			snoozed,
 			global,
+			recycle,
 		});
 		const columns = full ? emailListColumns : emailBriefColumns;
 
@@ -281,24 +287,27 @@ const emailService = {
 		tagId = 0,
 		snoozed = 0,
 		global = 0,
+		recycle = 0,
 	}) {
 		const now = Date.now();
 		const conditions = [
 			eq(email.userId, userId),
-			// global 全局搜索不限收发；其余按 type
-			global ? ne(email.status, emailConst.status.SAVING) : eq(email.type, type),
-			eq(email.isDel, isDel.NORMAL),
-			eq(account.isDel, isDel.NORMAL),
+			// global 全局搜索 / recycle 回收站不限收发；其余按 type
+			global || recycle ? ne(email.status, emailConst.status.SAVING) : eq(email.type, type),
+			// 回收站只看软删；其余列表一律排除回收站
+			eq(email.isDel, recycle ? isDel.DELETE : isDel.NORMAL),
+			// 回收站邮件的账号可能已注销（软删），不按账号状态过滤
+			recycle ? undefined : eq(account.isDel, isDel.NORMAL),
 			// fork：收件按 folder 分收件箱/归档/垃圾，folder=-1 不限（标签视图）；发件恒为 INBOX
 			// fork（第三批）：稍后提醒视图不限 folder，只看未到期的提醒邮件
-			global || snoozed ? undefined
+			global || recycle || snoozed ? undefined
 				: folder >= 0 ? eq(email.folder, type === emailConst.type.RECEIVE ? folder : emailConst.folder.INBOX) : undefined,
 			// fork：收件箱只显示未放入自定义文件夹的；指定 customFolderId 时只显示该文件夹
-			!global && !snoozed && type === emailConst.type.RECEIVE && folder === emailConst.folder.INBOX
+			!global && !recycle && !snoozed && type === emailConst.type.RECEIVE && folder === emailConst.folder.INBOX
 				? eq(email.customFolderId, customFolderId)
 				: undefined,
 			// fork（第三批）：提醒中邮件从收件箱隐藏；稍后提醒视图只显示提醒中的；全局搜索不限
-			global ? undefined
+			global || recycle ? undefined
 				: snoozed
 					? gt(email.snoozeUntil, now)
 					: type === emailConst.type.RECEIVE && folder === emailConst.folder.INBOX && !customFolderId
@@ -374,6 +383,9 @@ const emailService = {
 
 		if (type === 'delete') {
 			conditions.push(eq(email.isDel, isDel.DELETE));
+		} else {
+			// 全部邮件/无人收件默认排除回收站（第 6 批）
+			conditions.push(eq(email.isDel, isDel.NORMAL));
 		}
 
 		if (type === 'noone') {
@@ -446,11 +458,92 @@ const emailService = {
 			return;
 		}
 
-		await orm(c).update(email).set({ isDel: isDel.DELETE }).where(
-			and(
-				eq(email.userId, userId),
-				inArray(email.emailId, emailIdList)))
-			.run();
+		// 红尘整合第 6 批：删除进回收站，记录原文件夹与删除时间（同步删除开启时上面已物理删）
+		const placeholders = emailIdList.map(() => '?').join(',');
+		await c.env.db.prepare(
+			`UPDATE email SET prev_folder = folder, prev_custom_folder_id = custom_folder_id,
+			        is_del = 1, deleted_at = ?
+			 WHERE user_id = ? AND is_del = 0 AND email_id IN (${placeholders})`
+		).bind(Date.now(), userId, ...emailIdList).run();
+	},
+
+	// 红尘整合第 6 批：回收站恢复（回原文件夹；原自定义文件夹已删则回落收件箱）
+	async recycleRestore(c, params, userId) {
+		const emailIds = this.normalizeIds(params?.emailIds);
+		if (!emailIds.length) return 0;
+		const rows = await orm(c).select({
+			emailId: email.emailId, prevFolder: email.prevFolder, prevCustomFolderId: email.prevCustomFolderId,
+		}).from(email).where(and(
+			eq(email.userId, userId), eq(email.isDel, isDel.DELETE), inArray(email.emailId, emailIds)
+		)).all();
+		let restored = 0;
+		for (const row of rows) {
+			let customFolderId = Number(row.prevCustomFolderId) || 0;
+			if (customFolderId) {
+				const { results } = await c.env.db.prepare(
+					'SELECT folder_id FROM mail_folder WHERE folder_id = ? AND user_id = ?'
+				).bind(customFolderId, userId).all();
+				if (!results?.length) customFolderId = 0;
+			}
+			const folder = [0, 1, 2].includes(Number(row.prevFolder)) ? Number(row.prevFolder) : 0;
+			await orm(c).update(email).set({
+				isDel: isDel.NORMAL, deletedAt: null,
+				folder: customFolderId ? emailConst.folder.INBOX : folder,
+				customFolderId,
+			}).where(and(eq(email.emailId, row.emailId), eq(email.userId, userId), eq(email.isDel, isDel.DELETE))).run();
+			restored++;
+		}
+		return restored;
+	},
+
+	// 红尘整合第 6 批：回收站彻底删除（仅本人回收站内邮件，物理删含附件）
+	async recycleDelete(c, params, userId) {
+		const emailIds = this.normalizeIds(params?.emailIds);
+		if (!emailIds.length) return 0;
+		const rows = await orm(c).select({ emailId: email.emailId }).from(email).where(and(
+			eq(email.userId, userId), eq(email.isDel, isDel.DELETE), inArray(email.emailId, emailIds)
+		)).all();
+		const ids = rows.map(r => r.emailId);
+		if (ids.length) await this.physicsDelete(c, { emailIds: ids.join(',') });
+		return ids.length;
+	},
+
+	// 红尘整合第 6 批：清空本人回收站（分批物理删）
+	async recycleEmpty(c, userId) {
+		let total = 0;
+		while (true) {
+			const rows = await orm(c).select({ emailId: email.emailId }).from(email).where(and(
+				eq(email.userId, userId), eq(email.isDel, isDel.DELETE), ne(email.status, emailConst.status.SAVING)
+			)).limit(95).all();
+			if (!rows.length) break;
+			await this.physicsDelete(c, { emailIds: rows.map(r => r.emailId).join(',') });
+			total += rows.length;
+			if (rows.length < 95) break;
+		}
+		return total;
+	},
+
+	// 红尘整合第 6 批：回收站超期物理删（cron 每小时）。
+	// 回收站规则优先于星标保护：进回收站即进入倒计时，星标邮件超期同样删除；
+	// 第 5 批四范围清理只处理 is_del=0，不重复处理回收站。
+	async recycleExpire(c) {
+		const setting = await settingService.query(c);
+		const days = normalizeCleanDays(setting.recycleDays, 30);
+		const cutoff = Date.now() - days * 24 * 3600 * 1000;
+		let total = 0;
+		while (true) {
+			const { results } = await c.env.db.prepare(
+				`SELECT email_id AS emailId FROM email
+				 WHERE is_del = 1 AND status <> 6 AND deleted_at IS NOT NULL AND deleted_at < ?
+				 ORDER BY deleted_at ASC LIMIT 95`
+			).bind(cutoff).all();
+			if (!results?.length) break;
+			await this.physicsDelete(c, { emailIds: results.map(r => r.emailId).join(',') });
+			total += results.length;
+			if (results.length < 95) break;
+		}
+		if (total) console.log('recycleExpire summary', total);
+		return total;
 	},
 
 	receive(c, params, cidAttList, r2domain) {
@@ -1452,6 +1545,7 @@ const emailService = {
 				and(
 					gt(email.emailId, emailId),
 					eq(email.type, emailConst.type.RECEIVE),
+					eq(email.isDel, isDel.NORMAL),
 					ne(email.status, emailConst.status.SAVING)
 				))
 			.orderBy(desc(email.emailId))
@@ -1481,12 +1575,13 @@ const emailService = {
 	},
 
 	async restoreByUserId(c, userId) {
-		await orm(c).update(email).set({ isDel: isDel.NORMAL }).where(eq(email.userId, userId)).run();
+		await orm(c).update(email).set({ isDel: isDel.NORMAL, deletedAt: null }).where(eq(email.userId, userId)).run();
 	},
 
 	async completeReceive(c, status, emailId) {
 		return await orm(c).update(email).set({
 			isDel: isDel.NORMAL,
+			deletedAt: null,
 			status: status
 		}).where(eq(email.emailId, emailId)).returning().get();
 	},
@@ -1495,13 +1590,13 @@ const emailService = {
 		// 用 EXISTS 走 status=6 部分索引 + account 主键；避免 IN (SELECT account_id FROM account) 触发全盘扫描
 		await c.env.db.prepare(
 			`UPDATE email
-			 SET status = ${emailConst.status.RECEIVE}
+			 SET status = ${emailConst.status.RECEIVE}, is_del = 0, deleted_at = NULL
 			 WHERE status = ${emailConst.status.SAVING}
 			   AND EXISTS (SELECT 1 FROM account WHERE account.account_id = email.account_id)`
 		).run();
 		await c.env.db.prepare(
 			`UPDATE email
-			 SET status = ${emailConst.status.NOONE}
+			 SET status = ${emailConst.status.NOONE}, is_del = 0, deleted_at = NULL
 			 WHERE status = ${emailConst.status.SAVING}`
 		).run();
 	},

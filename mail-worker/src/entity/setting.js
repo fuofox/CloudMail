@@ -89,6 +89,8 @@ export const setting = sqliteTable('setting', {
 	cleanNooneEnabled: integer('clean_noone_enabled').default(0).notNull(),
 	cleanNooneDays: integer('clean_noone_days').default(30).notNull(),
 	cleanNooneExclude: text('clean_noone_exclude').default('').notNull(),
-	cleanMigrated: integer('clean_migrated').default(0).notNull()
+	cleanMigrated: integer('clean_migrated').default(0).notNull(),
+	// 红尘整合第 6 批：回收站保留天数（超期 cron 物理删除）
+	recycleDays: integer('recycle_days').default(30).notNull()
 });
 export default setting

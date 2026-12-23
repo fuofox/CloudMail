@@ -964,6 +964,13 @@ Authorization: &lt;secret&gt;</pre>
               </el-form-item>
             </div>
           </div>
+          <div class="clean-scope">
+            <div class="clean-scope-head"><span>{{ t('recycleBin') }}</span></div>
+            <el-form-item :label="t('recycleDays')" label-position="top">
+              <el-input-number v-model="cleanForm.recycleDays" :min="1" :max="3650" style="width: 100%"/>
+              <div style="font-size: 12px; opacity: .7; margin-top: 4px">{{ t('recycleDaysDesc') }}</div>
+            </el-form-item>
+          </div>
         </el-form>
         <el-button type="primary" style="width: 100%;" :loading="settingLoading" @click="saveAutoClean">{{ $t('save') }}</el-button>
       </el-dialog>
@@ -1047,7 +1054,7 @@ const settingSearch = ref('')
 const settingSearchIndex = [
   {group: 'basic', keys: ['websiteReg','loginDomain','regKey','addAccount','multipleEmail','syncDelete','emailPrefix']},
   {group: 'appearance', keys: ['customization','websiteTitle','themeStyle','loginBoxOpacity','loginBackground']},
-  {group: 'mail', keys: ['receiveEmail','autoRefresh','sendEmail','noRecipientTitle','resendToken','cloudflareEmailSending','blackList','autoClean']},
+  {group: 'mail', keys: ['receiveEmail','autoRefresh','sendEmail','noRecipientTitle','resendToken','cloudflareEmailSending','blackList','autoClean','recycleBin','recycleDays']},
   {group: 'push', keys: ['emailPush','tgBot','otherEmail','webhook','forwardingRules']},
   {group: 'oss', keys: ['oss','s3Configuration','storageType']},
   {group: 'security', keys: ['securityLogin','turnstileSetting','signUpVerification','loginVerification','addEmailVerification','codeRecognition','oauthLogin']},
@@ -1621,6 +1628,7 @@ function resetBlackList() {
 }
 
 function resetAutoClean() {
+  cleanForm.recycleDays = setting.value.recycleDays ?? 30
   for (const scope of cleanScopes) {
     cleanForm[scope.enabled] = Number(setting.value[scope.enabled]) === 1 ? 1 : 0
     cleanForm[scope.days] = setting.value[scope.days] ?? scope.defaultDays
@@ -1642,7 +1650,7 @@ function saveEmailPrefix() {
 }
 
 async function saveAutoClean() {
-  const form = {}
+  const form = {recycleDays: cleanForm.recycleDays ?? 30}
   let anyEnabled = false
   for (const scope of cleanScopes) {
     form[scope.enabled] = Number(cleanForm[scope.enabled]) === 1 ? 1 : 0

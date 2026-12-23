@@ -12,7 +12,11 @@
 
         <Icon class="icon reload" icon="lucide:refresh-cw" width="18" height="18" @click="refresh"/>
         <slot name="first"></slot>
+        <Icon class="icon" icon="lucide:undo-2" width="19" height="19" :title="$t('recycleRestore')"
+              v-if="props.type === 'recycle' && getSelectedMailsIds().length > 0"
+              @click="handleRecycleRestore(getSelectedMailsIds())"/>
         <Icon v-perm="'email:delete'" class="icon delete" icon="lucide:trash-2" width="16" height="16"
+              :title="props.type === 'recycle' ? $t('recycleDelete') : $t('delete')"
               v-if="getSelectedMailsIds().length > 0"
               @click="handleDelete"/>
         <Icon v-perm="'email:delete'" class="icon delete" icon="lucide:mail-open" width="21" height="21"
@@ -314,11 +318,19 @@
               </div>
             </template>
           </el-dropdown-item>
+          <el-dropdown-item v-if="props.type === 'recycle'" @click="handleRecycleRestore([rightClickEmail.emailId])">
+            <template #default>
+              <div class="right-dropdown-item">
+                <Icon icon="lucide:undo-2" width="19" height="19" />
+                <span>{{t('recycleRestore')}}</span>
+              </div>
+            </template>
+          </el-dropdown-item>
           <el-dropdown-item @click="rightDelete(rightClickEmail.emailId)">
             <template #default>
               <div class="right-dropdown-item">
                 <Icon icon="lucide:trash-2" width="16" height="20" style="margin-left: 1px;margin-right: 3px" />
-                <span>{{t('delete')}}</span>
+                <span>{{props.type === 'recycle' ? t('recycleDelete') : t('delete')}}</span>
               </div>
             </template>
           </el-dropdown-item>
@@ -341,7 +353,7 @@ import {fromNow} from "@/utils/day.js";
 import {useI18n} from "vue-i18n";
 import {EmailUnreadEnum} from "@/enums/email-enum.js";
 import { UseVirtualList } from '@vueuse/components'
-import {emailUnread, emailMove, emailSnooze} from "@/request/email.js";
+import {emailUnread, emailMove, emailSnooze, recycleRestore} from "@/request/email.js";
 import snoozePicker from "@/components/snooze-picker/index.vue";
 import {authAssessed, authPassCount, riskLevel} from "@/utils/auth-badge.js";
 import {emailMoveToFolder, emailSetTag, ruleList, ruleAdd} from "@/request/organize.js";
@@ -882,7 +894,7 @@ function handleMove(folder) {
 
 function rightDelete(emailId) {
   // 删除二次确认：所有列表右键单删统一弹确认（批量删除与阅读区删除原本已有确认）
-  ElMessageBox.confirm(t('delOneEmailConfirm'), {
+  ElMessageBox.confirm(t(props.type === 'recycle' ? 'recycleDeleteConfirm' : 'delOneEmailConfirm'), {
     confirmButtonText: t('confirm'),
     cancelButtonText: t('cancel'),
     type: 'warning'
@@ -967,8 +979,21 @@ async function copyCode(code) {
   }
 }
 
+// 红尘整合第 6 批：回收站恢复（批量/右键）
+function handleRecycleRestore(emailIds) {
+  recycleRestore(emailIds).then(() => {
+    ElMessage({message: t('recycleRestored'), type: 'success', plain: true})
+    total.value = Math.max(0, total.value - emailIds.length)
+    if (emailIds.includes(emailStore.contentData.email?.emailId)) {
+      emailStore.splitOpen = false
+      emailStore.contentData.email = null
+    }
+    deleteEmail(emailIds)
+  })
+}
+
 function handleDelete() {
-  ElMessageBox.confirm(t('delEmailsConfirm'), {
+  ElMessageBox.confirm(t(props.type === 'recycle' ? 'recycleDeleteConfirm' : 'delEmailsConfirm'), {
     confirmButtonText: t('confirm'),
     cancelButtonText: t('cancel'),
     type: 'warning'

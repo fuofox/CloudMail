@@ -174,7 +174,7 @@ const ruleService = {
 					if (owned) tagIds.add(actions.tagId);
 				}
 				if (actions.forwardTo) forwardTos.add(actions.forwardTo);
-				if (actions.delete) { set.isDel = isDel.DELETE; result.deleted = true; }
+				if (actions.delete) { set.isDel = isDel.DELETE; set.deletedAt = Date.now(); set.prevFolder = set.folder ?? emailRow.folder ?? 0; set.prevCustomFolderId = set.customFolderId ?? emailRow.customFolderId ?? 0; result.deleted = true; }
 				if (actions.stopProcessing) break;
 			}
 

@@ -36,6 +36,10 @@ export const email = sqliteTable('email', {
 	authDmarc: text('auth_dmarc').default('unknown').notNull(),
 	riskScore: integer('risk_score'),
 	createTime: text('create_time').default(sql`CURRENT_TIMESTAMP`).notNull(),
-	isDel: integer('is_del').default(0).notNull()
+	// is_del=1 即在回收站（红尘整合第 6 批）；deleted_at 为进回收站时间（epoch 毫秒）
+	isDel: integer('is_del').default(0).notNull(),
+	deletedAt: integer('deleted_at'),
+	prevFolder: integer('prev_folder').default(0).notNull(),
+	prevCustomFolderId: integer('prev_custom_folder_id').default(0).notNull()
 });
 export default email

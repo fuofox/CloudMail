@@ -14,7 +14,10 @@
         <Icon class="icon" icon="lucide:key-round" width="18" height="18" @click="copyText(email.code)"/>
       </el-tooltip>
       <span class="cm-toolbar-divider"></span>
-      <el-tooltip effect="dark" placement="bottom" :show-after="300" :content="$t('delete')">
+      <el-tooltip v-if="emailStore.contentData.delType === 'recycle'" effect="dark" placement="bottom" :show-after="300" :content="$t('recycleRestore')">
+        <Icon class="icon" icon="lucide:undo-2" width="18" height="18" @click="handleRecycleRestore"/>
+      </el-tooltip>
+      <el-tooltip effect="dark" placement="bottom" :show-after="300" :content="emailStore.contentData.delType === 'recycle' ? $t('recycleDelete') : $t('delete')">
         <Icon v-perm="'email:delete'" class="icon" icon="lucide:trash-2" width="17" height="17" @click="handleDelete"/>
       </el-tooltip>
       <el-tooltip v-if="emailStore.contentData.showStar" effect="dark" placement="bottom" :show-after="300" :content="email.isStar ? $t('unstar') : $t('star')">
@@ -223,7 +226,7 @@ import ShadowHtml from '@/components/shadow-html/index.vue'
 import {computed, reactive, ref, watch, onMounted, onUnmounted, nextTick} from "vue";
 import {useRouter} from 'vue-router'
 import {ElMessage, ElMessageBox} from 'element-plus'
-import {emailDelete, emailRead, emailUnread, emailMove, emailSnooze} from "@/request/email.js";
+import {emailDelete, emailRead, emailUnread, emailMove, emailSnooze, recycleRestore, recycleDelete} from "@/request/email.js";
 import snoozePicker from "@/components/snooze-picker/index.vue";
 import contactHistory from "@/components/contact-history/index.vue";
 import {useContactStore} from "@/store/contact.js";
@@ -566,13 +569,26 @@ const handleBack = () => {
   router.back()
 }
 
+const handleRecycleRestore = () => {
+  recycleRestore([email.value.emailId]).then(() => {
+    ElMessage({message: t('recycleRestored'), type: 'success', plain: true})
+    emailStore.deleteIds = [email.value.emailId]
+    handleBack()
+  })
+}
+
 const handleDelete = () => {
-  ElMessageBox.confirm(t('delEmailConfirm'), {
+  ElMessageBox.confirm(t(emailStore.contentData.delType === 'recycle' ? 'recycleDeleteConfirm' : 'delEmailConfirm'), {
     confirmButtonText: t('confirm'),
     cancelButtonText: t('cancel'),
     type: 'warning'
   }).then(() => {
-    if (emailStore.contentData.delType === 'logic') {
+    if (emailStore.contentData.delType === 'recycle') {
+      recycleDelete(email.value.emailId).then(() => {
+        ElMessage({message: t('delSuccessMsg'), type: 'success', plain: true})
+        emailStore.deleteIds = [email.value.emailId]
+      })
+    } else if (emailStore.contentData.delType === 'logic') {
       emailDelete(email.value.emailId).then(() => {
         ElMessage({
           message: t('delSuccessMsg'),

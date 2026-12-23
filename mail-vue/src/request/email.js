@@ -1,8 +1,8 @@
 import http from '@/axios/index.js';
 
 export function emailList(accountId, allReceive, emailId, timeSort, size, type, full, searchParams = {}) {
-    const {type: searchType, text, startDate, endDate, folder, customFolderId, tagId, snoozed, order, global} = searchParams
-    return http.get('/email/list', {params: {accountId, allReceive, emailId, timeSort, size, type, full, searchType, text, startDate, endDate, folder, customFolderId, tagId, snoozed, order, global}})
+    const {type: searchType, text, startDate, endDate, folder, customFolderId, tagId, snoozed, order, global, recycle} = searchParams
+    return http.get('/email/list', {params: {accountId, allReceive, emailId, timeSort, size, type, full, searchType, text, startDate, endDate, folder, customFolderId, tagId, snoozed, order, global, recycle}})
 }
 
 export function emailSnooze(emailIds, snoozeUntil) {
@@ -36,6 +36,17 @@ export function emailUnread(emailIds) {
 
 export function emailMove(emailIds, folder) {
     return http.put('/email/move', {emailIds, folder})
+}
+
+// 红尘整合第 6 批：回收站
+export function recycleRestore(emailIds) {
+    return http.put('/email/recycleRestore', {emailIds})
+}
+export function recycleDelete(emailIds) {
+    return http.delete('/email/recycleDelete?emailIds=' + emailIds)
+}
+export function recycleEmpty() {
+    return http.delete('/email/recycleEmpty')
 }
 
 export function emailStorage() {
