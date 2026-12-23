@@ -847,3 +847,23 @@ Jeremy 决定去除 LinuxDo 与 GitHub 登录（Apple 登录评估后决定不�
 - 验证（2026-12-23 已部署，Worker Version `46ba0770`）：9 个 mail.* 入口
   /login 全部 200、双 cron 在；websiteConfig 只含 googleClientId/
   googleSwitch；linuxDo/github 登录接口 404；google 接口返回未启用。
+
+## 去除文件夹 / 标签 / 全部邮件（2026-12-23）
+
+Jeremy 邮件不多基本用不上，一应去除前端入口；**后端表与已有数据保留不删**
+（mail_folder/mail_tag/email_tag 与 allList 接口保留，无人收件/搜索继续复用）。
+
+- 文件夹/标签：导航文件夹/标签区（新建/重命名/删除）、列表右键与批量工具栏
+  「移到文件夹/标签」、阅读栏文件夹/标签按钮、列表与阅读区标签胶囊、
+  收信规则「移到文件夹/打标签」动作选项、命令面板文件夹/标签命令全部去除；
+  /folders/:id、/tags/:id 重定向收件箱。规则保存时两动作强制清零，后端
+  执行时跳过（存量规则数据保留）。**原自定义文件夹中的邮件归入收件箱视图
+  兜底可见**（收件箱查询不再按 custom_folder_id 过滤，仅旧 API 显式传
+  customFolderId 时过滤）；标签数据保留但不展示。
+- 全部邮件：导航入口、/all-mail 路由页面、已收件/已发件 tabs、顶部
+  all-email 搜索、右键搜索用户/邮箱/发件人、命令面板全部邮件命令去除；
+  无人收件保留（独立入口，仍走 all-email:query 权限与 allList 接口）。
+  默认落地页为收件箱（原已如此）。
+- 验证（2026-12-23 已部署，Worker Version `28c95587`）：构建成功，
+  9 个 mail.* 入口全部 200、双 cron 在、websiteConfig 正常；
+  未在 Jeremy 浏览器实测视觉。

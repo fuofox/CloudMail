@@ -225,7 +225,8 @@ const emailService = {
 				eq(email.isDel, isDel.NORMAL),
 				snoozed ? undefined
 					: folder >= 0 ? eq(email.folder, type === emailConst.type.RECEIVE ? folder : emailConst.folder.INBOX) : undefined,
-				!snoozed && type === emailConst.type.RECEIVE && folder === emailConst.folder.INBOX ? eq(email.customFolderId, customFolderId) : undefined,
+				// 文件夹/标签去除（2026-12-23）：收件箱包含原自定义文件夹邮件兜底可见
+				!snoozed && customFolderId && type === emailConst.type.RECEIVE && folder === emailConst.folder.INBOX ? eq(email.customFolderId, customFolderId) : undefined,
 				snoozed ? gt(email.snoozeUntil, Date.now())
 					: type === emailConst.type.RECEIVE && folder === emailConst.folder.INBOX && !customFolderId
 						? or(isNull(email.snoozeUntil), lte(email.snoozeUntil, Date.now()))
@@ -332,8 +333,9 @@ const emailService = {
 			// fork（第三批）：稍后提醒视图不限 folder，只看未到期的提醒邮件
 			global || recycle || snoozed ? undefined
 				: folder >= 0 ? eq(email.folder, type === emailConst.type.RECEIVE ? folder : emailConst.folder.INBOX) : undefined,
-			// fork：收件箱只显示未放入自定义文件夹的；指定 customFolderId 时只显示该文件夹
-			!global && !recycle && !snoozed && type === emailConst.type.RECEIVE && folder === emailConst.folder.INBOX
+			// 文件夹/标签去除（2026-12-23）：收件箱包含原自定义文件夹邮件兜底可见；
+			// 仅显式指定 customFolderId（旧 API）时才按文件夹过滤
+			!global && !recycle && !snoozed && customFolderId && type === emailConst.type.RECEIVE && folder === emailConst.folder.INBOX
 				? eq(email.customFolderId, customFolderId)
 				: undefined,
 			// fork（第三批）：提醒中邮件从收件箱隐藏；稍后提醒视图只显示提醒中的；全局搜索不限

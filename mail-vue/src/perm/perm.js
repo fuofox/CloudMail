@@ -122,15 +122,6 @@ const routers = {
             name: 'noone',
             menu: true
         }
-    }, {
-        path: '/all-mail',
-        name: 'all-email',
-        component: () => import('@/views/all-email/index.vue'),
-        meta: {
-            title: 'allMail',
-            name: 'all-email',
-            menu: true
-        }
     }],
     'analysis:query': [{
         path: '/dashboard',

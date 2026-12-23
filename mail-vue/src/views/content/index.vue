@@ -38,32 +38,30 @@
       <el-tooltip v-if="canReceiveOrganize && email.folder !== 2" effect="dark" placement="bottom" :show-after="300" :content="$t('moveToSpam')">
         <Icon class="icon" icon="lucide:shield-alert" width="18" height="18" @click="moveCurrent(2)"/>
       </el-tooltip>
-      <el-tooltip v-if="canReceiveOrganize" effect="dark" placement="bottom" :show-after="300" :content="$t('moveToFolder')">
-        <el-dropdown trigger="click">
-          <span class="cm-toolbar-dropdown"><Icon class="icon" icon="lucide:folder-input" width="19" height="19" /></span>
-          <template #dropdown>
-            <el-dropdown-menu>
-              <el-dropdown-item v-if="!organizeStore.folders.length" disabled>{{ $t('noFolders') }}</el-dropdown-item>
-              <el-dropdown-item v-for="f in organizeStore.folders" :key="f.folderId"
-                                :disabled="email.customFolderId === f.folderId"
-                                @click="moveCurrentToFolder(f.folderId)">{{ f.name }}</el-dropdown-item>
-            </el-dropdown-menu>
-          </template>
-        </el-dropdown>
+      <span class="cm-toolbar-divider"></span>
+      <el-tooltip v-if="emailStore.contentData.delType === 'recycle'" effect="dark" placement="bottom" :show-after="300" :content="$t('recycleRestore')">
+        <Icon class="icon" icon="lucide:undo-2" width="18" height="18" @click="handleRecycleRestore"/>
       </el-tooltip>
-      <el-tooltip v-if="canOrganize" effect="dark" placement="bottom" :show-after="300" :content="$t('tags')">
-        <el-dropdown trigger="click">
-          <span class="cm-toolbar-dropdown"><Icon class="icon" icon="lucide:tag" width="18" height="18" /></span>
-          <template #dropdown>
-            <el-dropdown-menu>
-              <el-dropdown-item v-if="!organizeStore.tags.length" disabled>{{ $t('noTags') }}</el-dropdown-item>
-              <el-dropdown-item v-for="tg in organizeStore.tags" :key="tg.tagId" @click="toggleCurrentTag(tg)">
-                <span class="cm-tag-dot" :style="{background: tg.color}"></span>{{ tg.name }}
-                <Icon v-if="(email.tags || []).some(x => x.tagId === tg.tagId)" icon="lucide:check" width="16" height="16" style="margin-left: 8px" />
-              </el-dropdown-item>
-            </el-dropdown-menu>
-          </template>
-        </el-dropdown>
+      <el-tooltip effect="dark" placement="bottom" :show-after="300" :content="emailStore.contentData.delType === 'recycle' ? $t('recycleDelete') : $t('delete')">
+        <Icon v-perm="'email:delete'" class="icon" icon="lucide:trash-2" width="17" height="17" @click="handleDelete"/>
+      </el-tooltip>
+      <el-tooltip v-if="canOrganize" effect="dark" placement="bottom" :show-after="300" :content="email.isStar ? $t('unstar') : $t('star')">
+        <span class="star">
+          <Icon class="icon cm-star-on" @click="changeStar" v-if="email.isStar" icon="lucide:star-filled" width="20" height="20"/>
+          <Icon class="icon" @click="changeStar" v-else icon="lucide:star" width="18.5" height="18.5"/>
+        </span>
+      </el-tooltip>
+      <el-tooltip v-if="canReceiveOrganize" effect="dark" placement="bottom" :show-after="300" :content="$t('snooze')">
+        <Icon class="icon" icon="lucide:clock" width="18" height="18" @click="snoozePickerRef?.open(!!email.snoozeUntil)"/>
+      </el-tooltip>
+      <el-tooltip v-if="canReceiveOrganize && email.folder !== 1" effect="dark" placement="bottom" :show-after="300" :content="$t('moveToArchive')">
+        <Icon class="icon" icon="lucide:archive" width="18" height="18" @click="moveCurrent(1)"/>
+      </el-tooltip>
+      <el-tooltip v-if="canReceiveOrganize && (email.folder !== 0 || email.customFolderId)" effect="dark" placement="bottom" :show-after="300" :content="$t('moveToInbox')">
+        <Icon class="icon" icon="lucide:inbox" width="19" height="19" @click="moveCurrent(0)"/>
+      </el-tooltip>
+      <el-tooltip v-if="canReceiveOrganize && email.folder !== 2" effect="dark" placement="bottom" :show-after="300" :content="$t('moveToSpam')">
+        <Icon class="icon" icon="lucide:shield-alert" width="18" height="18" @click="moveCurrent(2)"/>
       </el-tooltip>
       <span class="cm-toolbar-divider"></span>
       <el-tooltip effect="dark" placement="bottom" :show-after="300" :content="isFullscreen ? $t('exitFullscreen') : $t('fullscreen')">
@@ -91,9 +89,6 @@
       <div class="container">
         <div class="email-title">
           {{ email.subject }}
-        </div>
-        <div class="cm-reading-tags" v-if="email.tags?.length">
-          <span v-for="tg in email.tags" :key="tg.tagId" class="cm-tag-chip" :style="{borderColor: tg.color, color: tg.color}">{{ tg.name }}</span>
         </div>
         <div class="content">
           <div class="email-info">
@@ -286,8 +281,6 @@ import contactHistory from "@/components/contact-history/index.vue";
 import {useContactStore} from "@/store/contact.js";
 import {contactAdd} from "@/request/contact.js";
 import {authAssessed, authPassCount, riskLevel, authResultKey} from "@/utils/auth-badge.js";
-import {emailMoveToFolder, emailSetTag} from "@/request/organize.js";
-import {useOrganizeStore} from "@/store/organize.js";
 import {Icon} from "@iconify/vue";
 import {useEmailStore} from "@/store/email.js";
 import {useAccountStore} from "@/store/account.js";
@@ -310,11 +303,9 @@ const settingStore = useSettingStore();
 const accountStore = useAccountStore();
 const userStore = useUserStore();
 const emailStore = useEmailStore();
-const organizeStore = useOrganizeStore();
 const contactStore = useContactStore();
 const historyRef = ref(null);
 contactStore.fetchList();
-organizeStore.load();
 const router = useRouter()
 const sendNameRef = ref(null)
 const senderWrapped = ref(false)
@@ -490,34 +481,6 @@ function moveCurrent(folder) {
   })
 }
 // fork 新增（第二批）：移到自定义文件夹 / 打标签
-function moveCurrentToFolder(customFolderId) {
-  if (!email.value?.emailId) return
-  const emailId = email.value.emailId
-  emailMoveToFolder([emailId], customFolderId).then(() => {
-    email.value.customFolderId = customFolderId
-    email.value.folder = 0
-    ElMessage({message: t('movedToFolderMsg'), type: 'success', plain: true})
-    if (['email','archive','spam','snoozed','folder','custom-folder'].includes(emailStore.contentData.source)) {
-      emailStore.markDeleted([emailId]);
-      handleBack()
-    }
-    organizeStore.refresh()
-  })
-}
-function toggleCurrentTag(tg) {
-  if (!email.value?.emailId) return
-  const has = (email.value.tags || []).some(x => x.tagId === tg.tagId)
-  emailSetTag([email.value.emailId], tg.tagId, has).then(() => {
-    email.value.tags = has ? (email.value.tags || []).filter(x => x.tagId !== tg.tagId)
-                           : [...(email.value.tags || []), {tagId: tg.tagId, name: tg.name, color: tg.color}]
-    ElMessage({message: t('tagMsg'), type: 'success', plain: true})
-    organizeStore.refresh()
-    if (has && emailStore.contentData.source === 'tag') {
-      emailStore.markDeleted([email.value.emailId]);
-      handleBack()
-    }
-  })
-}
 function toggleFullscreen() {
   if (document.fullscreenElement) document.exitFullscreen()
   else boxRef.value?.requestFullscreen?.()
@@ -1002,11 +965,6 @@ const handleDelete = () => {
 
 
 
-.cm-reading-tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 2px; }
-.cm-tag-chip {
-  display: inline-block; border: 1px solid; border-radius: 999px;
-  padding: 0 8px; font-size: 11.5px; line-height: 19px; white-space: nowrap;
-}
 .cm-tag-dot {
   display: inline-block; width: 9px; height: 9px; border-radius: 50%;
   margin-right: 7px; flex-shrink: 0;

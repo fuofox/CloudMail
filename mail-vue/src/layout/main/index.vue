@@ -2,7 +2,7 @@
   <div class="main-box-hide">
     <div class="cm-split" :class="{ 'cm-split-on': splitOn }">
       <router-view class="main-view cm-list-pane" v-slot="{ Component,route }">
-        <keep-alive :include="['email','all-email','send','sys-setting','star','user','role','analysis','reg-key','draft']">
+        <keep-alive :include="['email','send','sys-setting','star','user','role','analysis','reg-key','draft']">
           <component :is="Component" :key="route.name"/>
         </keep-alive>
       </router-view>

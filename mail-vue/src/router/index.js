@@ -57,20 +57,8 @@ const routes = [
                 component: () => import('@/views/snoozed/index.vue'),
                 meta: { title: 'snoozed', name: 'snoozed', menu: true }
             },
-            {
-                path: '/folders/:id',
-                name: 'custom-folder',
-                component: () => import('@/views/organize-list/index.vue'),
-                props: route => ({ mode: 'folder', id: Number(route.params.id) }),
-                meta: { title: 'folders', name: 'custom-folder', menu: true }
-            },
-            {
-                path: '/tags/:id',
-                name: 'tag-list',
-                component: () => import('@/views/organize-list/index.vue'),
-                props: route => ({ mode: 'tag', id: Number(route.params.id) }),
-                meta: { title: 'tags', name: 'tag-list', menu: true }
-            },
+            { path: '/folders/:id', redirect: '/inbox' },
+            { path: '/tags/:id', redirect: '/inbox' },
             {
                 path: '/search',
                 name: 'search',

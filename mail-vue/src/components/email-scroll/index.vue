@@ -37,26 +37,6 @@
               :title="props.type === 'spam' ? $t('notSpam') : $t('moveToSpam')"
               v-if="getSelectedMailsIds().length > 0 && ['email','archive','spam','snoozed','custom-folder','tag','search','star'].includes(props.type)"
               @click="handleMove(props.type === 'spam' ? 0 : 2)"/>
-        <el-dropdown trigger="click" v-if="getSelectedMailsIds().length > 0 && ['email','archive','spam','snoozed','custom-folder','tag','search','star'].includes(props.type)">
-          <Icon class="icon" icon="lucide:folder-input" width="20" height="20" :title="$t('moveToFolder')"/>
-          <template #dropdown>
-            <el-dropdown-menu>
-              <el-dropdown-item v-if="!organizeStore.folders.length" disabled>{{ $t('noFolders') }}</el-dropdown-item>
-              <el-dropdown-item v-for="f in organizeStore.folders" :key="f.folderId" @click="handleMoveToFolder(f.folderId)">{{ f.name }}</el-dropdown-item>
-            </el-dropdown-menu>
-          </template>
-        </el-dropdown>
-        <el-dropdown trigger="click" v-if="getSelectedMailsIds().length > 0 && ['email','archive','spam','snoozed','custom-folder','tag','search','star','send'].includes(props.type)">
-          <Icon class="icon" icon="lucide:tag" width="19" height="19" :title="$t('tags')"/>
-          <template #dropdown>
-            <el-dropdown-menu>
-              <el-dropdown-item v-if="!organizeStore.tags.length" disabled>{{ $t('noTags') }}</el-dropdown-item>
-              <el-dropdown-item v-for="tg in organizeStore.tags" :key="tg.tagId" @click="handleTag(tg.tagId)">
-                <span class="cm-tag-dot" :style="{background: tg.color}"></span>{{ tg.name }}
-              </el-dropdown-item>
-            </el-dropdown-menu>
-          </template>
-        </el-dropdown>
       </div>
 
       <div class="header-right">
@@ -72,11 +52,6 @@
       <button type="button" :class="{ active: listTab === 'all' }" @click="listTab = 'all'">{{ $t('all') }}</button>
       <button type="button" :class="{ active: listTab === 'unread' }" @click="listTab = 'unread'">{{ $t('unreadTab') }}</button>
     </div>
-    <div class="cm-list-tabs" v-if="props.type === 'all-email'">
-      <button type="button" :class="{ active: directionTab === 'receive' }" @click="emit('direction-change', 'receive')">{{ $t('receivedTab') }}</button>
-      <button type="button" :class="{ active: directionTab === 'send' }" @click="emit('direction-change', 'send')">{{ $t('sentTab') }}</button>
-    </div>
-
     <div ref="scroll" class="scroll">
       <UseVirtualList ref="scrollbarRef"
                         @scroll="onScroll"
@@ -133,7 +108,6 @@
                   <span v-if="item.code" class="code-tag" @click.stop="copyCode(item.code)">[{{ t('codeLabel') }}{{ item.code }}]</span>
                   <span v-if="item.verifyLink" class="code-tag cm-verify-link-chip" :title="item.verifyLink"
                         @click.stop="copyCode(item.verifyLink)">[{{ t('verifyLinkLabel') }}]</span>
-                  <span v-for="tg in (item.tags || [])" :key="tg.tagId" class="cm-tag-chip" :style="{borderColor: tg.color, color: tg.color}">{{ tg.name }}</span>
                   <span v-if="item.snoozeUntil && item.snoozeUntil > Date.now()" class="cm-snooze-chip"
                         :title="$t('snoozeUntil', {time: formatSnooze(item.snoozeUntil)})">
                     <Icon icon="lucide:clock" width="13" height="13"/>{{ formatSnooze(item.snoozeUntil) }}
@@ -224,8 +198,6 @@ import {emailUnread, emailMove, emailSnooze, recycleRestore, emailRead as emailR
 import {useUserStore} from "@/store/user.js";
 import snoozePicker from "@/components/snooze-picker/index.vue";
 import {authAssessed, authPassCount, riskLevel} from "@/utils/auth-badge.js";
-import {emailMoveToFolder, emailSetTag, ruleList, ruleAdd} from "@/request/organize.js";
-import {useOrganizeStore} from "@/store/organize.js";
 import { useScroll } from '@vueuse/core'
 
 const props = defineProps({
@@ -292,9 +264,7 @@ const {t} = useI18n()
 const settingStore = useSettingStore()
 const uiStore = useUiStore();
 const emailStore = useEmailStore();
-const organizeStore = useOrganizeStore();
 const userStore = useUserStore();
-organizeStore.load();
 const loading = ref(false);
 const followLoading = ref(false);
 const noLoading = ref(false);
@@ -562,30 +532,9 @@ const rightMenuItems = computed(() => {
     if (item.folder !== 1) add('archive', 'lucide:archive', t('moveToArchive'), () => moveOne(item, 1))
     if (item.folder !== 0 || item.customFolderId) add('inbox', 'lucide:inbox', t('moveToInbox'), () => moveOne(item, 0))
     if (item.folder !== 2) add('spam', 'lucide:shield-alert', t('moveToSpam'), () => moveOne(item, 2))
-    const folders = organizeStore.folders.filter(f => item.customFolderId !== f.folderId)
-    if (!organizeStore.folders.length) {
-      add('folder-none', 'lucide:folder-input', t('noFolders'), null, {disabled: true})
-    } else {
-      folders.forEach(f => add('folder-' + f.folderId, 'lucide:folder-input',
-          `${t('moveToFolder')}：${f.name}`, () => moveOneToFolder(item, f.folderId)))
-    }
-  }
-  if (canOrganize) {
-    if (!organizeStore.tags.length) {
-      add('tag-none', 'lucide:tag', t('noTags'), null, {disabled: true})
-    } else {
-      organizeStore.tags.forEach(tg => add('tag-' + tg.tagId, 'lucide:tag', tg.name,
-          () => toggleTag(item, tg),
-          {dot: tg.color, checked: (item.tags || []).some(x => x.tagId === tg.tagId)}))
-    }
   }
   if (receive && item.sendEmail && (props.type === 'spam' || props.type === 'noone' || item.folder === 2)) {
     add('block', 'lucide:ban', t('blockSender'), () => blockSender(item))
-  }
-  if (props.type === 'all-email') {
-    add('search-user', 'lucide:search', t('searchUser'), () => handleSearch('user', item.userEmail))
-    add('search-account', 'lucide:search', t('searchEmail'), () => handleSearch('account', item.toEmail))
-    add('search-sender', 'lucide:search', t('searchSender'), () => handleSearch('name', item.name))
   }
   if (isRecycle) add('restore', 'lucide:undo-2', t('recycleRestore'), () => handleRecycleRestore([item.emailId]))
   add('delete', 'lucide:trash-2', t(isRecycle ? 'recycleDelete' : 'delete'),
@@ -790,48 +739,6 @@ function removeFromCurrentList(ids) {
     emailStore.splitOpen = false
     emailStore.contentData.email = null
   }
-}
-function moveOneToFolder(item, customFolderId) {
-  emailMoveToFolder([item.emailId], customFolderId).then(() => {
-    item.customFolderId = customFolderId
-    item.folder = 0
-    ElMessage({message: t('movedToFolderMsg'), type: 'success', plain: true})
-    if (['email','archive','spam','snoozed','custom-folder'].includes(props.type)) removeFromCurrentList([item.emailId])
-    organizeStore.refresh()
-  })
-}
-function handleMoveToFolder(customFolderId) {
-  const emailIds = getSelectedMailsIds();
-  emailMoveToFolder(emailIds, customFolderId).then(() => {
-    ElMessage({message: t('movedToFolderMsg'), type: 'success', plain: true})
-    if (['email','archive','spam','snoozed','custom-folder'].includes(props.type)) removeFromCurrentList(emailIds)
-    organizeStore.refresh()
-  })
-}
-function toggleTag(item, tg) {
-  const has = (item.tags || []).some(x => x.tagId === tg.tagId)
-  emailSetTag([item.emailId], tg.tagId, has).then(() => {
-    item.tags = has ? (item.tags || []).filter(x => x.tagId !== tg.tagId)
-                     : [...(item.tags || []), {tagId: tg.tagId, name: tg.name, color: tg.color}]
-    ElMessage({message: t('tagMsg'), type: 'success', plain: true})
-    if (has && props.type === 'tag') removeFromCurrentList([item.emailId])
-    organizeStore.refresh()
-  })
-}
-function handleTag(tagId) {
-  const emailIds = getSelectedMailsIds();
-  emailSetTag(emailIds, tagId, false).then(() => {
-    const tg = organizeStore.tags.find(x => x.tagId === tagId)
-    emailIds.forEach(id => {
-      const item = emailList.find(e => e.emailId === id)
-      if (item && tg && !(item.tags || []).some(x => x.tagId === tagId)) {
-        item.tags = [...(item.tags || []), {tagId: tg.tagId, name: tg.name, color: tg.color}]
-      }
-      if (item) item.checked = false
-    })
-    ElMessage({message: t('tagMsg'), type: 'success', plain: true})
-    organizeStore.refresh()
-  })
 }
 
 function handleMove(folder) {
@@ -1746,17 +1653,6 @@ ul {
 }
 
 
-.cm-tag-chip {
-  display: inline-block;
-  border: 1px solid;
-  border-radius: 999px;
-  padding: 0 7px;
-  margin-right: 5px;
-  font-size: 11px;
-  line-height: 17px;
-  vertical-align: 1px;
-  white-space: nowrap;
-}
 .cm-tag-dot {
   display: inline-block;
   width: 9px;
@@ -1909,7 +1805,6 @@ ul {
   flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: nowrap;
   text-overflow: ellipsis; padding-left: 0; margin-top: 0;
 }
-:deep(.cm-preview-snippet .cm-source-chip), :deep(.cm-preview-snippet .cm-tag-chip),
 :deep(.cm-preview-snippet .cm-snooze-chip), :deep(.cm-preview-snippet .code-tag) {
   flex: 0 0 auto; margin-right: 0; margin-left: 0;
 }

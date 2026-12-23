@@ -36,12 +36,6 @@
       @search="returnToList('send')"
       @reset="returnToList('send')"
     />
-    <all-email-search
-      v-else-if="showAllMailSearch"
-      :class="{ 'account-show': accountPanelShow }"
-      @search="returnToList('all-email')"
-      @reset="returnToList('all-email')"
-    />
     <div class="toolbar">
       <el-dropdown
         ref="userDropdownRef"
@@ -116,7 +110,6 @@ import {hasPerm} from "@/perm/perm.js"
 import {useI18n} from "vue-i18n";
 import {setExtend} from "@/utils/day.js"
 import emailSearch from '@/components/email-search/index.vue'
-import allEmailSearch from '@/components/all-email-search/index.vue'
 import {useEmailStore} from '@/store/email.js'
 import {useSendStore} from '@/store/send.js'
 
@@ -155,9 +148,6 @@ const showContactSearch = computed(() => route.meta.name === 'contact')
 const showSentSearch = computed(() =>
   route.meta.name === 'send' || isMailboxDetail('sent')
 )
-const showAllMailSearch = computed(() =>
-  route.meta.name === 'all-email' || isMailboxDetail('all-mail')
-)
 
 function isMailboxDetail(mailbox) {
   return route.meta.name === 'content' && route.params.mailbox === mailbox
@@ -165,7 +155,7 @@ function isMailboxDetail(mailbox) {
 
 function returnToList(listName) {
   if (route.meta.name !== 'content') return
-  const map = {email: 'email', send: 'send', 'all-email': 'all-email'}
+  const map = {email: 'email', send: 'send'}
   router.push({name: map[listName] || 'email'})
 }
 

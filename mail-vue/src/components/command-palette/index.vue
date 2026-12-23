@@ -53,7 +53,6 @@ import {useI18n} from 'vue-i18n'
 import {useUiStore} from '@/store/ui.js'
 import {useAccountStore} from '@/store/account.js'
 import {useEmailStore} from '@/store/email.js'
-import {useOrganizeStore} from '@/store/organize.js'
 import {THEMES} from '@/theme/themes.js'
 import {emailList} from '@/request/email.js'
 
@@ -62,7 +61,6 @@ const router = useRouter()
 const uiStore = useUiStore()
 const accountStore = useAccountStore()
 const emailStore = useEmailStore()
-const organizeStore = useOrganizeStore()
 
 const show = ref(false)
 const helpShow = ref(false)
@@ -93,19 +91,13 @@ const commands = computed(() => {
     {id: 'help', group: t('paletteActions'), title: t('paletteHelp'), key: '?', run: () => { helpShow.value = true }},
   ]
   const pages = [
-    ['allMail', '/all-mail'], ['inbox', '/inbox'], ['sentBox', '/sent'], ['drafts', '/drafts'],
+    ['inbox', '/inbox'], ['sentBox', '/sent'], ['drafts', '/drafts'],
     ['starred', '/starred'], ['snoozed', '/snoozed'], ['archived', '/archived'], ['contacts', '/contacts'],
     ['spamBox', '/spam'], ['recycleBin', '/recycle'], ['rules', '/rules'], ['analytics', '/dashboard'],
     ['settings', '/settings'], ['SystemSettings', '/system-settings'],
   ]
   for (const [labelKey, path] of pages) {
     list.push({id: 'nav' + path, group: t('paletteNavigate'), title: t(labelKey), run: nav(path)})
-  }
-  for (const f of organizeStore.folders || []) {
-    list.push({id: 'folder' + f.folderId, group: t('paletteNavigate'), title: `${t('folders')} · ${f.name}`, run: nav(`/folders/${f.folderId}`)})
-  }
-  for (const tg of organizeStore.tags || []) {
-    list.push({id: 'tag' + tg.tagId, group: t('paletteNavigate'), title: `#${tg.name}`, run: nav(`/tags/${tg.tagId}`)})
   }
   // 切换邮箱：全部收取 + 各账号
   list.push({id: 'acc-all', group: t('paletteMailbox'), title: t('allMailboxes'), run: () => switchAccount(null)})

@@ -157,7 +157,7 @@ const ruleService = {
 				const actions = parseJson(rule.actions);
 				result.matched++;
 
-				if (actions.moveToFolderId) {
+				if (false && actions.moveToFolderId) { // 文件夹/标签去除：动作停用，数据保留
 					const owned = await orm(c).select({ folderId: mailFolder.folderId }).from(mailFolder)
 						.where(and(eq(mailFolder.folderId, actions.moveToFolderId), eq(mailFolder.userId, emailRow.userId))).get();
 					if (owned) {
@@ -168,7 +168,7 @@ const ruleService = {
 				if (actions.archive) { set.folder = emailConst.folder.ARCHIVE; set.customFolderId = 0; }
 				if (actions.spam) { set.folder = emailConst.folder.SPAM; set.customFolderId = 0; }
 				if (actions.markRead) set.unread = emailConst.unread.READ;
-				if (actions.tagId) {
+				if (false && actions.tagId) { // 同上
 					const owned = await orm(c).select({ tagId: mailTag.tagId }).from(mailTag)
 						.where(and(eq(mailTag.tagId, actions.tagId), eq(mailTag.userId, emailRow.userId))).get();
 					if (owned) tagIds.add(actions.tagId);

@@ -50,16 +50,6 @@
         <el-form-item :label="$t('condSubjectContains')"><el-input v-model="form.conditions.subjectContains" clearable /></el-form-item>
 
         <div class="cm-form-title">{{ $t('actionsTitle') }}</div>
-        <el-form-item :label="$t('actMoveToFolder')">
-          <el-select v-model="form.actions.moveToFolderId" clearable :placeholder="$t('noneOption')" style="width: 100%">
-            <el-option v-for="f in organizeStore.folders" :key="f.folderId" :label="f.name" :value="f.folderId" />
-          </el-select>
-        </el-form-item>
-        <el-form-item :label="$t('actTag')">
-          <el-select v-model="form.actions.tagId" clearable :placeholder="$t('noneOption')" style="width: 100%">
-            <el-option v-for="t in organizeStore.tags" :key="t.tagId" :label="t.name" :value="t.tagId" />
-          </el-select>
-        </el-form-item>
         <el-form-item :label="$t('actForwardTo')">
           <el-input v-model="form.actions.forwardTo" clearable placeholder="name@example.com" />
         </el-form-item>
@@ -88,10 +78,8 @@ import {onMounted, reactive, ref} from "vue";
 import {Icon} from "@iconify/vue";
 import {useI18n} from "vue-i18n";
 import {ruleList, ruleAdd, ruleUpdate, ruleToggle, ruleDelete} from "@/request/organize.js";
-import {useOrganizeStore} from "@/store/organize.js";
 
 const {t} = useI18n();
-const organizeStore = useOrganizeStore();
 const rules = ref([]);
 const dialogVisible = ref(false);
 const saving = ref(false);
@@ -107,7 +95,6 @@ function blankForm() {
 
 async function load() {
   rules.value = await ruleList();
-  organizeStore.load();
 }
 onMounted(load);
 
@@ -122,8 +109,6 @@ function summary(rule) {
   ].filter(Boolean).join(rule.matchType === 'all' ? ' + ' : ' / ');
   const a = rule.actions || {};
   const acts = [
-    a.moveToFolderId && t('actMoveToFolder'),
-    a.tagId && t('actTag'),
     a.archive && t('actArchive'),
     a.spam && t('actSpam'),
     a.markRead && t('actMarkRead'),
@@ -153,8 +138,8 @@ async function save() {
   saving.value = true;
   try {
     const data = JSON.parse(JSON.stringify(form));
-    data.actions.moveToFolderId = data.actions.moveToFolderId || 0;
-    data.actions.tagId = data.actions.tagId || 0;
+    data.actions.moveToFolderId = 0; // 文件夹/标签已去除
+    data.actions.tagId = 0;
     if (data.ruleId) await ruleUpdate(data); else await ruleAdd(data);
     ElMessage({message: t('ruleSavedMsg'), type: 'success', plain: true});
     dialogVisible.value = false;
