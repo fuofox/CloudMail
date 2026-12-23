@@ -641,6 +641,35 @@
               />
             </el-select>
           </div>
+          <!-- 红尘整合第 4 批：TG 管理员层 -->
+          <div class="tg-msg-label">
+            <span>{{ $t('tgPushNormal') }}</span>
+            <el-switch v-model="tgPushNormal" :active-value="1" :inactive-value="0"/>
+          </div>
+          <div class="tg-msg-label">
+            <span>{{ $t('tgPushNoone') }}</span>
+            <el-switch v-model="tgPushNoone" :active-value="1" :inactive-value="0"/>
+          </div>
+          <div class="tg-msg-label">
+            <span>{{ $t('tgPushSpam') }}</span>
+            <el-switch v-model="tgPushSpam" :active-value="1" :inactive-value="0"/>
+          </div>
+          <div class="tg-actions">
+            <el-button :loading="tgActionLoading" @click="tgDetect">{{ $t('tgDetectChatId') }}</el-button>
+            <el-button :loading="tgActionLoading" @click="tgTestSend">{{ $t('tgTestSend') }}</el-button>
+          </div>
+          <div class="tg-tip">{{ $t('tgDetectTip') }}</div>
+          <div class="tg-tip" v-if="tgStatusInfo.botUsername">{{ $t('tgBotUsername') }}: @{{ tgStatusInfo.botUsername }}</div>
+          <div class="tg-tip">{{ tgStatusInfo.webhookInstalled ? $t('tgWebhookOn') : $t('tgWebhookOff') }}</div>
+          <div class="tg-tip" v-if="tgStatusInfo.lastError">{{ tgStatusInfo.lastError }}</div>
+          <div class="tg-actions">
+            <el-button v-if="!tgStatusInfo.webhookInstalled" :loading="tgActionLoading" type="primary" @click="tgInstall">{{ $t('tgInstallWebhook') }}</el-button>
+            <el-button v-else :loading="tgActionLoading" @click="tgUninstall">{{ $t('tgUninstallWebhook') }}</el-button>
+          </div>
+          <el-input v-model="tgBroadcastText" type="textarea" :rows="2" :placeholder="$t('tgBroadcastPlaceholder')"></el-input>
+          <div class="tg-actions">
+            <el-button :loading="tgActionLoading" @click="tgBroadcastSend">{{ $t('tgBroadcastSend') }}</el-button>
+          </div>
         </div>
         <template #footer>
           <div class="dialog-footer">
@@ -957,7 +986,7 @@ import {hasPerm} from "@/perm/perm.js";
 import UserList from "@/views/user/index.vue";
 import RoleList from "@/views/role/index.vue";
 import RegKeyList from "@/views/reg-key/index.vue";
-import {deleteBackground, setBackground, setBlackList, settingQuery, settingSet} from "@/request/setting.js";
+import {deleteBackground, setBackground, setBlackList, settingQuery, settingSet, tgStatus, tgDetectChatId, tgTest, tgBroadcast, tgInstallWebhook, tgUninstallWebhook} from "@/request/setting.js";
 import {useSettingStore} from "@/store/setting.js";
 import {useUiStore} from "@/store/ui.js";
 import {useUserStore} from "@/store/user.js";
@@ -1169,6 +1198,12 @@ const ruleEmail = ref([])
 const tgMsgFrom = ref('')
 const tgMsgTo = ref('')
 const tgMsgText = ref('')
+const tgPushNormal = ref(1)
+const tgPushNoone = ref(1)
+const tgPushSpam = ref(0)
+const tgBroadcastText = ref('')
+const tgActionLoading = ref(false)
+const tgStatusInfo = ref({botUsername: '', webhookInstalled: false, lastError: ''})
 
 const tgMsgFromOption = [{label: t('show'), value: 'show'}, {label: t('hide'), value: 'hide'}, {label: t('onlyName'), value:'only-name'}]
 const tgMsgToOption = [{label: t('show'), value: 'show'}, {label: t('hide'), value: 'hide'}]
@@ -1312,6 +1347,11 @@ function openTgSetting() {
   tgMsgFrom.value = setting.value.tgMsgFrom
   tgMsgText.value = setting.value.tgMsgText
   tgMsgTo.value = setting.value.tgMsgTo
+  tgPushNormal.value = setting.value.tgPushNormal ?? 1
+  tgPushNoone.value = setting.value.tgPushNoone ?? 1
+  tgPushSpam.value = setting.value.tgPushSpam ?? 0
+  tgBroadcastText.value = ''
+  loadTgStatus()
   tgChatId.value = []
   if (setting.value.tgChatId) {
     const list = setting.value.tgChatId.split(',')
@@ -1469,10 +1509,44 @@ function tgBotSave() {
     tgChatId: tgChatId.value + '',
     tgMsgFrom: tgMsgFrom.value,
     tgMsgText: tgMsgText.value,
-    tgMsgTo: tgMsgTo.value
+    tgMsgTo: tgMsgTo.value,
+    tgPushNormal: tgPushNormal.value,
+    tgPushNoone: tgPushNoone.value,
+    tgPushSpam: tgPushSpam.value
   }
   if (tgBotToken.value) form.tgBotToken = tgBotToken.value
   editSetting(form)
+}
+
+function loadTgStatus() {
+  tgStatus().then(data => { tgStatusInfo.value = data }).catch(() => {})
+}
+
+function tgAction(fn, successMsg) {
+  tgActionLoading.value = true
+  fn().then(data => {
+    tgActionLoading.value = false
+    ElMessage({message: successMsg, type: 'success', plain: true})
+    loadTgStatus()
+    return data
+  }).catch(() => { tgActionLoading.value = false })
+}
+
+function tgDetect() {
+  tgActionLoading.value = true
+  tgDetectChatId().then(data => {
+    tgActionLoading.value = false
+    if (data?.chatId && !tgChatId.value.includes(data.chatId)) tgChatId.value.push(data.chatId)
+    ElMessage({message: 'Chat ID: ' + data.chatId, type: 'success', plain: true})
+  }).catch(() => { tgActionLoading.value = false })
+}
+
+function tgTestSend() { tgAction(() => tgTest(), t('saveSuccessMsg')) }
+function tgInstall() { tgAction(() => tgInstallWebhook(window.location.origin), t('saveSuccessMsg')) }
+function tgUninstall() { tgAction(() => tgUninstallWebhook(), t('saveSuccessMsg')) }
+function tgBroadcastSend() {
+  if (!tgBroadcastText.value.trim()) return
+  tgAction(() => tgBroadcast(tgBroadcastText.value).then(data => { tgBroadcastText.value = ''; return data }), t('saveSuccessMsg'))
 }
 
 function forwardEmailSave() {
@@ -2183,6 +2257,20 @@ function editSetting(settingForm, refreshStatus = true) {
     .el-input-number {
       width: 120px;
     }
+  }
+
+  .tg-actions {
+    margin-top: 12px;
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .tg-tip {
+    margin-top: 8px;
+    font-size: 12px;
+    color: var(--el-text-color-secondary);
+    word-break: break-all;
   }
 
   .webhook-format pre {

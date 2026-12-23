@@ -292,3 +292,25 @@ maillab/cloud-mail 二次开发，MIT 协议）。本批按本 fork 的 UI/数�
   后端 list/allList/star list 新增 `order=asc|desc` 参数（兼容旧 timeSort）。
 - 账号图钉：邮箱切换下拉每个账号右侧加图钉按钮，复用既有
   /account/setAsTop 置顶并刷新顺序。
+
+## 红尘云邮整合第 4 批（Telegram 管理员层，2026-12-23）
+
+整合来源同第 1 批（kxx4988/cloud-mail-hongchen，MIT），只做管理员站点 bot，
+不做用户级 notify_bind。未配置 token/chat 时全部 TG 功能静默禁用，邮局其余
+功能不受影响；token 由管理员填入系统设置，不经聊天/代码仓库。
+
+- 推送细化开关：setting 新增 tg_push_normal / tg_push_noone / tg_push_spam
+  （默认开/开/关，forkDB 幂等迁移，SETTING_VERSION 301）；收信规则执行后
+  再推送，被规则移入垃圾箱按垃圾开关决定、被规则删除不推送；与规则
+  forward 邮箱动作互不影响。沿用 tg_bot_token/tg_chat_id 字段平滑迁移。
+- 命令查询：POST /api/telegram/webhook + setMyCommands，/start /inbox /sent
+  /star /spam /noone /deleted /more /webmail /cancel；列表 inline 按钮翻页、
+  点开详情、TG 内回复（发件账号匹配被回复邮件收件域名，走现有 Resend
+  链路）。本 fork 无回收站，/deleted 列出 is_del 已删除邮件供查看、无恢复。
+- 安全：webhook 校验 x-telegram-bot-api-secret-token（setWebhook 时生成
+  secret 存 setting.tg_webhook_secret，前端只显示掩码）；非绑定 chat id
+  静默忽略不泄露；管理接口在 /setting/tg* 下走登录 + setting 权限
+  （不可放 /telegram 前缀，该前缀在 security exclude 内）。
+- 系统设置 TG 弹窗新增：三类推送开关、自动探测 Chat ID（getUpdates，
+  需在安装 webhook 前；也可手动填）、发测试消息、群发公告、安装/卸载
+  命令 webhook 与状态显示（bot 用户名、webhook 状态、最近错误）。

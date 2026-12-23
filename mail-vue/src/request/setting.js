@@ -23,3 +23,10 @@ export function deleteBackground() {
 export function setBlackList(params) {
     return http.put('/setting/setBlacklist', params)
 }
+// 红尘整合第 4 批：Telegram 管理员层
+export function tgStatus() { return http.get('/setting/tgStatus') }
+export function tgDetectChatId() { return http.post('/setting/tgDetectChatId') }
+export function tgTest() { return http.post('/setting/tgTest') }
+export function tgBroadcast(text) { return http.post('/setting/tgBroadcast', {text}) }
+export function tgInstallWebhook(origin) { return http.post('/setting/tgInstallWebhook', {origin}) }
+export function tgUninstallWebhook() { return http.post('/setting/tgUninstallWebhook') }

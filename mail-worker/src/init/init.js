@@ -111,6 +111,20 @@ const dbInit = {
 		} catch (e) {
 			console.warn(`sql skip:${e.message}`);
 		}
+		// 红尘整合第 4 批：TG 管理员层 setting 新列（逐列 ALTER，幂等）
+		for (const ddl of [
+			`ALTER TABLE setting ADD COLUMN tg_push_normal INTEGER NOT NULL DEFAULT 1;`,
+			`ALTER TABLE setting ADD COLUMN tg_push_noone INTEGER NOT NULL DEFAULT 1;`,
+			`ALTER TABLE setting ADD COLUMN tg_push_spam INTEGER NOT NULL DEFAULT 0;`,
+			`ALTER TABLE setting ADD COLUMN tg_webhook_secret TEXT NOT NULL DEFAULT '';`,
+			`ALTER TABLE setting ADD COLUMN tg_webhook_url TEXT NOT NULL DEFAULT '';`,
+		]) {
+			try {
+				await c.env.db.prepare(ddl).run();
+			} catch (e) {
+				console.warn(`sql skip:${e.message}`);
+			}
+		}
 		// 第三批：稍后提醒 + 安全评估（逐列 ALTER，重复执行失败跳过）
 		for (const ddl of [
 			`ALTER TABLE email ADD COLUMN snooze_until INTEGER;`,

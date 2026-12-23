@@ -69,6 +69,12 @@ export const setting = sqliteTable('setting', {
 	webhookUrl: text('webhook_url').default('').notNull(),
 	webhookStatus: integer('webhook_status').default(1).notNull(),
 	webhookRetry: integer('webhook_retry').default(0).notNull(),
-	webhookSecret: text('webhook_secret').default('').notNull()
+	webhookSecret: text('webhook_secret').default('').notNull(),
+	// 红尘整合第 4 批：TG 管理员层推送开关（1 开 / 0 关）与 webhook
+	tgPushNormal: integer('tg_push_normal').default(1).notNull(),
+	tgPushNoone: integer('tg_push_noone').default(1).notNull(),
+	tgPushSpam: integer('tg_push_spam').default(0).notNull(),
+	tgWebhookSecret: text('tg_webhook_secret').default('').notNull(),
+	tgWebhookUrl: text('tg_webhook_url').default('').notNull()
 });
 export default setting

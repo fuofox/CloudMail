@@ -33,3 +33,30 @@ app.put('/setting/setBlacklist', async (c) => {
 	return c.json(result.ok(setting));
 })
 
+
+// 红尘整合第 4 批：Telegram 管理员层管理接口
+import telegramService from '../service/telegram-service';
+
+app.get('/setting/tgStatus', async (c) => {
+	return c.json(result.ok(await telegramService.adminStatus(c)));
+});
+
+app.post('/setting/tgDetectChatId', async (c) => {
+	return c.json(result.ok(await telegramService.detectChatId(c)));
+});
+
+app.post('/setting/tgTest', async (c) => {
+	return c.json(result.ok(await telegramService.testSend(c)));
+});
+
+app.post('/setting/tgBroadcast', async (c) => {
+	return c.json(result.ok(await telegramService.broadcast(c, await c.req.json())));
+});
+
+app.post('/setting/tgInstallWebhook', async (c) => {
+	return c.json(result.ok(await telegramService.installWebhook(c, await c.req.json())));
+});
+
+app.post('/setting/tgUninstallWebhook', async (c) => {
+	return c.json(result.ok(await telegramService.uninstallWebhook(c)));
+});

@@ -1193,10 +1193,8 @@ const emailService = {
 
 		for (const emailRow of emailRowList) {
 
-			//转发到TG
-			if (tgBotStatus === settingConst.tgBotStatus.OPEN && tgChatId) {
-				await telegramService.sendEmailToBot(c, emailRow);
-			}
+			//转发到TG（分类开关在 sendEmailToBot 内判断）
+			await telegramService.sendEmailToBot(c, emailRow);
 
 			//转发到 Webhook
 			if (webhookStatus === settingConst.webhookStatus.OPEN && webhookUrl) {

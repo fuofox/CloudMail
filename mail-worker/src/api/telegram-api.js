@@ -8,3 +8,10 @@ app.get('/telegram/getEmail/:token', async (c) => {
 	return c.html(content)
 });
 
+
+// 红尘整合第 4 批：TG webhook（/telegram 前缀在 security exclude 内，靠 secret_token 校验）
+// 管理接口放在 /setting/tg* 下，走登录 + setting 权限，不可放在 /telegram 前缀下。
+app.post('/telegram/webhook', async (c) => {
+	const result = await telegramService.handleWebhook(c);
+	return c.json({ ok: result.ok }, result.status);
+});
