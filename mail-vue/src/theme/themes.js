@@ -1,4 +1,5 @@
-// Cloud Mail 主题系统：7 套可切换主题（后两套参考 prism-mail Editorial/Obsidian 设计手法）（UI 现代化改造）
+// Cloud Mail 主题系统：10 套可切换主题（纸面/Obsidian 参考 prism-mail 设计手法，MIT）
+// 纸面 Editorial、Obsidian、Notion 暖纸各有浅/深双版本；原 id 保持不变，升级不重置已选主题。
 // 主题通过 <html data-theme="..."> + CSS 变量生效，见 themes.css。
 // 选择持久化在 localStorage（key: cloud-mail-theme），刷新/重新登录后保持。
 
@@ -54,6 +55,20 @@ export const THEMES = [
     preview: { bg: '#f5f2eb', sidebar: '#efe9dc', surface: '#fffefc', accent: '#c84b31', line: '#ddd5c4', bar: '#c9bfa8' },
   },
   {
+    id: 'editorial-dark',
+    labelKey: 'themeEditorialDark',
+    dark: true,
+    metaColor: '#171512',
+    preview: { bg: '#171512', sidebar: '#1d1a16', surface: '#24211c', accent: '#e0704f', line: '#38322a', bar: '#4a4236' },
+  },
+  {
+    id: 'obsidian-light',
+    labelKey: 'themeObsidianLight',
+    dark: false,
+    metaColor: '#f4f4f6',
+    preview: { bg: '#f4f4f6', sidebar: '#ececf0', surface: '#ffffff', accent: '#12a150', line: '#e0e0e6', bar: '#c9c9d4' },
+  },
+  {
     id: 'obsidian',
     labelKey: 'themeObsidian',
     dark: true,
@@ -67,7 +82,21 @@ export const THEMES = [
     metaColor: '#fbfaf8',
     preview: { bg: '#fbfaf8', sidebar: '#f7f6f3', surface: '#ffffff', accent: '#d9730d', line: '#eceae4', bar: '#e3e0d8' },
   },
+  {
+    id: 'notion-dark',
+    labelKey: 'themeNotionDark',
+    dark: true,
+    metaColor: '#191919',
+    preview: { bg: '#191919', sidebar: '#202020', surface: '#2a2a2a', accent: '#e8912d', line: '#373737', bar: '#4a4a4a' },
+  },
 ]
+
+// 同家族浅/深配对：导航深色快捷切换在配对内互切
+export const THEME_PAIRS = {
+  editorial: 'editorial-dark', 'editorial-dark': 'editorial',
+  'obsidian-light': 'obsidian', obsidian: 'obsidian-light',
+  notion: 'notion-dark', 'notion-dark': 'notion',
+}
 
 export function systemPrefersDark() {
   try { return window.matchMedia('(prefers-color-scheme: dark)').matches } catch { return false }

@@ -66,9 +66,11 @@ body .compose-bar .iconify {
 }
 .choose-item .iconify { opacity: 1; color: var(--el-color-primary); }
 html[data-theme="notion"] .choose-item .iconify,
+html[data-theme="notion-dark"] .choose-item .iconify,
 html[data-theme="dark"] .choose-item .iconify { color: inherit; }
 .iconify.cm-star-on { color: var(--el-color-primary); opacity: 1; }
-html[data-theme="notion"] .iconify.cm-star-on { color: #d9a441; }
+html[data-theme="notion"] .iconify.cm-star-on,
+html[data-theme="notion-dark"] .iconify.cm-star-on { color: #d9a441; }
 
 /* ---------- 侧边栏：去色块感 ---------- */
 body .compose-bar { box-shadow: none !important; font-weight: 500; }
@@ -86,7 +88,8 @@ body .account-box .el-card.item:hover { background: var(--el-fill-color-light); 
 body .account-box .opt .iconify { color: var(--el-text-color-secondary); opacity: .75; }
 body .account-box .opt .iconify:hover { color: var(--el-text-color-primary); opacity: 1; }
 body .account-box .opt .iconify.cm-accent { color: var(--el-color-primary); opacity: 1; }
-html[data-theme="notion"] .account-box .opt .iconify.cm-accent { color: #d9730d; }
+html[data-theme="notion"] .account-box .opt .iconify.cm-accent,
+html[data-theme="notion-dark"] .account-box .opt .iconify.cm-accent { color: #e8912d; }
 
 /* ---------- 邮件列表：干净层级 ---------- */
 body .email-row {
@@ -103,6 +106,7 @@ body .email-row .unread {
   border-radius: 50% !important;
 }
 html[data-theme="notion"] .email-row .unread { background: #d9730d !important; }
+html[data-theme="notion-dark"] .email-row .unread { background: #e8912d !important; }
 body .header-actions .iconify { color: var(--el-text-color-secondary); }
 body .header-actions .iconify:hover { color: var(--el-text-color-primary); }
 

@@ -1,7 +1,8 @@
 /*
  * Cloud Mail 主题系统（UI 现代化改造）
- * 5 套主题全部走 CSS 变量：项目原有自定义变量 + Element Plus 变量。
- * 通过 <html data-theme="linear|gmail|dark|icloud|notion"> 切换，默认 linear。
+ * 全部主题走 CSS 变量：项目原有自定义变量 + Element Plus 变量。
+ * 通过 <html data-theme="..."> 切换（10 套：跟随系统解析为 linear/dark；
+ * 纸面 Editorial、Obsidian、Notion 暖纸各有浅/深双版），默认 linear。
  * 本文件必须在 style.css 与 element-plus dark css-vars 之后引入（见 main.js）。
  */
 
@@ -250,76 +251,176 @@ html[data-theme="obsidian"] .el-select-dropdown {
   backdrop-filter: blur(18px) saturate(1.3);
 }
 
-/* ---------- prism 借鉴元素：仅 Editorial / Obsidian 生效 ---------- */
+/* ================= 8. 纸面 Editorial 深色（深墨纸） ================= */
+html[data-theme="editorial-dark"] {
+  --cm-logo-end: #d97706;
+  --cm-radius: 6px; --cm-radius-lg: 10px;
+  --cm-shadow: 0 10px 30px rgba(0,0,0,.5);
+  --cm-serif: Georgia, "Songti SC", "STSong", "SimSun", serif;
+  --app-background: #171512;
+  --el-color-primary: #e0704f; --el-color-primary-dark-2: #eda183;
+  --el-color-primary-light-3: #c2573a; --el-color-primary-light-5: #9c4429;
+  --el-color-primary-light-7: #6e2f1c; --el-color-primary-light-8: #552415; --el-color-primary-light-9: #3d1a0f;
+  --el-bg-color: #1e1b17; --el-bg-color-page: #171512; --el-bg-color-overlay: #24211c;
+  --el-fill-color: #24211c; --el-fill-color-light: #201d18; --el-fill-color-lighter: #1a1713;
+  --el-fill-color-extra-light: #1d1a16; --el-fill-color-dark: #2e2a23; --el-fill-color-darker: #3a352c;
+  --el-fill-color-blank: #1e1b17;
+  --el-text-color-primary: #f0eadd; --el-text-color-regular: #d8d0bf;
+  --el-text-color-secondary: #a89e8a; --el-text-color-placeholder: #7d7462; --el-text-color-disabled: #554e40;
+  --el-border-color: #38322a; --el-border-color-light: #302b24; --el-border-color-lighter: #28241e;
+  --el-border-color-extra-light: #211e19; --el-border-color-dark: #4a4236; --el-border-color-darker: #5d5344;
+  --extra-light-fill: #1a1713; --settings-page-background: #171512; --light-ill: #201d18;
+  --light-border: #38322a; --aside-backgound: #1d1a16; --aside-menu-active-background: #2a2620;
+  --aside-text: #d8d0bf; --aside-hover-background: rgba(240,234,221,.05);
+  --compose-background: #f0eadd; --compose-text: #171512;
+  --loadding-background: rgba(0,0,0,.4); --dark-border: #4a4236; --base-fill: #24211c;
+  --regular-text-color: #bdb29c; --light-border-color: #302b24; --aside-right-border: 1px 0 0 #2c2822;
+  --choose-account-background: #3d1a0f; --email-scroll-content-color: rgba(240,234,221,.4);
+  --search-hit-background: #7a5c10; --email-hover-background: #1c1915;
+  --email-right-click-background: #1c1915; --form-desc-color: #a89e8a; --login-switch-color: #eda183;
+  --scrollbar-track-color: #5d5344; --base-border-color: #38322a; --secondary-text-color: #7d7462;
+  --message-block-color: rgba(36,33,28,.65);
+  --login-background: linear-gradient(160deg, #3d1a0f, #171512 65%);
+}
+
+/* ================= 9. Obsidian 浅色 ================= */
+html[data-theme="obsidian-light"] {
+  --cm-logo-end: #0ea5a4;
+  --cm-radius: 8px; --cm-radius-lg: 12px;
+  --cm-shadow: 0 1px 4px rgba(20,20,30,.08);
+  --app-background: #f4f4f6;
+  --el-color-primary: #12a150; --el-color-primary-dark-2: #0d7d3e;
+  --el-color-primary-light-3: #4cbc7d; --el-color-primary-light-5: #7fd1a3;
+  --el-color-primary-light-7: #b3e6c9; --el-color-primary-light-8: #cceedb; --el-color-primary-light-9: #e6f6ec;
+  --el-bg-color: #ffffff; --el-bg-color-page: #f4f4f6; --el-bg-color-overlay: #ffffff;
+  --el-fill-color: #ececf0; --el-fill-color-light: #f0f0f3; --el-fill-color-lighter: #f8f8fa;
+  --el-fill-color-extra-light: #fbfbfc; --el-fill-color-dark: #e0e0e6; --el-fill-color-darker: #c9c9d4;
+  --el-fill-color-blank: #ffffff;
+  --el-text-color-primary: #17171c; --el-text-color-regular: #3c3c44;
+  --el-text-color-secondary: #6e6e7a; --el-text-color-placeholder: #a3a3ae; --el-text-color-disabled: #c9c9d4;
+  --el-border-color: #e0e0e6; --el-border-color-light: #e8e8ee; --el-border-color-lighter: #f0f0f3;
+  --el-border-color-extra-light: #f4f4f6; --el-border-color-dark: #c9c9d4; --el-border-color-darker: #adadb9;
+  --extra-light-fill: #f8f8fa; --settings-page-background: #f4f4f6; --light-ill: #f0f0f3;
+  --light-border: #e0e0e6; --aside-backgound: #ececf0; --aside-menu-active-background: #ffffff;
+  --aside-text: #3c3c44; --aside-hover-background: rgba(23,23,28,.045);
+  --compose-background: #17171c; --compose-text: #ffffff;
+  --loadding-background: rgba(244,244,246,.85); --dark-border: #c9c9d4; --base-fill: #ececf0;
+  --regular-text-color: #55555f; --light-border-color: #e8e8ee; --aside-right-border: 1px 0 0 #e0e0e6;
+  --choose-account-background: #e6f6ec; --email-scroll-content-color: rgba(23,23,28,.42);
+  --search-hit-background: #ffe58f; --email-hover-background: #f8f8fa;
+  --email-right-click-background: #e6f6ec; --form-desc-color: #6e6e7a; --login-switch-color: #12a150;
+  --scrollbar-track-color: #c9c9d4; --base-border-color: #e0e0e6; --secondary-text-color: #a3a3ae;
+  --login-background: linear-gradient(160deg, #e6f6ec, #f4f4f6 60%, #ffffff);
+}
+
+/* ================= 10. Notion 暖纸深色 ================= */
+html[data-theme="notion-dark"] {
+  --cm-logo-end: #e8912d;
+  --cm-radius: 8px; --cm-radius-lg: 12px;
+  --cm-shadow: 0 10px 30px rgba(0,0,0,.5);
+  --app-background: #191919;
+  --el-color-primary: #e8912d; --el-color-primary-dark-2: #f0a856;
+  --el-color-primary-light-3: #c2731d; --el-color-primary-light-5: #995a16;
+  --el-color-primary-light-7: #6b3f0f; --el-color-primary-light-8: #52300c; --el-color-primary-light-9: #3a2209;
+  --el-bg-color: #202020; --el-bg-color-page: #191919; --el-bg-color-overlay: #2a2a2a;
+  --el-fill-color: #2a2a2a; --el-fill-color-light: #252525; --el-fill-color-lighter: #1f1f1f;
+  --el-fill-color-extra-light: #1c1c1c; --el-fill-color-dark: #333333; --el-fill-color-darker: #3f3f3f;
+  --el-fill-color-blank: #202020;
+  --el-text-color-primary: #eceae6; --el-text-color-regular: #d3d1cb;
+  --el-text-color-secondary: #a8a5a0; --el-text-color-placeholder: #787774; --el-text-color-disabled: #55534f;
+  --el-border-color: #373737; --el-border-color-light: #2f2f2f; --el-border-color-lighter: #2a2a2a;
+  --el-border-color-extra-light: #242424; --el-border-color-dark: #454545; --el-border-color-darker: #555555;
+  --extra-light-fill: #1f1f1f; --settings-page-background: #191919; --light-ill: #252525;
+  --light-border: #373737; --aside-backgound: #202020; --aside-menu-active-background: #2c2c2c;
+  --aside-text: #d3d1cb; --aside-hover-background: rgba(255,255,255,.05);
+  --compose-background: #eceae6; --compose-text: #191919;
+  --loadding-background: rgba(0,0,0,.4); --dark-border: #454545; --base-fill: #2a2a2a;
+  --regular-text-color: #b8b5b0; --light-border-color: #2f2f2f; --aside-right-border: 1px 0 0 #2c2c2c;
+  --choose-account-background: #3a2c14; --email-scroll-content-color: rgba(236,234,230,.4);
+  --search-hit-background: #7a5c10; --email-hover-background: #1f1f1f;
+  --email-right-click-background: #2a2113; --form-desc-color: #a8a5a0; --login-switch-color: #f0a856;
+  --scrollbar-track-color: #555555; --base-border-color: #373737; --secondary-text-color: #787774;
+  --message-block-color: rgba(42,42,42,.65);
+  --login-background: linear-gradient(160deg, #3a2c14, #191919 65%);
+}
+
+/* ---------- prism 借鉴元素：Editorial / Obsidian 浅深双版生效 ---------- */
 .cm-masthead, .cm-kbd { display: none; }
 
-html[data-theme="editorial"] .email-title,
-html[data-theme="editorial"] .cm-preview-subject,
-html[data-theme="editorial"] .cm-nav .title,
-html[data-theme="editorial"] h1, html[data-theme="editorial"] h2 {
+html[data-theme="editorial"], html[data-theme="editorial-dark"] .email-title,
+html[data-theme="editorial"], html[data-theme="editorial-dark"] .cm-preview-subject,
+html[data-theme="editorial"], html[data-theme="editorial-dark"] .cm-nav .title,
+html[data-theme="editorial"], html[data-theme="editorial-dark"] h1, html[data-theme="editorial"], html[data-theme="editorial-dark"] h2 {
   font-family: var(--cm-serif); letter-spacing: .01em;
 }
-html[data-theme="editorial"] .email-row,
-html[data-theme="obsidian"] .email-row { border-bottom: 1px solid var(--el-border-color-lighter); }
+html[data-theme="editorial"], html[data-theme="editorial-dark"] .email-row,
+html[data-theme="obsidian"], html[data-theme="obsidian-light"] .email-row { border-bottom: 1px solid var(--el-border-color-lighter); }
 
-html[data-theme="editorial"] .cm-masthead,
-html[data-theme="obsidian"] .cm-masthead {
+html[data-theme="editorial"], html[data-theme="editorial-dark"] .cm-masthead,
+html[data-theme="obsidian"], html[data-theme="obsidian-light"] .cm-masthead {
   display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
   padding: 10px 16px 8px; border-bottom: 2px solid var(--el-text-color-primary);
   font-size: 12px; letter-spacing: .08em; color: var(--el-text-color-secondary);
   white-space: nowrap; overflow: hidden;
 }
-html[data-theme="editorial"] .cm-masthead { font-family: var(--cm-serif); text-transform: uppercase; }
-html[data-theme="obsidian"] .cm-masthead { border-bottom: 1px solid var(--el-border-color); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+html[data-theme="editorial"], html[data-theme="editorial-dark"] .cm-masthead { font-family: var(--cm-serif); text-transform: uppercase; }
+html[data-theme="obsidian"], html[data-theme="obsidian-light"] .cm-masthead { border-bottom: 1px solid var(--el-border-color); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
 .cm-masthead-count { color: var(--el-color-primary); font-weight: 600; }
 
 /* 阅读区元信息表格化 */
-html[data-theme="editorial"] .address-meta,
-html[data-theme="obsidian"] .address-meta {
+html[data-theme="editorial"], html[data-theme="editorial-dark"] .address-meta,
+html[data-theme="obsidian"], html[data-theme="obsidian-light"] .address-meta {
   border: 1px solid var(--el-border-color); border-radius: var(--cm-radius);
   padding: 10px 14px; background: var(--el-fill-color-lighter);
 }
-html[data-theme="editorial"] .address-meta > div,
-html[data-theme="obsidian"] .address-meta > div {
+html[data-theme="editorial"], html[data-theme="editorial-dark"] .address-meta > div,
+html[data-theme="obsidian"], html[data-theme="obsidian-light"] .address-meta > div {
   display: flex; gap: 14px; padding: 5px 0; border-bottom: 1px dashed var(--el-border-color-light);
 }
-html[data-theme="editorial"] .address-meta > div:last-child,
-html[data-theme="obsidian"] .address-meta > div:last-child { border-bottom: none; }
-html[data-theme="editorial"] .address-meta .send-source,
-html[data-theme="editorial"] .address-meta .source,
-html[data-theme="obsidian"] .address-meta .send-source,
-html[data-theme="obsidian"] .address-meta .source {
+html[data-theme="editorial"], html[data-theme="editorial-dark"] .address-meta > div:last-child,
+html[data-theme="obsidian"], html[data-theme="obsidian-light"] .address-meta > div:last-child { border-bottom: none; }
+html[data-theme="editorial"], html[data-theme="editorial-dark"] .address-meta .send-source,
+html[data-theme="editorial"], html[data-theme="editorial-dark"] .address-meta .source,
+html[data-theme="obsidian"], html[data-theme="obsidian-light"] .address-meta .send-source,
+html[data-theme="obsidian"], html[data-theme="obsidian-light"] .address-meta .source {
   flex: 0 0 64px; font-size: 12px; letter-spacing: .06em; color: var(--el-text-color-secondary);
 }
 
 /* CODE / 标签芯片 */
-html[data-theme="editorial"] .email-row .code-tag,
-html[data-theme="obsidian"] .email-row .code-tag {
+html[data-theme="editorial"], html[data-theme="editorial-dark"] .email-row .code-tag,
+html[data-theme="obsidian"], html[data-theme="obsidian-light"] .email-row .code-tag {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 700;
   border: 1px solid var(--el-color-primary); color: var(--el-color-primary);
   background: var(--el-color-primary-light-9); border-radius: 4px; padding: 0 6px;
 }
-html[data-theme="editorial"] .cm-tag-chip,
-html[data-theme="obsidian"] .cm-tag-chip { border-radius: 999px; font-size: 11px; padding: 0 7px; }
-html[data-theme="editorial"] .cm-tag-chip::before,
-html[data-theme="obsidian"] .cm-tag-chip::before { content: "#"; opacity: .65; }
-html[data-theme="obsidian"] .cm-code-card {
+html[data-theme="editorial"], html[data-theme="editorial-dark"] .cm-tag-chip,
+html[data-theme="obsidian"], html[data-theme="obsidian-light"] .cm-tag-chip { border-radius: 999px; font-size: 11px; padding: 0 7px; }
+html[data-theme="editorial"], html[data-theme="editorial-dark"] .cm-tag-chip::before,
+html[data-theme="obsidian"], html[data-theme="obsidian-light"] .cm-tag-chip::before { content: "#"; opacity: .65; }
+html[data-theme="obsidian"], html[data-theme="obsidian-light"] .cm-code-card {
   background: rgba(62,207,142,.08); border: 1px solid rgba(62,207,142,.35);
 }
-html[data-theme="editorial"] .cm-code-card {
+html[data-theme="editorial"], html[data-theme="editorial-dark"] .cm-code-card {
   background: #faf0ec; border: 1px solid #f0c8bc;
 }
-html[data-theme="editorial"] .cm-code-value,
-html[data-theme="obsidian"] .cm-code-value {
+html[data-theme="editorial"], html[data-theme="editorial-dark"] .cm-code-value,
+html[data-theme="obsidian"], html[data-theme="obsidian-light"] .cm-code-value {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .12em;
 }
 
 /* 快捷键角标（样式预留，本批不绑全局快捷键） */
-html[data-theme="editorial"] .cm-kbd,
-html[data-theme="obsidian"] .cm-kbd {
+html[data-theme="editorial"], html[data-theme="editorial-dark"] .cm-kbd,
+html[data-theme="obsidian"], html[data-theme="obsidian-light"] .cm-kbd {
   display: inline-flex; align-items: center; justify-content: center;
   min-width: 18px; height: 18px; padding: 0 4px; margin-left: 8px;
   border: 1px solid currentColor; border-bottom-width: 2px; border-radius: 4px;
   font-size: 11px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   opacity: .75; line-height: 1;
+}
+
+html[data-theme="editorial-dark"] .cm-code-card {
+  background: rgba(224,112,79,.1); border: 1px solid rgba(224,112,79,.4);
+}
+html[data-theme="obsidian-light"] .cm-code-card {
+  background: #e6f6ec; border: 1px solid #b3e6c9;
 }

@@ -183,6 +183,7 @@ import {useOrganizeStore} from "@/store/organize.js";
 import {folderAdd, folderUpdate, folderDelete, tagAdd, tagUpdate, tagDelete} from "@/request/organize.js";
 import {useI18n} from "vue-i18n";
 import CmLogo from "@/components/logo/index.vue";
+import {THEME_PAIRS} from "@/theme/themes.js";
 
 const settingStore = useSettingStore();
 const uiStore = useUiStore();
@@ -239,7 +240,11 @@ function onAccountChange(value) {
 
 
 function toggleDark() {
-  if (uiStore.dark) {
+  // 纸面/Obsidian/Notion 同家族浅深互切；其余保持原逻辑（深色 Pro / 上次浅色）
+  const paired = THEME_PAIRS[uiStore.theme];
+  if (paired) {
+    uiStore.setTheme(paired);
+  } else if (uiStore.dark) {
     uiStore.setTheme(lastLightTheme || 'linear');
   } else {
     lastLightTheme = uiStore.theme === 'system' ? 'linear' : uiStore.theme;
