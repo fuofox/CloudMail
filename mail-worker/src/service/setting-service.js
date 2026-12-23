@@ -56,6 +56,17 @@ const settingService = {
 		settingRow.providers = providerService.parseProviders(settingRow.providers);
 		settingRow.aggregationEnabled = Number(settingRow.aggregationEnabled) === 1 ? 1 : 0;
 		settingRow.r2Domain = '';
+		// setting 表 100 列触顶：临时邮箱设置存 fork_setting 键值表，合并进缓存对象
+		settingRow.tempMailEnabled = 1;
+		settingRow.tempMailMax = 10;
+		try {
+			const { results } = await c.env.db.prepare(
+				`SELECT key, value FROM fork_setting WHERE key IN ('temp_mail_enabled','temp_mail_max')`).all();
+			for (const r of results || []) {
+				if (r.key === 'temp_mail_enabled') settingRow.tempMailEnabled = Number(r.value) === 1 ? 1 : 0;
+				if (r.key === 'temp_mail_max') settingRow.tempMailMax = Math.min(100, Math.max(1, Math.floor(Number(r.value)) || 10));
+			}
+		} catch { /* 表未建时用默认值 */ }
 		settingRow.version = constant.SETTING_VERSION;
 		await c.env.kv.put(KvConst.SETTING, JSON.stringify(settingRow));
 		return this.load(c, settingRow);
@@ -234,6 +245,22 @@ const settingService = {
 		if (params.aiSummaryEnabled !== undefined) {
 			params.aiSummaryEnabled = Number(params.aiSummaryEnabled) === 1 ? 1 : 0;
 		}
+		// AI/借鉴第二批：临时邮箱开关/上限归一化
+		if (params.tempMailEnabled !== undefined) {
+			params.tempMailEnabled = Number(params.tempMailEnabled) === 1 ? 1 : 0;
+		}
+		if (params.tempMailMax !== undefined) {
+			const n = Math.floor(Number(params.tempMailMax));
+			params.tempMailMax = Number.isFinite(n) ? Math.min(100, Math.max(1, n)) : 10;
+		}
+		// 临时邮箱设置写 fork_setting，不进 setting 表 update
+		const forkParams = {};
+		if (params.tempMailEnabled !== undefined) { forkParams.temp_mail_enabled = String(params.tempMailEnabled); delete params.tempMailEnabled; }
+		if (params.tempMailMax !== undefined) { forkParams.temp_mail_max = String(params.tempMailMax); delete params.tempMailMax; }
+		for (const [k, v] of Object.entries(forkParams)) {
+			await c.env.db.prepare(`CREATE TABLE IF NOT EXISTS fork_setting (key TEXT PRIMARY KEY, value TEXT NOT NULL DEFAULT '')`).run();
+			await c.env.db.prepare(`INSERT INTO fork_setting (key, value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value`).bind(k, v).run();
+		}
 
 		if (params.loginVerifyCount !== undefined && (!Number.isSafeInteger(params.loginVerifyCount) || params.loginVerifyCount < 1)) {
 			params.loginVerifyCount = 1;
@@ -393,6 +420,8 @@ const settingService = {
 			regKey: settingRow.regKey,
 			recycleDays: settingRow.recycleDays ?? 30,
 			aiSummaryEnabled: Number(settingRow.aiSummaryEnabled ?? 1) === 1 ? 1 : 0,
+			tempMailEnabled: Number(settingRow.tempMailEnabled ?? 1) === 1 ? 1 : 0,
+			tempMailMax: Number(settingRow.tempMailMax ?? 10),
 			imapGatewayDomain: settingRow.imapGatewayDomain || '',
 			regVerifyOpen: settingRow.regVerifyOpen,
 			addVerifyOpen: settingRow.addVerifyOpen,

@@ -365,12 +365,38 @@ const dbInit = {
 			`ALTER TABLE email ADD COLUMN ai_summary TEXT;`,
 			`ALTER TABLE email ADD COLUMN ai_summary_time TEXT;`,
 			`ALTER TABLE setting ADD COLUMN ai_summary_enabled INTEGER NOT NULL DEFAULT 1;`,
+			// AI/借鉴第二批：附件提取缓存列（setting 表 100 列触顶，临时邮箱设置存 fork_setting）
+			`ALTER TABLE attachments ADD COLUMN extracted_text TEXT;`,
+			`ALTER TABLE attachments ADD COLUMN extracted_at TEXT;`,
 		]) {
 			try {
 				await c.env.db.prepare(ddl).run();
 			} catch (e) {
 				console.warn(`sql skip:${e.message}`);
 			}
+		}
+	// AI/借鉴第二批：临时邮箱表（纯新增、幂等；email 全局唯一含历史保留期防抢注）
+		try {
+			await c.env.db.batch([
+				c.env.db.prepare(`CREATE TABLE IF NOT EXISTS temp_mailbox (
+					temp_id INTEGER PRIMARY KEY AUTOINCREMENT,
+					user_id INTEGER NOT NULL,
+					email TEXT NOT NULL,
+					domain TEXT NOT NULL,
+					prefix TEXT NOT NULL,
+					status TEXT NOT NULL DEFAULT 'active',
+					expire_at INTEGER NOT NULL,
+					reserve_until INTEGER NOT NULL DEFAULT 0,
+					receive_count INTEGER NOT NULL DEFAULT 0,
+					last_receive TEXT,
+					create_time DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL
+				)`),
+				c.env.db.prepare(`CREATE UNIQUE INDEX IF NOT EXISTS uniq_temp_mail_email ON temp_mailbox(email COLLATE NOCASE)`),
+				c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_temp_mail_user ON temp_mailbox(user_id, status, expire_at)`),
+				c.env.db.prepare(`CREATE TABLE IF NOT EXISTS fork_setting (key TEXT PRIMARY KEY, value TEXT NOT NULL DEFAULT '')`),
+			]);
+		} catch (e) {
+			console.warn(`sql skip:${e.message}`);
 		}
 	// 第三批：稍后提醒 + 安全评估（逐列 ALTER，重复执行失败跳过）
 		for (const ddl of [

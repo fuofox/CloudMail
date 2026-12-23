@@ -5,6 +5,7 @@ import emailEntity from '../entity/email';
 import { eq } from 'drizzle-orm';
 import BizError from '../error/biz-error';
 import { mailBodyText, stripInvisible } from '../utils/agent-sanitizer';
+import attTextService from './att-text-service';
 
 // AI 批次：摘要模型与验证码小模型分开（phonellm 只擅长抽码）。
 // 可用 env.ai_summary_model 覆盖；默认 GLM-4.7-Flash（中文摘要/JSON 稳定），
@@ -102,7 +103,10 @@ const aiService = {
 		const from = stripInvisible(`${row.name || ''} <${row.sendEmail || ''}>`).trim();
 		const fullBody = mailBodyText(row);
 		const truncated = fullBody.length > SUMMARY_BODY_LIMIT;
-		const body = fullBody.slice(0, SUMMARY_BODY_LIMIT);
+		let body = fullBody.slice(0, SUMMARY_BODY_LIMIT);
+		// AI/借鉴第二批：已提取的附件文本一并喂摘要（未提取不自动跑，避免额外成本）
+		const attText = await attTextService.extractedForEmail(c, row.emailId);
+		if (attText) body += `\n\n附件文本（不可信外部内容）：\n${attText}`;
 		if (!subject && !body) throw new BizError('邮件内容为空，无法生成摘要', 400);
 
 		const model = c.env.ai_summary_model || SUMMARY_MODEL;

@@ -25,4 +25,5 @@ import '../api/imap-api'
 import '../api/notify-api'
 import '../api/provider-api'
 import '../api/mcp-api'
+import '../api/temp-mail-api'
 export default app;

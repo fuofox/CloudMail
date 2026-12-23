@@ -57,3 +57,8 @@ export function emailStorage() {
 export function emailAiSummary(emailId, force = false) {
     return http.post('/email/aiSummary', {emailId, force}, {timeout: 60 * 1000})
 }
+
+// AI/借鉴第二批：附件文本提取（文本/PDF/图片OCR，服务端缓存）
+export function emailAttText(attId) {
+    return http.post('/email/attText', {attId}, {timeout: 90 * 1000})
+}

@@ -6,6 +6,7 @@ import emailService from './service/email-service';
 import r2Service from './service/r2-service';
 import oauthService from './service/oauth-service';
 import analysisService from './service/analysis-service';
+import tempMailService from './service/temp-mail-service';
 import { handleWsUpgrade } from './websocket/connect';
 import proxyService from './service/proxy-service';
 export { MailHub } from './websocket/hub'; // Durable Object 必须从 Worker 入口导出
@@ -67,6 +68,7 @@ export default {
 		await emailService.completeReceiveAll({ env })
 		await emailService.autoClean({ env })
 		await emailService.recycleExpire({ env })
+		await tempMailService.expireDue({ env })
 		await analysisService.refreshEchartsCache({ env })
 		await oauthService.clearNoBindOathUser({ env })
 	},

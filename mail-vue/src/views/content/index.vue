@@ -243,6 +243,7 @@
                 <div class="att-size">{{ formatBytes(att.size) }}</div>
                 <div class="opt-icon att-icon">
                   <Icon v-if="isImage(att.filename)" icon="lucide:eye" width="22" height="22" @click="showImage(att.key)"/>
+                  <Icon icon="lucide:file-text" width="22" height="22" :title="$t('attExtract')" @click="extractAtt(att)"/>
                   <a :href="cvtR2Url(att.key)" download>
                     <Icon icon="lucide:download" width="22" height="22"/>
                   </a>
@@ -259,6 +260,15 @@
         show-progress
         @close="showPreview = false"
     />
+    <el-dialog v-model="attTextShow" :title="attTextTitle" width="min(680px, 92vw)">
+      <div v-if="attTextLoading" class="cm-att-text-loading">{{ $t('attExtracting') }}</div>
+      <pre v-else class="cm-att-text">{{ attText }}</pre>
+      <template #footer>
+        <span class="cm-att-text-note">{{ $t('attExtractNote') }}</span>
+        <el-button @click="copyText(attText)" :disabled="!attText">{{ $t('copy') }}</el-button>
+        <el-button type="primary" @click="attTextShow = false">{{ $t('confirm') }}</el-button>
+      </template>
+    </el-dialog>
     <snoozePicker ref="snoozePickerRef" @pick="onSnoozePick" />
   </div>
 </template>
@@ -267,7 +277,7 @@ import ShadowHtml from '@/components/shadow-html/index.vue'
 import {computed, reactive, ref, watch, onMounted, onUnmounted, nextTick} from "vue";
 import {useRouter} from 'vue-router'
 import {ElMessage, ElMessageBox} from 'element-plus'
-import {emailDelete, emailRead, emailUnread, emailMove, emailSnooze, recycleRestore, recycleDelete, emailAiSummary} from "@/request/email.js";
+import {emailDelete, emailRead, emailUnread, emailMove, emailSnooze, recycleRestore, recycleDelete, emailAiSummary, emailAttText} from "@/request/email.js";
 import {extractVerifyLink} from "@/utils/verify-link.js";
 import snoozePicker from "@/components/snooze-picker/index.vue";
 import contactHistory from "@/components/contact-history/index.vue";
@@ -433,11 +443,11 @@ function onSnoozePick(until) {
     if (emailStore.detailMap[emailId]) emailStore.detailMap[emailId].snoozeUntil = until
     ElMessage({message: t(until ? 'snoozedMsg' : 'snoozeCancelledMsg'), type: 'success', plain: true})
     if (until && emailStore.contentData.source === 'email') {
-      emailStore.deleteIds = [emailId]
+      emailStore.markDeleted([emailId]);
       handleBack()
     }
     if (!until && emailStore.contentData.source === 'snoozed') {
-      emailStore.deleteIds = [emailId]
+      emailStore.markDeleted([emailId]);
       handleBack()
     }
   })
@@ -449,7 +459,7 @@ function moveCurrent(folder) {
     email.value.folder = folder
     if (emailStore.detailMap[emailId]) emailStore.detailMap[emailId].folder = folder
     ElMessage({message: t(folder === 1 ? 'archivedMsg' : folder === 2 ? 'spamMsg' : 'inboxMsg'), type: 'success', plain: true})
-    if (emailStore.contentData.source !== 'star') emailStore.deleteIds = [emailId]
+    if (emailStore.contentData.source !== 'star') emailStore.markDeleted([emailId]);
     handleBack()
   })
 }
@@ -461,7 +471,7 @@ function moveCurrentToFolder(customFolderId) {
     email.value.customFolderId = customFolderId
     email.value.folder = 0
     ElMessage({message: t('movedToFolderMsg'), type: 'success', plain: true})
-    if (!['star', 'tag'].includes(emailStore.contentData.source)) emailStore.deleteIds = [emailId]
+    if (!['star', 'tag'].includes(emailStore.contentData.source)) emailStore.markDeleted([emailId]);
     organizeStore.refresh()
     handleBack()
   })
@@ -569,6 +579,7 @@ onMounted(() => {
   document.addEventListener('fullscreenchange', onFullscreenChange)
   tryMarkRead()
   window.addEventListener('keydown', handleKeyDown);
+  window.addEventListener('cm-shortcut', onShortcutAction);
   senderResizeObserver = new ResizeObserver(() => updateSenderWrap())
   if (sendNameRef.value) senderResizeObserver.observe(sendNameRef.value)
   nextTick(updateSenderWrap)
@@ -579,6 +590,7 @@ onUnmounted(() => {
   emailStore.contentData.showUnread = false;
   readRequesting = false
   window.removeEventListener('keydown', handleKeyDown);
+  window.removeEventListener('cm-shortcut', onShortcutAction);
   senderResizeObserver?.disconnect()
 })
 
@@ -597,6 +609,35 @@ function openReply() {
 
 function openForward() {
   uiStore.writerRef.openForward(email.value)
+}
+
+// AI/借鉴第二批：全局快捷键 R 回复 / F 转发 / E 归档（命令面板派发，输入时已拦截）
+function onShortcutAction(e) {
+  if (!email.value?.emailId) return
+  if (e.detail === 'reply') openReply()
+  else if (e.detail === 'forward') openForward()
+  else if (e.detail === 'archive' && Number(email.value.type) === 0) moveCurrent(1)
+}
+
+// AI/借鉴第二批：附件文本提取（结果弹窗可复制；提取后重新生成 AI 摘要会包含附件要点）
+const attTextShow = ref(false)
+const attTextLoading = ref(false)
+const attText = ref('')
+const attTextTitle = ref('')
+async function extractAtt(att) {
+  attTextTitle.value = att.filename || t('attExtract')
+  attText.value = ''
+  attTextShow.value = true
+  attTextLoading.value = true
+  try {
+    const data = await emailAttText(att.attId)
+    attText.value = data.text || ''
+  } catch (e) {
+    attTextShow.value = false
+    ElMessage({message: e?.message || t('attExtractFailed'), type: 'warning', plain: true})
+  } finally {
+    attTextLoading.value = false
+  }
 }
 
 function toMessage(message) {
@@ -665,7 +706,7 @@ const handleBack = () => {
 const handleRecycleRestore = () => {
   recycleRestore([email.value.emailId]).then(() => {
     ElMessage({message: t('recycleRestored'), type: 'success', plain: true})
-    emailStore.deleteIds = [email.value.emailId]
+    emailStore.markDeleted([email.value.emailId]);
     handleBack()
   })
 }
@@ -676,34 +717,20 @@ const handleDelete = () => {
     cancelButtonText: t('cancel'),
     type: 'warning'
   }).then(() => {
-    if (emailStore.contentData.delType === 'recycle') {
-      recycleDelete(email.value.emailId).then(() => {
-        ElMessage({message: t('delSuccessMsg'), type: 'success', plain: true})
-        emailStore.deleteIds = [email.value.emailId]
-      })
-    } else if (emailStore.contentData.delType === 'logic') {
-      emailDelete(email.value.emailId).then(() => {
-        ElMessage({
-          message: t('delSuccessMsg'),
-          type: 'success',
-          plain: true,
-        })
-        emailStore.deleteIds = [email.value.emailId]
-      })
-    } else  {
-
-      allEmailDelete(email.value.emailId).then(() => {
-        ElMessage({
-          message: t('delSuccessMsg'),
-          type: 'success',
-          plain: true,
-        })
-        emailStore.deleteIds = [email.value.emailId]
-      })
-    }
-
+    const emailId = email.value.emailId
+    const delType = emailStore.contentData.delType
+    // 乐观更新：立即从各列表移除并关闭阅读栏，请求失败时广播刷新恢复
+    emailStore.markDeleted([emailId])
     handleBack()
-  })
+    const req = delType === 'recycle' ? recycleDelete(emailId)
+      : delType === 'logic' ? emailDelete(emailId)
+      : allEmailDelete(emailId)
+    req.then(() => {
+      ElMessage({message: t('delSuccessMsg'), type: 'success', plain: true})
+    }).catch(() => {
+      window.dispatchEvent(new CustomEvent('cm-refresh-list'))
+    })
+  }).catch(() => {})
 }
 </script>
 <style scoped lang="scss">
@@ -1013,4 +1040,9 @@ const handleDelete = () => {
 .cm-ai-section { margin-top: 8px; }
 .cm-ai-section-title { font-weight: 600; font-size: 12.5px; opacity: .8; }
 .cm-ai-section ul { margin: 2px 0 0; padding-left: 18px; }
+/* AI/借鉴第二批：附件提取弹窗 */
+.cm-att-text { max-height: 55vh; overflow: auto; white-space: pre-wrap; word-break: break-word;
+  font-size: 13px; line-height: 1.7; margin: 0; font-family: inherit; }
+.cm-att-text-loading { padding: 36px; text-align: center; color: var(--regular-text-color); }
+.cm-att-text-note { float: left; font-size: 12px; color: var(--regular-text-color); line-height: 32px; }
 </style>

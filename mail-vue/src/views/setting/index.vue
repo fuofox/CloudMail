@@ -44,6 +44,7 @@
     <ImapCard/>
     <McpCard/>
     <TgCard/>
+    <TempMailCard/>
     <div class="language">
       <div class="title">{{$t('language')}}</div>
       <div class="language-row setting-row">
@@ -108,6 +109,7 @@ import {formatBytes} from "@/utils/file-utils.js";
 import ImapCard from "@/views/setting/imap-card.vue";
 import TgCard from "@/views/setting/tg-card.vue";
 import McpCard from "@/views/setting/mcp-card.vue";
+import TempMailCard from "@/views/setting/temp-mail-card.vue";
 
 const { t } = useI18n()
 const accountStore = useAccountStore()

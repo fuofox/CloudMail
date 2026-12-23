@@ -35,6 +35,13 @@ export const useEmailStore = defineStore('email', {
         pick: ['contentData'],
     },
     actions: {
+        // 删除/移出列表通知：带时间戳确保相同 ids 也能触发各列表 watcher 即时移除
+        markDeleted(ids) {
+            const list = (Array.isArray(ids) ? ids : [ids]).map(Number).filter(Boolean)
+            if (!list.length) return
+            for (const id of list) delete this.detailMap[id]
+            this.deleteIds = {ids: list, ts: Date.now()}
+        },
         setListOrder(order) {
             this.listOrder = order === 'asc' ? 'asc' : 'desc'
             localStorage.setItem('cloud-mail-list-order', this.listOrder)

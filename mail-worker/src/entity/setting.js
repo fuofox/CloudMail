@@ -106,5 +106,7 @@ export const setting = sqliteTable('setting', {
 	aggregationEnabled: integer('aggregation_enabled').default(0).notNull(),
 	// AI 批次：AI 摘要开关（1 开默认 / 0 关；手动触发不自动跑，控制 Workers AI 成本）
 	aiSummaryEnabled: integer('ai_summary_enabled').default(1).notNull()
+	// 注意：setting 表已达 100 列上限（D1 ALTER 报错 too many columns），
+	// 后续新设置一律存 fork_setting 键值表（见 setting-service），不要再加列。
 });
 export default setting

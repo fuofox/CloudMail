@@ -702,3 +702,42 @@ Editorial 纸面刊物风与 Obsidian 深色设计手法引入第 6、7 套主�
 - 验证（2026-12-23 已部署，Worker Version `f3c90b77`）：前端构建成功，
   9 个 `mail.*` 入口 `/login` 全部 200，MCP 未授权仍 401；
   未在 Jeremy 浏览器实测视觉。
+
+## AI/借鉴第二批：命令面板/快捷键 + 临时邮箱 + 附件提取（2026-12-23）
+
+借鉴 ashvvvvv/prism-mail（MIT）的命令面板、临时邮箱 TTL、附件文本提取思路，原创实现。
+部署前已备份 D1 到 `backups/d1-before-ai-batch2-20261223.sql`（本地不提交）；
+forkDB() 纯新增迁移（`temp_mailbox`、`fork_setting` 两表，`attachments.extracted_text/extracted_at` 列），
+SETTING_VERSION 308。**重要教训：setting 表已达 100 列上限，D1 ALTER 报
+`too many columns`，后续新设置一律存 `fork_setting` 键值表，不要再给 setting 加列**
+（本批临时邮箱开关/上限即存 fork_setting，setting-service refresh 合并、set 拦截写入）。
+
+- **⌘K 命令面板 + 全局快捷键**：`components/command-palette` 全局挂载。
+  ⌘K/Ctrl+K 打开面板：输入 ≥2 字跨账号搜邮件（结果回车打开阅读），命令含
+  写信/回复/转发/归档、跳转各列表与文件夹/标签/设置、切换邮箱（全部收取/单账号）、
+  切换 11 主题；↑↓ 选择、回车执行、esc 关闭。全局快捷键 C 写信、R 回复、F 转发、
+  E 归档、j/k 上下封、/ 聚焦顶部搜索、? 快捷键帮助弹窗；输入框/写信编辑/弹窗打开时
+  不触发（⌘K 除外）。按钮 C/R/F 角标与实际绑定一致。
+- **临时邮箱 TTL**：个人设置「临时邮箱」卡片自助开通（选域名、随机/自定义前缀、
+  1h/1d/7d/30d），到期自动停用（cron 每小时 + 列表/收信时懒过期），可提前停用/续期。
+  有效期内收信进主人收件箱并自动打「临时」标签（不占正式账号名额）；过期/停用地址
+  来信进无人收件（noRecipient 关闭时拒收，与未知地址一致）。历史地址保留 30 天
+  防抢注（他人不可注册，主人可续期恢复；保留期过后可回收）。与正式账号地址冲突拒绝；
+  非管理员受角色可用域名限制。管理员在邮箱设置 → 安全登录 → Workers AI 卡片可开关
+  （默认开）与设每用户有效上限（默认 10，存 fork_setting）。
+  接口 `/temp-mail/list|add|disable|renew` 登录即可、userId 取登录态。
+- **附件文本提取**：阅读区附件行新增提取按钮，弹窗显示文本可复制，结果缓存
+  `attachments.extracted_text`。文本类（txt/md/csv/json/log 等，含 GBK 兜底）直接解码；
+  PDF 基础提取（FlateDecode 流解压 + Tj/TJ 文本算子，扫描版无文本层会明确报错）；
+  图片走 Workers AI 视觉模型 OCR（`env.ai_ocr_model` 可覆盖，失败明确报错降级）。
+  上限 5MB / 6 万字防超时。提取后重新生成 AI 摘要会包含附件文本要点
+  （未提取不自动跑，避免额外成本）。接口 `POST /email/attText` 仅本人附件（管理员可提取全部）。
+- **删除即时移除修复**（同批）：删除/右键删/批量删改为乐观更新——确认后立即从各列表
+  移除并关闭阅读栏，请求失败广播刷新恢复；`emailStore.markDeleted` 带时间戳确保
+  相同 ids 也触发 watcher，列表移除改为倒序 splice + 总数同步 + 清详情缓存。
+- 验证（2026-12-23 已部署）：9 个 `mail.*` 入口全部 200、双 cron 在；
+  websiteConfig 正常（含 tempMailEnabled/tempMailMax）；未登录 temp-mail/attText 401；
+  管理员登录实测临时邮箱开通/停用/续期/再停用全流程、垃圾箱/回收站/收件箱列表 200；
+  造 txt/PDF 测试附件实测提取 200（中文文本、PDF 文本层）、二次命中缓存，测试数据已清理。
+  图片 OCR 未实测（无现成图片附件，模型不可用时会明确报错）。
+  未在 Jeremy 浏览器实测命令面板/快捷键视觉与交互。

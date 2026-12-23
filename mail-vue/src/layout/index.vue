@@ -20,6 +20,7 @@
     </el-container>
   </el-container>
   <writer ref="writerRef" />
+  <CommandPalette />
 </template>
 
 <script setup>
@@ -30,6 +31,7 @@ import { ref, onMounted, onBeforeUnmount } from 'vue'
 import {useUiStore} from "@/store/ui.js";
 import writer from '@/layout/write/index.vue'
 import ResizeHandle from '@/components/resize-handle/index.vue'
+import CommandPalette from '@/components/command-palette/index.vue'
 
 const uiStore = useUiStore();
 const writerRef = ref({})

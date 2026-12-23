@@ -522,6 +522,25 @@ onMounted(() => {
 onUnmounted(() => {
   clearInterval(timer)
   containerObserver?.disconnect()
+  window.removeEventListener('cm-shortcut', onShortcutNav)
+  window.removeEventListener('cm-refresh-list', refreshList)
+})
+
+// AI/借鉴第二批：j/k 上下封（命令面板快捷键派发；仅当前可见列表响应——以 offsetParent 判断）
+function onShortcutNav(e) {
+  if (e.detail !== 'next' && e.detail !== 'prev') return
+  if (!containerRef.value || containerRef.value.offsetParent === null) return
+  const rows = list.value.filter(item => item.emailId)
+  if (!rows.length) return
+  const curId = emailStore.contentData.email?.emailId
+  let idx = rows.findIndex(item => item.emailId === curId)
+  idx = idx < 0 ? 0 : Math.min(rows.length - 1, Math.max(0, idx + (e.detail === 'next' ? 1 : -1)))
+  const target = rows[idx]
+  if (target && target.emailId !== curId) emit('jump', target)
+}
+onMounted(() => {
+  window.addEventListener('cm-shortcut', onShortcutNav)
+  window.addEventListener('cm-refresh-list', refreshList)
 })
 
 getEmailList()
@@ -611,10 +630,9 @@ watch(
 );
 
 
-watch(() => emailStore.deleteIds, () => {
-  if (emailStore.deleteIds) {
-    deleteEmail(emailStore.deleteIds)
-  }
+watch(() => emailStore.deleteIds, (val) => {
+  const ids = Array.isArray(val) ? val : val?.ids
+  if (ids?.length) deleteEmail(ids)
 })
 
 watch(() => emailStore.cancelStarEmailId, () => {
@@ -904,14 +922,11 @@ function rightDelete(emailId) {
     cancelButtonText: t('cancel'),
     type: 'warning'
   }).then(() => {
+    // 乐观更新：确认后立即从列表移除，失败再刷新恢复
+    emailStore.markDeleted([emailId]);
     props.emailDelete([emailId]).then(() => {
-      ElMessage({
-        message: t('delSuccessMsg'),
-        type: 'success',
-        plain: true
-      })
-      emailStore.deleteIds = [emailId];
-    })
+      ElMessage({message: t('delSuccessMsg'), type: 'success', plain: true})
+    }).catch(() => refreshList())
   }).catch(() => {})
 }
 
@@ -1014,26 +1029,25 @@ function handleDelete() {
     }
 
     const emailIds = getSelectedMailsIds();
+    emailStore.markDeleted(emailIds);
     props.emailDelete(emailIds).then(() => {
-      ElMessage({
-        message: t('delSuccessMsg'),
-        type: 'success',
-        plain: true
-      })
-      emailStore.deleteIds = emailIds;
-    })
+      ElMessage({message: t('delSuccessMsg'), type: 'success', plain: true})
+    }).catch(() => refreshList())
   })
 }
 
 function deleteEmail(emailIds) {
-  emailIds.forEach(emailId => {
-    emailList.forEach((item, index) => {
-      if (emailId === item.emailId) {
-        emailList.splice(index, 1);
-      }
-    })
-  })
-  if (emailList.length < queryParam.size && !noLoading.value) {
+  const ids = new Set((Array.isArray(emailIds) ? emailIds : [emailIds]).map(Number))
+  let removed = 0
+  for (let i = emailList.length - 1; i >= 0; i--) {
+    if (ids.has(emailList[i].emailId)) { emailList.splice(i, 1); removed++ }
+  }
+  if (removed) total.value = Math.max(0, total.value - removed)
+  if (ids.has(emailStore.contentData.email?.emailId)) {
+    emailStore.splitOpen = false
+    emailStore.contentData.email = null
+  }
+  if (removed && emailList.length < queryParam.size && !noLoading.value) {
     getEmailList()
   }
 }

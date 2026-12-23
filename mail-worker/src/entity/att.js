@@ -17,5 +17,8 @@ export const  att = sqliteTable('attachments', {
 	contentId: text('content_id'),
 	encoding: text('encoding'),
 	createTime: text('create_time').default(sql`CURRENT_TIMESTAMP`).notNull(),
+	// AI/借鉴第二批：附件文本提取缓存
+	extractedText: text('extracted_text'),
+	extractedAt: text('extracted_at'),
 });
 

@@ -4,6 +4,7 @@ import result from '../model/result';
 import userContext from '../security/user-context';
 import attService from '../service/att-service';
 import aiService from '../service/ai-service';
+import attTextService from '../service/att-text-service';
 import settingService from '../service/setting-service';
 import orm from '../entity/orm';
 import emailEntity from '../entity/email';
@@ -114,5 +115,16 @@ app.post('/email/aiSummary', async (c) => {
 	).get();
 	if (!row) throw new BizError('邮件不存在或不属于当前用户', 404);
 	const data = await aiService.summarize(c, row, { force: !!body.force });
+	return c.json(result.ok(data));
+})
+
+// AI/借鉴第二批：附件文本提取（文本/PDF/图片OCR，结果缓存；仅本人附件，管理员可提取全部邮件附件）
+app.post('/email/attText', async (c) => {
+	const body = await c.req.json().catch(() => ({}));
+	const attId = Number(body.attId);
+	if (!attId) throw new BizError('attId 无效', 400);
+	const user = userContext.getUser(c);
+	const isAdmin = !!(user?.email && c.env.admin && user.email === c.env.admin);
+	const data = await attTextService.extract(c, attId, userContext.getUserId(c), isAdmin);
 	return c.json(result.ok(data));
 })
