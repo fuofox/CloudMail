@@ -106,7 +106,9 @@
                     <Icon :icon="authExpanded ? 'lucide:chevron-up' : 'lucide:chevron-down'" width="13" height="13"/>
                   </span>
                 </div>
-                <div class="cm-sender-head-mail">&lt;{{ email.sendEmail }}&gt;</div>
+                <div class="cm-sender-head-mail">&lt;{{ email.sendEmail }}&gt;
+                  <el-tag v-if="email.type === 1 && email.sendProvider" size="small" disable-transitions style="margin-left: 6px">{{ $t('sendVia', {provider: providerLabel(email.sendProvider)}) }}</el-tag>
+                </div>
               </div>
               <div class="cm-sender-actions" v-if="email.sendEmail">
                 <button type="button" class="cm-sender-action" @click="historyRef?.open(email.sendEmail, email.name)">
@@ -281,6 +283,9 @@ const email = computed(() => emailStore.contentData.email || {
 
 const ccText = computed(() => formateReceive(email.value.cc))
 const senderInitial = computed(() => String(email.value.name || email.value.sendEmail || '?').trim().charAt(0).toUpperCase() || '?')
+function providerLabel(key) {
+  return {resend: 'Resend', plunk: 'Plunk', ahasend: 'AhaSend', cloudflare: 'Cloudflare', internal: '站内'}[key] || key
+}
 const hasRemoteImages = computed(() => /<img[^>]+src\s*=\s*["'](https?:|\/proxy\?)/i.test(email.value.content || ''))
 const displayHtml = computed(() => {
   const html = formatImage(email.value.content)

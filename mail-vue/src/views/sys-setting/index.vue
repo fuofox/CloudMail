@@ -197,18 +197,17 @@
                 </div>
               </div>
               <div class="setting-item">
-                <div><span>{{ setting.hasCfEmail ? $t('cloudflareEmailSending') : $t('resendToken') }}</span></div>
-                <div v-if="setting.hasCfEmail">
-                  <span>{{ $t('enabled') }}</span>
+                <div>
+                  <span>{{ $t('sendProviders') }}</span>
+                  <el-tooltip effect="dark" :content="$t('sendProvidersDesc')">
+                    <Icon class="warning" icon="fe:warning" width="18" height="18"/>
+                  </el-tooltip>
                 </div>
-                <div v-else>
-                  <el-button class="opt-button" style="margin-top: 0" @click="openResendList" size="small"
+                <div class="forward">
+                  <span>{{ setting.aggregationEnabled === 1 ? $t('aggregationOn') : $t('aggregationOff') }}</span>
+                  <el-button class="opt-button" style="margin-top: 0" @click="providerSettingRef?.open()" size="small"
                              type="primary">
-                    <Icon icon="ic:round-list" width="18" height="18"/>
-                  </el-button>
-                  <el-button class="opt-button" style="margin-top: 0" @click="openResendForm" size="small"
-                             type="primary">
-                    <Icon icon="material-symbols:add-rounded" width="16" height="16"/>
+                    <Icon icon="lucide:settings" width="16" height="16"/>
                   </el-button>
                 </div>
               </div>
@@ -529,20 +528,7 @@
           <el-button type="primary" :loading="settingLoading" @click="saveTitle">{{ $t('save') }}</el-button>
         </form>
       </el-dialog>
-      <el-dialog v-model="resendTokenFormShow" :title="$t('resendToken')" width="340" @closed="cleanResendTokenForm">
-        <form @submit.prevent>
-          <el-select style="margin-bottom: 15px" v-model="resendTokenForm.domain" placeholder="Select">
-            <el-option
-                v-for="item in settingStore.domainList"
-                :key="item"
-                :label="item"
-                :value="item"
-            />
-          </el-select>
-          <el-input type="text" :placeholder="$t('addResendTokenDesc')" v-model="resendTokenForm.token" @keyup.enter="saveResendToken"/>
-          <el-button type="primary" :loading="settingLoading" @click="saveResendToken">{{ $t('save') }}</el-button>
-        </form>
-      </el-dialog>
+      <ProviderSetting ref="providerSettingRef" @changed="onProvidersChanged"/>
       <el-dialog v-model="turnstileShow" :title="$t('addTurnstileSecret')" width="340"
                  @closed="turnstileForm.secretKey = '';turnstileForm.siteKey = ''">
         <form @submit.prevent>
@@ -786,14 +772,6 @@ Authorization: &lt;secret&gt;</pre>
             </el-button>
           </div>
         </template>
-      </el-dialog>
-      <el-dialog class="resend-table" v-model="showResendList" :title="$t('resendTokenList')">
-        <el-table :data="resendList">
-          <el-table-column :min-width="emailColumnWidth" property="key" :label="$t('domain')"
-                           :show-overflow-tooltip="true"/>
-          <el-table-column :width="tokenColumnWidth" property="value" label="Token" fixed="right"
-                           :show-overflow-tooltip="true"/>
-        </el-table>
       </el-dialog>
       <el-dialog v-model="regVerifyCountShow" :title="$t('rulesVerifyTitle',{count: regVerifyCount})"
                  @closed="regVerifyCount = setting.regVerifyCount">
@@ -1053,6 +1031,7 @@ import {debounce} from 'lodash-es'
 import {isDomain, isEmail, isIpUrl} from "@/utils/verify-utils.js";
 import loading from "@/components/loading/index.vue";
 import ThemeSelector from "@/components/theme-selector/index.vue";
+import ProviderSetting from "@/views/sys-setting/provider-setting.vue";
 import {getTextWidth} from "@/utils/text.js";
 import {fileToBase64} from "@/utils/file-utils.js"
 import {useI18n} from 'vue-i18n';
@@ -1092,7 +1071,7 @@ const settingSearch = ref('')
 const settingSearchIndex = [
   {group: 'basic', keys: ['websiteReg','loginDomain','regKey','addAccount','multipleEmail','syncDelete','emailPrefix']},
   {group: 'appearance', keys: ['customization','websiteTitle','themeStyle','loginBoxOpacity','loginBackground']},
-  {group: 'mail', keys: ['receiveEmail','autoRefresh','sendEmail','noRecipientTitle','resendToken','cloudflareEmailSending','blackList','autoClean','recycleBin','recycleDays','imapGatewaySetting','imapGatewayDomain','thirdPartyClient']},
+  {group: 'mail', keys: ['receiveEmail','autoRefresh','sendEmail','noRecipientTitle','sendProviders','aggregation','resendToken','cloudflareEmailSending','blackList','autoClean','recycleBin','recycleDays','imapGatewaySetting','imapGatewayDomain','thirdPartyClient']},
   {group: 'push', keys: ['emailPush','tgBot','otherEmail','webhook','forwardingRules']},
   {group: 'oss', keys: ['oss','s3Configuration','storageType']},
   {group: 'security', keys: ['securityLogin','turnstileSetting','signUpVerification','loginVerification','addEmailVerification','codeRecognition','oauthLogin']},
@@ -1105,7 +1084,7 @@ let searchHighlightTimer = null
 function onSettingSearch(value) {
   const q = (value || '').trim().toLowerCase()
   if (!q) return
-  const extra = {token: 'mail', resend: 'mail', '主题': 'appearance', theme: 'appearance', oauth: 'security', turnstile: 'security', ai: 'security', s3: 'oss', r2: 'oss', telegram: 'push', tg: 'push', '用户': 'users', user: 'users', '权限': 'permissions', role: 'permissions', '注册密钥': 'regkey', '密钥': 'regkey', invite: 'regkey', imap: 'mail', smtp: 'mail', '网关': 'mail', gateway: 'mail'}
+  const extra = {token: 'mail', resend: 'mail', plunk: 'mail', ahasend: 'mail', '发信渠道': 'mail', '聚合': 'mail', '主题': 'appearance', theme: 'appearance', oauth: 'security', turnstile: 'security', ai: 'security', s3: 'oss', r2: 'oss', telegram: 'push', tg: 'push', '用户': 'users', user: 'users', '权限': 'permissions', role: 'permissions', '注册密钥': 'regkey', '密钥': 'regkey', invite: 'regkey', imap: 'mail', smtp: 'mail', '网关': 'mail', gateway: 'mail'}
   let group = extra[q]
   if (!group) {
     for (const entry of settingSearchIndex) {
@@ -1133,7 +1112,6 @@ const localUpShow = ref(false)
 const accountStore = useAccountStore();
 const userStore = useUserStore();
 const editTitleShow = ref(false)
-const resendTokenFormShow = ref(false)
 const blackFormShow = ref(false)
 const autoCleanShow = ref(false)
 const aiCodeFilterShow = ref(false)
@@ -1144,7 +1122,6 @@ const thirdEmailShow = ref(false)
 const webhookShow = ref(false)
 const forwardRulesShow = ref(false)
 const emailPrefixShow = ref(false)
-const showResendList = ref(false)
 const settingStore = useSettingStore();
 const uiStore = useUiStore();
 const {settings: setting} = storeToRefs(settingStore);
@@ -1163,6 +1140,8 @@ const cleanScopes = [
 const cleanForm = reactive({})
 const autoCleanEnabledCount = computed(() => cleanScopes.filter(scope => Number(setting.value[scope.enabled]) === 1).length)
 // 批次 A：IMAP/SMTP 网关（邮箱设置组）
+const providerSettingRef = ref(null)
+function onProvidersChanged(data) { setting.value.aggregationEnabled = data.aggregationEnabled }
 const imapGatewayShow = ref(false)
 const imapGateway = ref(null)
 const imapGatewayDomainInput = ref('')
@@ -1215,10 +1194,6 @@ const addS3Show = ref(false)
 const addVerifyCountShow = ref(false)
 const regVerifyCountShow = ref(false)
 const loginVerifyCountShow = ref(false)
-const resendTokenForm = reactive({
-  domain: '',
-  token: '',
-})
 const turnstileForm = reactive({
   siteKey: '',
   secretKey: ''
@@ -1294,8 +1269,6 @@ const webhookPayloadExample = `{
   "code": "123456",
   "createTime": "2099-12-30 23:59:59"
 }`
-const emailColumnWidth = ref(0)
-const tokenColumnWidth = ref(0)
 const ruleType = ref(0)
 const ruleEmail = ref([])
 const tgMsgFrom = ref('')
@@ -1325,7 +1298,6 @@ function getSettings() {
   settingQuery().then(settingData => {
     setting.value = settingData
     settingStore.domainList = settingData.domainList;
-    resendTokenForm.domain = setting.value.domainList[0]
     loginOpacity.value = setting.value.loginOpacity
     minEmailPrefix.value = setting.value.minEmailPrefix
     firstLoading.value = false
@@ -1374,28 +1346,6 @@ function resetAddS3Form() {
   s3.s3SecretKey = ''
   s3.forcePathStyle = setting.value.forcePathStyle
 }
-
-const resendList = computed(() => {
-
-  let list = Object.keys(setting.value.resendTokens).map(key => {
-    return {
-      key: key,
-      value: setting.value.resendTokens[key]
-    };
-  })
-
-  if (list.length > 0) {
-
-    const key = list.reduce((a, b) => compareByLengthAndUpperCase(a, b, 'key')).key;
-    emailColumnWidth.value = getTextWidth(key) + 30;
-
-    const value = list.reduce((a, b) => compareByLengthAndUpperCase(a, b, 'value')).value;
-    tokenColumnWidth.value = getTextWidth(value) + 30;
-
-  }
-
-  return list;
-});
 
 function getUpdate() {
   if (getUpdateErrorCount > 5 || !getUpdateErrorCount) return
@@ -1466,10 +1416,6 @@ function openTgSetting() {
 
 function openNoticePopupSetting() {
   noticePopupShow.value = true
-}
-
-function openResendList() {
-  showResendList.value = true
 }
 
 function resetNoticeForm() {
@@ -1917,10 +1863,6 @@ function openCut() {
   }
 }
 
-function openResendForm() {
-  resendTokenFormShow.value = true
-}
-
 function openBlackListForm() {
   blackFormShow.value = true
 }
@@ -1929,25 +1871,12 @@ function openAiCodeFilter() {
   aiCodeFilterShow.value = true
 }
 
-function saveResendToken() {
-  const settingForm = {
-    resendTokens: {}
-  }
-  const domain = resendTokenForm.domain.slice(1)
-  settingForm.resendTokens[domain] = resendTokenForm.token
-  editSetting(settingForm)
-}
-
 function backupSetting() {
   const settingForm = {...setting.value}
   delete settingForm.resendTokens
   delete settingForm.siteKey
   delete settingForm.secretKey
   backup = JSON.stringify(setting.value)
-}
-
-function cleanResendTokenForm() {
-  resendTokenForm.token = ''
 }
 
 function beforeChange() {
@@ -2010,7 +1939,6 @@ function editSetting(settingForm, refreshStatus = true) {
       getSettings()
     }
     editTitleShow.value = false
-    resendTokenFormShow.value = false
     turnstileShow.value = false
     tgSettingShow.value = false
     thirdEmailShow.value = false

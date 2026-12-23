@@ -1,4 +1,5 @@
 import userService from '../service/user-service';
+import providerService from '../service/provider-service';
 
 const dbInit = {
 	async init(c) {
@@ -280,6 +281,41 @@ const dbInit = {
 			]);
 		} catch (e) {
 			console.warn(`sql skip:${e.message}`);
+		}
+		// 批次 C：发信渠道聚合（setting.providers/aggregation_enabled 默认关、
+		// email.send_provider、provider_send_log 尝试日志；纯新增、幂等。
+		// 旧 resend_tokens 明文加密迁移到 providers 并清空明文列，聚合关时
+		// 仍走原 Resend 直连路径。部署前已备份 D1。）
+		for (const ddl of [
+			`ALTER TABLE setting ADD COLUMN providers TEXT NOT NULL DEFAULT '{}';`,
+			`ALTER TABLE setting ADD COLUMN aggregation_enabled INTEGER NOT NULL DEFAULT 0;`,
+			`ALTER TABLE email ADD COLUMN send_provider TEXT;`,
+			`CREATE TABLE IF NOT EXISTS provider_send_log (
+				log_id INTEGER PRIMARY KEY AUTOINCREMENT,
+				domain TEXT NOT NULL DEFAULT '',
+				provider TEXT NOT NULL,
+				kind TEXT NOT NULL DEFAULT 'attempt',
+				status TEXT NOT NULL,
+				recipient_count INTEGER NOT NULL DEFAULT 0,
+				provider_message_id TEXT,
+				email_id INTEGER,
+				error TEXT,
+				create_time DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL
+			)`,
+			`CREATE INDEX IF NOT EXISTS idx_provider_log_time ON provider_send_log(create_time)`,
+			`CREATE INDEX IF NOT EXISTS idx_provider_log_domain ON provider_send_log(domain, provider, kind, status)`,
+			`CREATE INDEX IF NOT EXISTS idx_email_send_provider ON email(send_provider, create_time)`,
+		]) {
+			try {
+				await c.env.db.prepare(ddl).run();
+			} catch (e) {
+				console.warn(`sql skip:${e.message}`);
+			}
+		}
+		try {
+			await providerService.migrateLegacyResendTokens(c);
+		} catch (e) {
+			console.warn(`[providers] legacy token migration failed: ${e.message}`);
 		}
 	// 第三批：稍后提醒 + 安全评估（逐列 ALTER，重复执行失败跳过）
 		for (const ddl of [

@@ -22,6 +22,9 @@ export const email = sqliteTable('email', {
 	type: integer('type').default(0).notNull(),
 	status: integer('status').default(0).notNull(),
 	resendEmailId: text('resend_email_id'),
+	// 批次 C：实际发信渠道 resend/plunk/ahasend/cloudflare/internal（旧记录为空；
+	// resend_email_id 存该渠道的邮件 id，webhook 按渠道+id 回写状态）
+	sendProvider: text('send_provider'),
 	message: text('message'),
 	unread: integer('unread').default(0).notNull(),
 	// fork 新增：0 收件箱/正常，1 已归档，2 垃圾邮件（仅收件有意义）

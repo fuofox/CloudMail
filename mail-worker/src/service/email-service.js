@@ -31,6 +31,7 @@ import proxyService from './proxy-service';
 import organizeService from './organize-service';
 import { emailTag } from '../entity/organize';
 import { CLEAN_SCOPES, buildCleanCandidateQuery, normalizeCleanDays } from '../utils/clean-query';
+import providerService from './provider-service';
 
 const emailService = {
 
@@ -641,7 +642,7 @@ const emailService = {
 		ccEmail.forEach(address => takenAddress.add(address.toLowerCase()));
 		bccEmail = bccEmail.filter(address => !takenAddress.has(address.toLowerCase()));
 
-		const { resendTokens, r2Domain, send, domainList } = await settingService.query(c);
+		const { providers, aggregationEnabled, r2Domain, send, domainList } = await settingService.query(c);
 
 		// 引用正文里的 /proxy?url= 还原成原始外链再发。
 		content = proxyService.restoreHtml(content);
@@ -718,11 +719,21 @@ const emailService = {
 		}
 
 		const domain = emailUtils.getDomain(accountRow.email);
-		const resendToken = resendTokens[domain];
 		const useCloudflareEmail = !!c.env.email;
+		// 批次 C：聚合开启且该域名有已启用已配置渠道时走聚合（按优先级降级）；
+		// 聚合关闭、或域名未配置任何渠道时，完全保持原有直连行为零影响。
+		const aggCandidates = (!allInternal && aggregationEnabled === 1)
+			? providerService.candidateChannels(providers, domain)
+			: [];
+		const useAggregation = aggCandidates.length > 0;
+		// Resend token 现加密存 providers；直连路径需要时才解密（行为与旧明文一致）
+		const resendConfigured = providerService.domainConfig(providers, domain).channels.resend.hasKey;
+		const resendToken = (!useAggregation && !useCloudflareEmail && !allInternal && resendConfigured)
+			? await providerService.getApiKey(c, providers, domain, 'resend')
+			: null;
 
 		//如果接收方存在站外邮箱，又没有发信服务
-		if (!useCloudflareEmail && !resendToken && !allInternal) {
+		if (!useAggregation && !useCloudflareEmail && !resendToken && !allInternal) {
 			throw new BizError(t('noSendProvider'));
 		}
 
@@ -787,10 +798,17 @@ const emailService = {
 			}
 		};
 
-		// 全部站内收件人走本地投递；存在站外收件人时优先 CF，其次 Resend。
+		// 全部站内收件人走本地投递；聚合开启且域名已配置渠道走聚合降级；
+		// 其余保持原有顺序：优先 CF，其次 Resend 直连。
 		let deliveries;
 		if (allInternal) {
 			deliveries = this.sendInternal(c, context);
+		} else if (useAggregation) {
+			deliveries = providerService.sendAggregated(c, {
+				domain, providers, separate, sendParams, saveParams: context.saveParams,
+				save: params => this.saveSentEmail(c, params),
+				toBase64: attachment => this.toAttachmentBase64(attachment)
+			});
 		} else if (useCloudflareEmail) {
 			deliveries = this.sendCloudflare(c, context);
 		} else {
@@ -832,7 +850,7 @@ const emailService = {
 			? sendParams.receiveEmail.map(address => [address])
 			: [sendParams.receiveEmail];
 		for (const receiveEmail of recipientGroups) {
-			const emailResult = await this.saveSentEmail(c, { ...saveParams, receiveEmail });
+			const emailResult = await this.saveSentEmail(c, { ...saveParams, receiveEmail, provider: 'internal' });
 			const inboxAddresses = [...receiveEmail, ...sendParams.ccEmail, ...sendParams.bccEmail];
 			const emailRowList = await this.HandleOnSiteEmail(c, inboxAddresses, emailResult, emailResult.attList);
 			await this.forwardOnSiteEmail(c, emailRowList, { sendParams: { ...sendParams, receiveEmail } });
@@ -856,7 +874,7 @@ const emailService = {
 				return;
 			}
 			const emailResult = await this.saveSentEmail(c, {
-				...saveParams, receiveEmail, providerId: result.data.id
+				...saveParams, receiveEmail, providerId: result.data.id, provider: 'cloudflare'
 			});
 			yield { emails: [emailResult] };
 		}
@@ -894,7 +912,7 @@ const emailService = {
 		const emails = [];
 		for (const item of items) {
 			emails.push(await this.saveSentEmail(c, {
-				...saveParams, receiveEmail: item.receiveEmail, providerId: item.id
+				...saveParams, receiveEmail: item.receiveEmail, providerId: item.id, provider: 'resend'
 			}));
 		}
 		yield { emails };
@@ -905,7 +923,7 @@ const emailService = {
 		const {
 			accountId, userId, name, subject, text, html, sendEmail, receiveEmail,
 			ccEmail = [], bccEmail = [],
-			providerId, messageId, sendType, useCloudflareEmail,
+			providerId, provider, messageId, sendType, useCloudflareEmail,
 			roleRow, r2Domain, attachments
 		} = params;
 		const imageDataList = params.imageDataList.map(item => ({
@@ -914,9 +932,11 @@ const emailService = {
 		const emailData = {
 			sendEmail, name, subject, text, accountId, userId,
 			content: this.imgReplace(html, imageDataList, r2Domain),
-			status: useCloudflareEmail ? emailConst.status.DELIVERED : emailConst.status.SENT,
+			status: (provider === 'cloudflare' || (!provider || provider === 'internal') && useCloudflareEmail)
+				? emailConst.status.DELIVERED : emailConst.status.SENT,
 			type: emailConst.type.SEND,
 			resendEmailId: providerId,
+			sendProvider: provider || (useCloudflareEmail ? 'cloudflare' : 'resend'),
 			recipient: JSON.stringify(receiveEmail.map(address => ({ address, name: '' }))),
 			cc: JSON.stringify(ccEmail.map(address => ({ address, name: '' }))),
 			bcc: JSON.stringify(bccEmail.map(address => ({ address, name: '' })))
@@ -1467,11 +1487,25 @@ const emailService = {
 	},
 
 	updateEmailStatus(c, params) {
-		const { status, resendEmailId, message } = params;
+		const { status, resendEmailId, message, provider } = params;
+		// 批次 C：webhook 按渠道+邮件 id 回写；Resend 兼容旧记录（send_provider 为空）。
+		// 已终态（送达/退信/投诉/失败）不被 sent/delayed 等中间态覆盖。
+		const conditions = [eq(email.resendEmailId, resendEmailId)];
+		if (provider === 'resend') {
+			conditions.push(or(eq(email.sendProvider, 'resend'), isNull(email.sendProvider), eq(email.sendProvider, '')));
+		} else if (provider) {
+			conditions.push(eq(email.sendProvider, provider));
+		}
+		if ([emailConst.status.SENT, emailConst.status.DELAYED].includes(status)) {
+			conditions.push(notInArray(email.status, [
+				emailConst.status.DELIVERED, emailConst.status.BOUNCED,
+				emailConst.status.COMPLAINED, emailConst.status.FAILED
+			]));
+		}
 		return orm(c).update(email).set({
 			status: status,
 			message: message
-		}).where(eq(email.resendEmailId, resendEmailId)).returning().get();
+		}).where(and(...conditions)).returning().get();
 	},
 
 	async selectUserEmailCountList(c, userIds, type, del = isDel.NORMAL) {

@@ -496,3 +496,74 @@ kxx4988/cloud-mail-hongchen 并收紧）。**网关尚未部署、网关域名�
   200、坏 token 格式拒绝，测试行已清理（notify_bind 回到 0 行）；
   email/list、setting/tgStatus、imap/status 回归 200。**未实测真实 bot
   绑定**：需 Jeremy 在 @BotFather 建 bot 后按卡片步骤填 token 绑定。
+
+## 批次 C：发信渠道聚合 Resend / Plunk / AhaSend（2026-12-23）
+
+参考 kxx4988/cloud-mail-hongchen providers/（MIT）适配重写，未照搬其明文 token
+存储。**聚合默认关闭、Plunk/AhaSend 未配置**：关闭时发信保持原有 Resend 直连
+路径完全不变（仅 token 来源改为加密存储解密），未配置新渠道的域名零影响；
+TG 回复与 IMAP SMTP 提交都走同一 `emailService.send`，聚合开启后自动同链路。
+
+- 数据模型：`setting.providers`（JSON：每域名 order 优先级 + 三渠道
+  enabled/dailyCap/monthlyCap/accountId/apiKeyEnc/apiKeyMask + webhooks secret）
+  与 `setting.aggregation_enabled`（默认 0）；`email.send_provider`
+  （resend/plunk/ahasend/cloudflare/internal，旧记录为空，
+  `resend_email_id` 存实际渠道邮件 id）；`provider_send_log` 记录每次聚合/测试
+  尝试（成功/失败/跳过与原因）。forkDB() 幂等迁移，SETTING_VERSION 306；
+  部署前已备份 D1 到 `backups/d1-before-providers-20261223.sql`（本地不提交）。
+- Key 存储：全部渠道 API Key 与 webhook secret AES-GCM 加密入库（PBKDF2 密钥
+  由 jwt_secret 派生，与批次 B TG 绑定同做法、盐隔离）；接口永不下发明文/密文，
+  只显示掩码。旧 `resend_tokens` 明文在迁移时加密搬入 providers 并清空明文列
+  （生产 3 个域名 ciceng.org/.com/.net 已迁移，解密后经 Resend API 验证为
+  有效的发送专用 Key）；旧 `setting/set` 的 resendTokens 字段兼容处理
+  （掩码忽略/空值删/明文加密写入）。jwt_secret 变更后旧 Key 无法解密，
+  需在设置页重新填写。
+- 配置 UI：邮箱设置 → 邮件设置 →「发信渠道」弹窗：聚合总开关、按域名选渠道
+  启用与优先级顺序（上下移）、各渠道 API Key（密码框、掩码占位、留空不改、
+  可清除）、AhaSend Account ID、每日/每月上限（0=不限，默认 Resend 100/3000、
+  Plunk/AhaSend 0/1000）、今日/本月已用、每渠道测试发信（直连发真实测试信、
+  消耗额度）、webhook 地址与 secret、最近发信尝试日志。接口
+  `GET /setting/providers`（setting:query）、`PUT /setting/providerSave` 与
+  `POST /setting/providerTest`（setting:set）。
+- 额度口径：**本地计数**——本站已发送记录收件人数（recipient+cc+bcc，UTC
+  日/月，旧记录按 Resend 计）+ 测试发信成功数；不含渠道后台其他用途用量，
+  上限是本地阈值、按域名分别计（同一 Key 多域名共用时需自行分摊上限）。
+  聚合时达到上限的渠道自动跳过并记日志。
+- 发信链路：聚合开启且域名有已启用已配置渠道才走聚合（覆盖 Cloudflare
+  Email 绑定顺序；站内信仍本地投递）。按优先级逐渠道尝试，失败/额度满/
+  不支持自动降级下一渠道并记 `provider_send_log`；全部失败汇总各渠道错误
+  返回。分开发送逐收件人降级（上限 100）。发件箱列表与详情显示实际渠道徽标。
+  渠道差异（按官方 API 核对）：Plunk `POST next-api.useplunk.com/v1/send`、
+  from 为 {name,email}、body 为 HTML（纯文本自动生成）、附件
+  {filename,content,contentType,contentId}、**不支持 cc/bcc**（带抄送时跳过
+  Plunk 降级，绝不静默丢弃）；AhaSend `POST api.ahasend.com/v2/accounts/
+  {accountId}/messages` 每收件人一封、带 cc/bcc 走 `/messages/conversation`、
+  附件 {file_name,content_type,data,base64:true,content_id}、部分收件人失败
+  按成功部分落记录并记日志（conversation 各副本 id 不同，发件记录存首个副本
+  id，其余副本 webhook 状态不回写）；Resend 与直连同口径。
+- Webhook 状态回调：`POST /api/webhooks`（旧 Resend 地址不变）、
+  `/api/webhooks/plunk`、`/api/webhooks/ahasend`，按渠道+邮件 id 回写
+  送达/退信/投诉/延迟/失败，终态不被中间态覆盖，未知 id 返回 200 防熔断。
+  验签：Resend Svix 签名——在弹窗填 signing secret（whsec_…，多账号逗号
+  分隔）后强制验签，**未填保持旧行为不验签**（兼容现有 webhook 配置）；
+  Plunk 官方无签名，用工作流 Webhook 步骤自设 secret 头
+  （Authorization: Bearer <secret>）校验，未配置 secret 一律 401；
+  AhaSend Standard Webhooks HMAC（完整 aha-whsec-… secret 作密钥），
+  未配置一律 401。
+- Jeremy 后续配置：自行注册 Plunk/AhaSend 后，在各渠道后台添加并验证发信
+  域名（按其指引添加 DKIM/SPF 等 DNS 记录，注意不要与现有 Resend 的
+  DKIM selector 冲突、SPF 需合并 include 而非多条 TXT），创建 API Key
+  （Plunk 用 secret key sk_*；AhaSend 还需 Account ID），填入「发信渠道」
+  弹窗对应域名，保存后先用测试发信验证，再开启聚合总开关并调整优先级。
+  Webhook 按弹窗地址到各渠道后台配置并回填 secret。
+- 验证（2026-12-23 已部署）：9 个 `mail.*` 入口均 200；迁移后
+  aggregation_enabled=0、resend_tokens 已清空、3 域名 Resend Key 加密且
+  解密验证有效；未登录 providers 接口 401（业务码）、管理员登录后
+  providers/setting/query 均无明文与密文下发、保存配置往返后 Key 保留；
+  Plunk/AhaSend webhook 无 secret 401、Resend 未知 id 200、TG webhook
+  无 secret 403、email/list 与 tgStatus/imap/status 回归 200；
+  模拟测试 `mail-worker/test/providers-check.mjs`（假 Key + mock fetch）
+  覆盖加密、候选顺序、三适配器表单/部分失败、聚合 401 降级与日志、
+  三渠道 webhook 验签，全部通过。**未做生产真实发信测试**（聚合关闭、
+  新渠道未配置），真实 Plunk/AhaSend 发送需 Jeremy 注册填 Key 后用
+  测试发信按钮验证。

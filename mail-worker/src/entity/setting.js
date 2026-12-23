@@ -99,6 +99,10 @@ export const setting = sqliteTable('setting', {
 	imapHbFirstTime: text('imap_hb_first_time').default('').notNull(),
 	imapHbVersion: text('imap_hb_version').default('').notNull(),
 	imapHbCertDays: integer('imap_hb_cert_days').default(-1).notNull(),
-	imapHbDomain: text('imap_hb_domain').default('').notNull()
+	imapHbDomain: text('imap_hb_domain').default('').notNull(),
+	// 批次 C：发信渠道聚合（providers JSON 内 Key 均为 AES-GCM 密文，见 provider-service；
+	// aggregation_enabled 默认 0 = 保持原 Resend 直连行为）
+	providers: text('providers').default('{}').notNull(),
+	aggregationEnabled: integer('aggregation_enabled').default(0).notNull()
 });
 export default setting

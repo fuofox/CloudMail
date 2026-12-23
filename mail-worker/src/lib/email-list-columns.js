@@ -36,6 +36,7 @@ export const emailBriefColumns = {
 	relation: email.relation,
 	type: email.type,
 	status: email.status,
+	sendProvider: email.sendProvider,
 	message: email.message,
 	unread: email.unread,
 	folder: email.folder,

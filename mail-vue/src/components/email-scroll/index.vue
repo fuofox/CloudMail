@@ -134,6 +134,7 @@
                     <Icon icon="lucide:clock" width="13" height="13"/>{{ formatSnooze(item.snoozeUntil) }}
                   </span>
                   <span v-if="props.type === 'recycle' && item.recycleRemainText" class="cm-source-chip cm-source-recycle">{{ item.recycleRemainText }}</span>
+                  <span v-if="item.type === 1 && item.sendProvider" class="cm-source-chip" :title="$t('sendVia', {provider: providerLabel(item.sendProvider)})">{{ providerLabel(item.sendProvider) }}</span>
                   <span class="email-content" v-html="item.listHtml"></span>
                 </div>
               </div>
@@ -920,6 +921,9 @@ function sourceKind(item) {
 }
 function sourceLabel(item) {
   return {sent: t('sentBox'), spam: t('spamBox'), archive: t('archived'), folder: t('sourceFolder'), inbox: t('inbox')}[sourceKind(item)]
+}
+function providerLabel(key) {
+  return {resend: 'Resend', plunk: 'Plunk', ahasend: 'AhaSend', cloudflare: 'Cloudflare', internal: '站内'}[key] || key
 }
 
 // 垃圾箱「屏蔽此发件人」：写入现有收信规则（发件人包含该地址 → 移入垃圾箱），不新建表

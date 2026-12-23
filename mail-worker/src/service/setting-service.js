@@ -12,6 +12,7 @@ import userContext from '../security/user-context';
 import domainUtils from '../utils/domain-uitls';
 import { dbInit } from '../init/init';
 import { CLEAN_SCOPES, normalizeCleanDays, parseCleanExclude } from '../utils/clean-query';
+import providerService from './provider-service';
 
 // 批次 A：IMAP/SMTP 网关域名校验（空 = 未配置；只接受裸域名，自动剥协议/端口/路径）
 export function normalizeGatewayDomain(value) {
@@ -46,8 +47,14 @@ export function gatewayOnline(settingRow) {
 const settingService = {
 
 	async refresh(c) {
+		// 批次 C：旧 resend_tokens 明文加密迁移（幂等，搬完清空明文列）
+		await providerService.migrateLegacyResendTokens(c).catch(e =>
+			console.warn(`[providers] legacy token migration failed: ${e.message}`));
 		const settingRow = await orm(c).select().from(setting).get();
-		settingRow.resendTokens = JSON.parse(settingRow.resendTokens);
+		settingRow.resendTokens = {};
+		// providers 内含加密 Key：KV 缓存只存密文，发信时解密；setting/query 不下发
+		settingRow.providers = providerService.parseProviders(settingRow.providers);
+		settingRow.aggregationEnabled = Number(settingRow.aggregationEnabled) === 1 ? 1 : 0;
 		settingRow.r2Domain = '';
 		settingRow.version = constant.SETTING_VERSION;
 		await c.env.kv.put(KvConst.SETTING, JSON.stringify(settingRow));
@@ -111,16 +118,24 @@ const settingService = {
 
 	async get(c) {
 
-		const [settingRow, recordList] = await Promise.all([
+		const [queried, recordList] = await Promise.all([
 			await this.query(c),
 			verifyRecordService.selectListByIP(c)
 		]);
+		// 克隆后再掩码，避免污染请求内缓存的 setting 对象
+		const settingRow = { ...queried };
 
 		settingRow.secretKey = settingRow.secretKey ? `${settingRow.secretKey.slice(0, 6)}******` : null;
 
-		Object.keys(settingRow.resendTokens).forEach(key => {
-			settingRow.resendTokens[key] = `${settingRow.resendTokens[key].slice(0, 12)}******`;
-		});
+		// 批次 C：providers 含加密 Key，永不经 setting/query 下发；
+		// resendTokens 改为各域名 Resend Key 掩码（兼容旧列表 UI），明文不下发
+		const providers = providerService.parseProviders(queried.providers);
+		settingRow.resendTokens = {};
+		for (const [domain, cfg] of Object.entries(providers.domains)) {
+			const mask = cfg?.channels?.resend?.apiKeyMask;
+			if (mask) settingRow.resendTokens[domain] = mask;
+		}
+		delete settingRow.providers;
 
 		settingRow.s3AccessKey = settingRow.s3AccessKey ? `${settingRow.s3AccessKey.slice(0, 12)}******` : null;
 		settingRow.s3SecretKey = settingRow.s3SecretKey ? `${settingRow.s3SecretKey.slice(0, 12)}******` : null;
@@ -159,11 +174,13 @@ const settingService = {
 	},
 
 	async set(c, params) {
-		const settingData = await this.query(c);
-		let resendTokens = { ...settingData.resendTokens, ...params.resendTokens };
-		Object.keys(resendTokens).forEach(domain => {
-			if (!resendTokens[domain]) delete resendTokens[domain];
-		});
+		// 批次 C：渠道配置只能经 /setting/providers 保存，整包回传不得覆盖；
+		// 旧 resendTokens 字段兼容处理（掩码忽略/空值删/明文加密入 providers）
+		delete params.providers;
+		delete params.aggregationEnabled;
+		if (params.resendTokens !== undefined) {
+			await providerService.applyLegacyResendTokens(c, params.resendTokens);
+		}
 
 		if (Array.isArray(params.emailPrefixFilter)) {
 			params.emailPrefixFilter = params.emailPrefixFilter + '';
@@ -177,7 +194,7 @@ const settingService = {
 			params.webhookUrl = domainUtils.toOssDomain(params.webhookUrl) || '';
 		}
 
-		params.resendTokens = JSON.stringify(resendTokens);
+		params.resendTokens = '{}';
 
 		if (params.autoRefresh !== undefined) {
 			params.autoRefresh = Number(params.autoRefresh) === 1 ? 1 : 2;
