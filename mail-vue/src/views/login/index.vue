@@ -1,19 +1,11 @@
 <template>
-  <div id="login-box" :style=" background ? 'background: var(--el-bg-color)' : ''">
+  <div id="login-box">
     <div class="oauth-loading" :class="oauthLoading ? 'loading-show' : 'loading-hide'">
       <loading/>
     </div>
-    <div id="background-wrap" v-if="!settingStore.settings.background" aria-hidden="true">
-      <div class="orb orb-a"></div>
-      <div class="orb orb-b"></div>
-      <div class="orb orb-c"></div>
-    </div>
-    <div v-else class="bg-image" :style="background" aria-hidden="true"></div>
     <el-dropdown class="theme-switcher" trigger="click" @command="uiStore.setTheme">
       <button type="button" class="theme-btn" :title="$t('themeStyle')" :aria-label="$t('themeStyle')">
         <Icon icon="lucide:palette" width="18" height="18"/>
-        <span>{{ $t('themeStyle') }}</span>
-        <Icon icon="lucide:chevron-down" width="14" height="14"/>
       </button>
       <template #dropdown>
         <el-dropdown-menu>
@@ -25,15 +17,33 @@
         </el-dropdown-menu>
       </template>
     </el-dropdown>
-    <div class="form-wrapper">
+    <div class="login-split">
+      <aside class="brand-pane">
+        <div v-if="settingStore.settings.background" class="bg-image" :style="background" aria-hidden="true"></div>
+        <div class="brand-top">
+          <CmLogo class="brand-logo-sm"/>
+          <span class="brand-name">{{ siteTitle }}</span>
+        </div>
+        <div class="brand-main">
+          <span class="brand-rule" aria-hidden="true"></span>
+          <h1 class="brand-title">{{ siteTitle }}</h1>
+          <p class="brand-desc">{{ $t('loginBrandDesc') }}</p>
+          <p class="brand-desc">{{ $t('loginBrandDesc2') }}</p>
+        </div>
+        <div class="brand-foot">
+          <span>{{ hostname }}</span>
+          <span>Cloud Mail · Workers</span>
+        </div>
+      </aside>
+      <main class="form-pane">
       <div class="container">
-        <div class="brand">
-          <CmLogo class="brand-logo"/>
-          <span class="form-title">{{ siteTitle }}</span>
-          <span class="form-desc" v-if="show === 'login'">{{ $t('loginTitle') }}</span>
-          <span class="form-desc" v-else>{{ $t('regTitle') }}</span>
+        <div class="form-head">
+          <h2 class="form-title">{{ show === 'login' ? $t('loginWelcome') : $t('regWelcome') }}</h2>
+          <p class="form-desc" v-if="show === 'login'">{{ $t('loginTitle') }}</p>
+          <p class="form-desc" v-else>{{ $t('regTitle') }}</p>
         </div>
         <div v-show="show === 'login'">
+          <label class="field"><span class="field-label">{{ $t('emailAccount') }}</span>
           <el-input :class="!hideLoginDomain ? 'email-input' : ''" v-model="form.email"
                     type="text" :placeholder="$t('emailAccount')" autocomplete="off" @keyup.enter="submit">
             <template #append v-if="!hideLoginDomain">
@@ -59,8 +69,11 @@
               </div>
             </template>
           </el-input>
+          </label>
+          <label class="field"><span class="field-label">{{ $t('password') }}</span>
           <el-input v-model="form.password" :placeholder="$t('password')" type="password" autocomplete="off" @keyup.enter="submit">
           </el-input>
+          </label>
           <div id="login-turnstile">
             <div v-if="show === 'login' && verifyShow" class="auth-turnstile">
               <div ref="loginTurnstileContainer" :key="turnstileContainerKey"></div>
@@ -68,8 +81,9 @@
             </div>
           </div>
           <el-button class="btn primary-btn" type="primary" @click="submit" :loading="loginLoading"
-          >{{ $t('loginBtn') }}
+          >{{ $t('loginBtn') }}<span class="btn-arrow" aria-hidden="true">→</span>
           </el-button>
+          <div v-if="oauthProviders.length" class="oauth-divider" aria-hidden="true"></div>
           <el-button v-for="p in oauthProviders" :key="p.key" class="btn oauth-btn" @click="oauthLogin(p.key)">
             <el-avatar v-if="p.iconType === 'image'" :src="p.icon" :size="18" style="margin-right: 10px" />
             <Icon v-else :icon="p.icon" width="18" height="18" style="margin-right: 10px" />
@@ -77,6 +91,7 @@
           </el-button>
         </div>
         <div v-show="show !== 'login'">
+          <label class="field"><span class="field-label">{{ $t('emailAccount') }}</span>
           <el-input :class="!hideLoginDomain ? 'email-input' : ''" v-model="registerForm.email" type="text" :placeholder="$t('emailAccount')"
                     autocomplete="off" @keyup.enter="submitRegister">
             <template #append v-if="!hideLoginDomain">
@@ -102,13 +117,22 @@
               </div>
             </template>
           </el-input>
+          </label>
+          <label class="field"><span class="field-label">{{ $t('password') }}</span>
           <el-input v-model="registerForm.password" :placeholder="$t('password')" type="password" autocomplete="off" @keyup.enter="submitRegister"/>
+          </label>
+          <label class="field"><span class="field-label">{{ $t('confirmPwd') }}</span>
           <el-input v-model="registerForm.confirmPassword" :placeholder="$t('confirmPwd')" type="password"
                     autocomplete="off" @keyup.enter="submitRegister"/>
+          </label>
+          <label class="field"><span class="field-label">{{ $t('regKey') }}</span>
           <el-input v-if="settingStore.settings.regKey === 0" v-model="registerForm.code" :placeholder="$t('regKey')"
                     type="text" autocomplete="off" @keyup.enter="submitRegister"/>
+          </label>
+          <label class="field"><span class="field-label">{{ $t('regKeyOptional') }}</span>
           <el-input v-if="settingStore.settings.regKey === 2" v-model="registerForm.code"
                     :placeholder="$t('regKeyOptional')" type="text" autocomplete="off" @keyup.enter="submitRegister"/>
+          </label>
           <div id="register-turnstile">
             <div v-if="show === 'register' && verifyShow" class="auth-turnstile">
               <div ref="registerTurnstileContainer" :key="turnstileContainerKey"></div>
@@ -116,8 +140,9 @@
             </div>
           </div>
           <el-button class="btn primary-btn" type="primary" @click="submitRegister" :loading="registerLoading"
-          >{{ $t('regBtn') }}
+          >{{ $t('regBtn') }}<span class="btn-arrow" aria-hidden="true">→</span>
           </el-button>
+          <div v-if="oauthProviders.length" class="oauth-divider" aria-hidden="true"></div>
           <el-button v-for="p in oauthProviders" :key="p.key" class="btn oauth-btn" @click="oauthLogin(p.key)">
             <el-avatar v-if="p.iconType === 'image'" :src="p.icon" :size="18" style="margin-right: 10px" />
             <Icon v-else :icon="p.icon" width="18" height="18" style="margin-right: 10px" />
@@ -131,9 +156,11 @@
           </div>
         </template>
       </div>
+      </main>
     </div>
     <el-dialog class="bind-dialog" v-model="showBindForm"  title="注册邮箱" >
       <div class="bind-container">
+        <label class="field"><span class="field-label">{{ $t('emailAccount') }}</span>
         <el-input :class="!hideLoginDomain ? 'email-input' : ''" v-model="bindForm.email" type="text" :placeholder="$t('emailAccount')" autocomplete="off" @keyup.enter="bind">
           <template #append v-if="!hideLoginDomain">
             <div @click.stop="openSelect">
@@ -157,10 +184,15 @@
             </div>
           </template>
         </el-input>
+        </label>
+        <label class="field"><span class="field-label">{{ $t('regKey') }}</span>
         <el-input v-if="settingStore.settings.regKey === 0" v-model="bindForm.code" :placeholder="$t('regKey')"
                   type="text" autocomplete="off" @keyup.enter="bind"/>
+          </label>
+        <label class="field"><span class="field-label">{{ $t('regKeyOptional') }}</span>
         <el-input v-if="settingStore.settings.regKey === 2" v-model="bindForm.code"
                   :placeholder="$t('regKeyOptional')" type="text" autocomplete="off" @keyup.enter="bind"/>
+          </label>
         <el-button class="btn primary-btn" type="primary" @click="bind" :loading="bindLoading"
         >绑定
         </el-button>
@@ -330,15 +362,11 @@ function needsTurnstile(mode, open) {
   return true
 }
 
-const loginOpacity = computed(() => {
-  const opacity = settingStore.settings.loginOpacity
-  return uiStore.dark ? `rgba(0, 0, 0, ${opacity})` : `rgba(255, 255, 255, ${opacity})`
-})
-
 const hideLoginDomain = computed(() => settingStore.settings.loginDomain === 1)
 
 // 站点标题取后台设置，未设置时回落品牌名
 const siteTitle = computed(() => settingStore.settings.title || '驰骋邮箱')
+const hostname = computed(() => window.location.hostname)
 
 const background = computed(() => {
 
@@ -678,12 +706,13 @@ function submitRegister() {
 </style>
 
 <style lang="scss" scoped>
-/* 登录页美化（原创）：居中毛玻璃卡片 + 主题渐变光晕背景，
-   全部走现有主题变量，5 主题 + 跟随系统自动适配。 */
+/* 登录页改版（借鉴现代分栏登录页手法，原创实现，不复制任何品牌/文案/素材）：
+   左约 51% 点阵纸面品牌区 + 右约 49% 去卡片化表单，发丝线分隔；
+   全部走主题变量，11 主题（含深色）自动适配；移动端折叠单栏。 */
 
 #login-box {
   position: relative;
-  background: var(--login-background);
+  background: var(--el-bg-color);
   color: var(--el-text-color-primary);
   height: 100%;
   min-height: 100dvh;
@@ -692,69 +721,235 @@ function submitRegister() {
   overflow-x: clip;
 }
 
-#background-wrap, .bg-image {
-  position: absolute;
-  inset: 0;
-  z-index: 0;
+.login-split {
+  display: grid;
+  grid-template-columns: 51fr 49fr;
+  min-height: 100dvh;
+}
+
+/* ---- 左：品牌区（暖纸底 + 细密低对比点阵，坐标纸感） ---- */
+.brand-pane {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: 28px 44px 24px;
+  box-sizing: border-box;
+  border-right: 1px solid var(--el-border-color-lighter, var(--el-border-color));
+  background-color: color-mix(in srgb, var(--el-bg-color) 93%, var(--el-color-primary) 7%);
+  background-image: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--el-text-color-primary) 13%, transparent) 1px,
+    transparent 1.4px
+  );
+  background-size: 22px 22px;
   overflow: hidden;
 }
-
-.bg-image::after {
-  content: "";
+.bg-image {
   position: absolute;
   inset: 0;
-  background: linear-gradient(160deg, transparent 40%, rgba(0, 0, 0, .18));
-}
-
-/* 柔和渐变光晕（主题主色 → LOGO 尾色） */
-.orb {
-  position: absolute;
-  border-radius: 50%;
-  filter: blur(70px);
-  opacity: .5;
+  background-size: cover;
+  background-position: center;
+  opacity: .28;
   pointer-events: none;
 }
-.orb-a {
-  width: 520px; height: 520px;
-  top: -180px; left: -120px;
-  background: radial-gradient(circle at 35% 35%, var(--el-color-primary-light-5), transparent 68%);
+.brand-top {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
-.orb-b {
-  width: 460px; height: 460px;
-  right: -140px; bottom: -170px;
-  background: radial-gradient(circle at 60% 60%, var(--cm-logo-end, #22d3ee), transparent 68%);
-  opacity: .38;
+.brand-logo-sm {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
 }
-.orb-c {
-  width: 280px; height: 280px;
-  top: 38%; left: 58%;
-  background: radial-gradient(circle, var(--el-color-primary-light-7), transparent 70%);
-  opacity: .45;
+.brand-name {
+  font-weight: 600;
+  font-size: 15px;
+  letter-spacing: .02em;
+}
+.brand-main {
+  position: relative;
+  margin-top: auto;
+  margin-bottom: 9vh;
+  max-width: 460px;
+}
+.brand-rule {
+  display: block;
+  width: 36px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--el-color-primary);
+  margin-bottom: 22px;
+}
+.brand-title {
+  margin: 0 0 16px;
+  font-size: clamp(34px, 4.2vw, 52px);
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: .01em;
+}
+.brand-desc {
+  margin: 0;
+  font-size: 14.5px;
+  line-height: 1.75;
+  color: var(--el-text-color-secondary);
+}
+.brand-foot {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding-top: 16px;
+  border-top: 1px solid var(--el-border-color-lighter, var(--el-border-color));
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11.5px;
+  letter-spacing: .04em;
+  color: var(--el-text-color-secondary);
 }
 
+/* ---- 右：表单区（近纯净底，去卡片化） ---- */
+.form-pane {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--el-bg-color);
+  padding: 48px 32px;
+  box-sizing: border-box;
+}
+.container {
+  width: 340px;
+  max-width: 100%;
+  margin-top: 4vh;
+  box-sizing: border-box;
+}
+.form-head { margin-bottom: 30px; }
+.form-title {
+  margin: 0 0 8px;
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: .01em;
+}
+.form-desc {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--el-text-color-secondary);
+}
+
+.field {
+  display: block;
+  margin-bottom: 16px;
+}
+.field-label {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 600;
+  margin-bottom: 7px;
+  color: var(--el-text-color-regular);
+}
+.container .el-input, .bind-container .el-input {
+  height: 40px;
+  width: 100%;
+  :deep(.el-input__inner) { height: 38px; font-size: 14px; }
+}
+:deep(.el-input__wrapper) {
+  border-radius: 6px;
+  background: var(--el-bg-color);
+  padding: 1px 12px;
+  box-shadow: 0 0 0 1px var(--el-border-color) inset;
+  transition: box-shadow .15s ease;
+  &:hover { box-shadow: 0 0 0 1px var(--el-border-color-dark) inset; }
+  &.is-focus { box-shadow: 0 0 0 1.5px var(--el-text-color-primary) inset; }
+}
+.email-input :deep(.el-input__wrapper) { border-radius: 6px 0 0 6px; }
+:deep(.el-input-group__append) {
+  padding: 0 10px 0 12px !important;
+  background: var(--el-fill-color-light);
+  border-radius: 0 6px 6px 0;
+  box-shadow: 0 0 0 1px var(--el-border-color) inset;
+  color: var(--el-text-color-regular);
+  font-size: 13.5px;
+  cursor: pointer;
+  &:hover { color: var(--el-text-color-primary); }
+}
+:deep(.el-select-dropdown__item) { padding: 0 10px; }
+:deep(.el-button + .el-button) { margin-left: 0; }
+
+.btn {
+  height: 42px;
+  width: 100%;
+  border-radius: 6px;
+  font-size: 14.5px;
+  font-weight: 600;
+}
+.primary-btn {
+  border: 1px solid var(--el-text-color-primary);
+  background: var(--el-text-color-primary);
+  color: var(--el-bg-color);
+  margin-top: 6px;
+  &:hover, &:focus {
+    background: var(--el-text-color-primary);
+    color: var(--el-bg-color);
+    opacity: .88;
+  }
+  .btn-arrow { margin-left: 8px; font-weight: 400; }
+}
+.oauth-divider {
+  border-top: 1px solid var(--el-border-color-lighter, var(--el-border-color));
+  margin: 22px 0 14px;
+}
+.oauth-btn {
+  margin-top: 10px;
+  height: 40px;
+  font-weight: 500;
+  background: transparent;
+  border: 1px solid var(--el-border-color);
+  color: var(--el-text-color-regular);
+  &:hover {
+    background: transparent;
+    border-color: var(--el-text-color-secondary);
+    color: var(--el-text-color-primary);
+  }
+}
+
+.switch {
+  margin-top: 22px;
+  padding-top: 18px;
+  border-top: 1px solid var(--el-border-color-lighter, var(--el-border-color));
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 13.5px;
+  color: var(--el-text-color-secondary);
+  cursor: pointer;
+  span {
+    color: var(--el-text-color-primary);
+    font-weight: 600;
+    &:hover { text-decoration: underline; text-underline-offset: 3px; }
+  }
+}
+
+/* 右上角无边框主题切换图标 */
 .theme-switcher {
   position: fixed;
-  top: 18px;
+  top: 16px;
   right: 18px;
   z-index: 30;
 }
 .theme-btn {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  height: 38px;
-  padding: 0 14px;
-  border-radius: 999px;
-  border: 1px solid var(--el-border-color-light);
-  background: v-bind(loginOpacity);
-  backdrop-filter: blur(14px) saturate(1.5);
-  -webkit-backdrop-filter: blur(14px) saturate(1.5);
-  color: var(--el-text-color-regular);
-  font-size: 13px;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--el-text-color-secondary);
   cursor: pointer;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, .07);
-  transition: transform .18s ease, box-shadow .18s ease, color .18s ease;
-  &:hover { color: var(--el-text-color-primary); transform: translateY(-1px); box-shadow: 0 8px 22px rgba(0, 0, 0, .1); }
+  &:hover { color: var(--el-text-color-primary); background: var(--el-fill-color-light); }
   &:focus-visible { outline: 2px solid var(--el-color-primary); outline-offset: 2px; }
 }
 .theme-dot {
@@ -765,217 +960,54 @@ function submitRegister() {
 }
 .theme-name { margin-right: 14px; }
 
-.form-wrapper {
-  position: relative;
-  z-index: 10;
-  min-height: 100dvh;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 56px 20px 36px;
-  box-sizing: border-box;
-}
-
-@keyframes login-in {
-  from { opacity: 0; transform: translateY(14px) scale(.99); }
-  to { opacity: 1; transform: none; }
-}
-
-.container {
-  background: v-bind(loginOpacity);
-  backdrop-filter: blur(22px) saturate(1.55);
-  -webkit-backdrop-filter: blur(22px) saturate(1.55);
-  border: 1px solid var(--el-border-color-light);
-  border-radius: 26px;
-  box-shadow: 0 24px 60px rgba(0, 0, 0, .13), 0 4px 16px rgba(0, 0, 0, .06);
-  padding: 42px 40px 34px;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  width: 424px;
-  max-width: 100%;
-  box-sizing: border-box;
-  animation: login-in .45s cubic-bezier(.22, .8, .32, 1) both;
-  @media (max-width: 767px) {
-    padding: 32px 22px 26px;
-    border-radius: 22px;
-  }
-
-  .brand {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    text-align: center;
-    margin-bottom: 28px;
-  }
-  .brand-logo {
-    width: 64px;
-    height: 64px;
-    border-radius: 18px;
-    box-shadow: 0 12px 28px rgba(0, 0, 0, .18);
-    margin-bottom: 16px;
-    @media (max-width: 767px) { width: 56px; height: 56px; }
-  }
-  .form-title {
-    font-weight: 700;
-    font-size: 27px;
-    letter-spacing: .04em;
-    line-height: 1.25;
-    color: var(--el-text-color-primary);
-  }
-  .form-desc {
-    margin-top: 8px;
-    font-size: 13.5px;
-    line-height: 1.55;
-    color: var(--form-desc-color);
-  }
-
-  .btn {
-    height: 48px;
-    width: 100%;
-    border-radius: 14px;
-    font-size: 15px;
-    font-weight: 600;
-    letter-spacing: .06em;
-  }
-  .primary-btn {
-    border: none;
-    background: linear-gradient(120deg, var(--el-color-primary), var(--cm-logo-end, var(--el-color-primary)));
-    box-shadow: 0 10px 24px rgba(0, 0, 0, .16);
-    transition: transform .18s ease, box-shadow .18s ease, filter .18s ease;
-    &:hover, &:focus {
-      background: linear-gradient(120deg, var(--el-color-primary), var(--cm-logo-end, var(--el-color-primary)));
-      filter: brightness(1.07);
-      transform: translateY(-1px);
-      box-shadow: 0 14px 30px rgba(0, 0, 0, .2);
-    }
-    &:active { transform: translateY(0); }
-  }
-  .oauth-btn {
-    margin-top: 12px;
-    height: 46px;
-    font-weight: 500;
-    letter-spacing: normal;
-    background: var(--el-bg-color);
-    border: 1px solid var(--el-border-color);
-    color: var(--el-text-color-regular);
-    transition: transform .18s ease, border-color .18s ease, box-shadow .18s ease;
-    &:hover {
-      background: var(--el-bg-color);
-      border-color: var(--el-color-primary-light-5);
-      color: var(--el-text-color-primary);
-      transform: translateY(-1px);
-      box-shadow: 0 8px 20px rgba(0, 0, 0, .08);
-    }
-  }
-
-  .switch {
-    margin-top: 24px;
-    text-align: center;
-    font-size: 13.5px;
-    color: var(--el-text-color-secondary);
-    span {
-      color: var(--login-switch-color);
-      font-weight: 600;
-      cursor: pointer;
-      &:hover { text-decoration: underline; text-underline-offset: 3px; }
-    }
-  }
-
-  .el-input {
-    height: 48px;
-    width: 100%;
-    margin-bottom: 16px;
-    :deep(.el-input__inner) { height: 46px; font-size: 14.5px; }
-  }
-  :deep(.el-input__wrapper) {
-    border-radius: 14px;
-    background: var(--el-bg-color);
-    padding: 1px 16px;
-    box-shadow: 0 0 0 1px var(--el-border-color) inset;
-    transition: box-shadow .18s ease;
-    &:hover { box-shadow: 0 0 0 1px var(--el-border-color-dark) inset; }
-    &.is-focus {
-      box-shadow: 0 0 0 1.5px var(--el-color-primary) inset,
-                  0 0 0 4px var(--el-color-primary-light-9);
-    }
-  }
-  .email-input :deep(.el-input__wrapper) { border-radius: 14px 0 0 14px; }
-}
-
-:deep(.el-input-group__append) {
-  padding: 0 10px 0 14px !important;
-  background: var(--el-fill-color-light);
-  border-radius: 0 14px 14px 0;
-  box-shadow: 0 0 0 1px var(--el-border-color) inset;
-  color: var(--el-text-color-regular);
-  font-size: 14px;
-  cursor: pointer;
-  transition: color .18s ease, background .18s ease;
-  &:hover { color: var(--el-color-primary); }
-}
-
-:deep(.el-select-dropdown__item) { padding: 0 10px; }
-:deep(.el-button + .el-button) { margin-left: 0; }
-
+/* OAuth 绑定弹窗与新表单同风格 */
 :deep(.bind-dialog) {
   width: 400px !important;
-  border-radius: 22px;
+  border-radius: 10px;
   @media (max-width: 440px) {
     width: calc(100% - 40px) !important;
     margin-right: 20px !important;
     margin-left: 20px !important;
   }
-  .el-input { height: 46px; }
-  :deep(.el-input__wrapper) { border-radius: 13px; padding: 1px 15px; }
-  .email-input :deep(.el-input__wrapper) { border-radius: 13px 0 0 13px; }
   .btn {
-    height: 46px;
+    height: 42px;
     width: 100%;
-    border-radius: 13px;
+    border-radius: 6px;
     font-weight: 600;
-    border: none;
-    background: linear-gradient(120deg, var(--el-color-primary), var(--cm-logo-end, var(--el-color-primary)));
+    border: 1px solid var(--el-text-color-primary);
+    background: var(--el-text-color-primary);
+    color: var(--el-bg-color);
   }
 }
 .bind-container {
   display: grid;
   grid-template-columns: 1fr;
-  gap: 15px;
+  .field { margin-bottom: 14px; }
 }
 
 .setting-icon {
   position: relative;
   top: 5px;
 }
-
 .github {
   position: fixed;
-  width: 38px;
-  height: 38px;
+  width: 34px;
+  height: 34px;
   display: flex;
   justify-content: center;
   align-items: center;
-  border-radius: 50%;
-  background: v-bind(loginOpacity);
-  backdrop-filter: blur(14px) saturate(1.5);
-  -webkit-backdrop-filter: blur(14px) saturate(1.5);
-  bottom: 16px;
+  bottom: 14px;
   right: 16px;
   z-index: 1000;
-  border: 1px solid var(--el-border-color-light);
-  box-shadow: 0 6px 18px rgba(0, 0, 0, .1);
-  cursor: pointer;
-  transition: transform .18s ease;
-  &:hover { transform: translateY(-1px); }
+  color: var(--el-text-color-secondary);
+  opacity: .7;
+  &:hover { opacity: 1; }
 }
-
 .auth-turnstile { margin-bottom: 16px; }
 .turnstile-error {
   font-size: 12px;
   color: var(--el-color-danger);
 }
-
 .select {
   position: absolute;
   right: 30px;
@@ -984,15 +1016,12 @@ function submitRegister() {
   pointer-events: none;
   visibility: hidden;
 }
-
 .oauth-loading {
   position: fixed;
   display: flex;
   align-items: center;
   justify-content: center;
   background-color: var(--loadding-background);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
   left: 0;
   z-index: 20;
   top: 0;
@@ -1006,8 +1035,20 @@ function submitRegister() {
   opacity: 0;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .container { animation: none; }
-  .primary-btn, .oauth-btn, .theme-btn, .github { transition: none; }
+/* 移动端：单栏，品牌区收为顶部小标题 */
+@media (max-width: 860px) {
+  .login-split { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+  .brand-pane {
+    border-right: 0;
+    border-bottom: 1px solid var(--el-border-color-lighter, var(--el-border-color));
+    padding: 20px 24px 18px;
+  }
+  .brand-main { margin: 26px 0 4px; }
+  .brand-rule { margin-bottom: 14px; }
+  .brand-title { font-size: 28px; margin-bottom: 8px; }
+  .brand-desc { font-size: 13.5px; }
+  .brand-foot { display: none; }
+  .form-pane { align-items: flex-start; padding: 34px 24px 44px; }
+  .container { margin-top: 0; width: 100%; max-width: 380px; }
 }
 </style>
