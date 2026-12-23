@@ -162,7 +162,7 @@ function runActive() {
 function run(cmd) { show.value = false; cmd.run() }
 function openMail(item) {
   show.value = false
-  emailStore.contentData = {...emailStore.contentData, email: emailStore.toContentEmail(item)}
+  emailStore.contentData = {...emailStore.contentData, email: emailStore.toContentEmail(item), delType: 'logic', source: 'search', showUnread: true, showStar: true, showReply: true}
   emailStore.splitOpen = true
   router.push({path: '/search/messages', query: {emailId: item.emailId}})
 }

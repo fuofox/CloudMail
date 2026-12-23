@@ -211,8 +211,10 @@ function rightSearch(type, value) {
 function jumpContent(email) {
   emailStore.contentData.email = emailStore.toContentEmail(email)
   emailStore.contentData.delType = 'physics'
-  emailStore.contentData.showStar = false
-  emailStore.contentData.showReply = false
+  emailStore.contentData.source = 'all-email'
+  emailStore.contentData.showUnread = true
+  emailStore.contentData.showStar = true
+  emailStore.contentData.showReply = true
   if (isSplitView()) { emailStore.splitOpen = true } else { router.push({name: 'content', params: {mailbox: 'all-mail'}}) }
 }
 

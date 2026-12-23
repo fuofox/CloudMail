@@ -19,6 +19,6 @@ app.delete('/allEmail/batchDelete', async (c) => {
 })
 
 app.get('/allEmail/latest', async (c) => {
-	const list = await emailService.allEmailLatest(c, c.req.query());
+	const list = await emailService.allEmailLatest(c, c.req.query(), userContext.getUserId(c));
 	return c.json(result.ok(list));
 })

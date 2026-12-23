@@ -1473,6 +1473,8 @@ const emailService = {
 			.limit(50);
 
 		await this.emailAddAtt(c, list);
+		await organizeService.attachTags(c, list, userId);
+		await this.attachStarState(c, list, userId);
 		for (const item of list) {
 			item.listText = this.toListText(item);
 		}
@@ -1530,6 +1532,21 @@ const emailService = {
 			))
 			.groupBy(email.userId);
 		return result;
+	},
+
+
+	// 给列表附加当前用户星标状态（全部邮件此前不返回 isStar，右键菜单/阅读栏星标状态不准）
+	async attachStarState(c, list, userId) {
+		if (!list?.length || !userId) {
+			(list || []).forEach(item => { item.isStar = item.isStar ? 1 : 0 });
+			return list;
+		}
+		const ids = list.map(item => item.emailId).filter(Boolean);
+		const rows = ids.length ? await orm(c).select({ emailId: star.emailId }).from(star)
+			.where(and(eq(star.userId, userId), inArray(star.emailId, ids))).all() : [];
+		const starred = new Set(rows.map(r => r.emailId));
+		list.forEach(item => { item.isStar = starred.has(item.emailId) ? 1 : 0 });
+		return list;
 	},
 
 	async allList(c, params, userId) {
@@ -1601,6 +1618,7 @@ const emailService = {
 		let [list, totalRow, latestEmail] = await Promise.all([listQuery, totalQuery, latestEmailQuery]);
 
 		await organizeService.attachTags(c, list, userId);
+		await this.attachStarState(c, list, userId);
 		if (full) {
 			await this.emailAddAtt(c, list);
 		} else {
@@ -1618,7 +1636,7 @@ const emailService = {
 		return { list: list, total: totalRow.total, latestEmail };
 	},
 
-	async allEmailLatest(c, params) {
+	async allEmailLatest(c, params, userId) {
 
 		const { emailId } = params;
 

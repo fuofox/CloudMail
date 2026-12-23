@@ -4,10 +4,10 @@
       <el-tooltip effect="dark" placement="bottom" :show-after="300" :content="$t('copyAddress')">
         <Icon class="icon" icon="lucide:copy" width="18" height="18" @click="copyText(email.sendEmail)"/>
       </el-tooltip>
-      <el-tooltip effect="dark" placement="bottom" :show-after="300" :content="$t('markAsRead')">
+      <el-tooltip v-if="canOrganize" effect="dark" placement="bottom" :show-after="300" :content="$t('markAsRead')">
         <Icon class="icon" icon="lucide:mail-open" width="19" height="19" @click="markReadNow"/>
       </el-tooltip>
-      <el-tooltip v-if="email.type === 0" effect="dark" placement="bottom" :show-after="300" :content="$t('markAsUnread')">
+      <el-tooltip v-if="canOrganize" effect="dark" placement="bottom" :show-after="300" :content="$t('markAsUnread')">
         <Icon class="icon" icon="lucide:mail" width="19" height="19" @click="markUnreadNow"/>
       </el-tooltip>
       <el-tooltip v-if="email.code" effect="dark" placement="bottom" :show-after="300" :content="$t('copyCode')">
@@ -20,29 +20,30 @@
       <el-tooltip effect="dark" placement="bottom" :show-after="300" :content="emailStore.contentData.delType === 'recycle' ? $t('recycleDelete') : $t('delete')">
         <Icon v-perm="'email:delete'" class="icon" icon="lucide:trash-2" width="17" height="17" @click="handleDelete"/>
       </el-tooltip>
-      <el-tooltip v-if="emailStore.contentData.showStar" effect="dark" placement="bottom" :show-after="300" :content="email.isStar ? $t('unstar') : $t('star')">
+      <el-tooltip v-if="canOrganize" effect="dark" placement="bottom" :show-after="300" :content="email.isStar ? $t('unstar') : $t('star')">
         <span class="star">
           <Icon class="icon cm-star-on" @click="changeStar" v-if="email.isStar" icon="lucide:star-filled" width="20" height="20"/>
           <Icon class="icon" @click="changeStar" v-else icon="lucide:star" width="18.5" height="18.5"/>
         </span>
       </el-tooltip>
-      <el-tooltip v-if="email.type === 0 && emailStore.contentData.delType === 'logic'" effect="dark" placement="bottom" :show-after="300" :content="$t('snooze')">
+      <el-tooltip v-if="canReceiveOrganize" effect="dark" placement="bottom" :show-after="300" :content="$t('snooze')">
         <Icon class="icon" icon="lucide:clock" width="18" height="18" @click="snoozePickerRef?.open(!!email.snoozeUntil)"/>
       </el-tooltip>
-      <el-tooltip v-if="email.type === 0 && emailStore.contentData.delType === 'logic' && email.folder !== 1" effect="dark" placement="bottom" :show-after="300" :content="$t('moveToArchive')">
+      <el-tooltip v-if="canReceiveOrganize && email.folder !== 1" effect="dark" placement="bottom" :show-after="300" :content="$t('moveToArchive')">
         <Icon class="icon" icon="lucide:archive" width="18" height="18" @click="moveCurrent(1)"/>
       </el-tooltip>
-      <el-tooltip v-if="email.type === 0 && emailStore.contentData.delType === 'logic' && (email.folder !== 0 || email.customFolderId)" effect="dark" placement="bottom" :show-after="300" :content="$t('moveToInbox')">
+      <el-tooltip v-if="canReceiveOrganize && (email.folder !== 0 || email.customFolderId)" effect="dark" placement="bottom" :show-after="300" :content="$t('moveToInbox')">
         <Icon class="icon" icon="lucide:inbox" width="19" height="19" @click="moveCurrent(0)"/>
       </el-tooltip>
-      <el-tooltip v-if="email.type === 0 && emailStore.contentData.delType === 'logic' && email.folder !== 2" effect="dark" placement="bottom" :show-after="300" :content="$t('moveToSpam')">
+      <el-tooltip v-if="canReceiveOrganize && email.folder !== 2" effect="dark" placement="bottom" :show-after="300" :content="$t('moveToSpam')">
         <Icon class="icon" icon="lucide:shield-alert" width="18" height="18" @click="moveCurrent(2)"/>
       </el-tooltip>
-      <el-tooltip v-if="email.type === 0 && emailStore.contentData.delType === 'logic' && organizeStore.folders.length" effect="dark" placement="bottom" :show-after="300" :content="$t('moveToFolder')">
+      <el-tooltip v-if="canReceiveOrganize" effect="dark" placement="bottom" :show-after="300" :content="$t('moveToFolder')">
         <el-dropdown trigger="click">
           <span class="cm-toolbar-dropdown"><Icon class="icon" icon="lucide:folder-input" width="19" height="19" /></span>
           <template #dropdown>
             <el-dropdown-menu>
+              <el-dropdown-item v-if="!organizeStore.folders.length" disabled>{{ $t('noFolders') }}</el-dropdown-item>
               <el-dropdown-item v-for="f in organizeStore.folders" :key="f.folderId"
                                 :disabled="email.customFolderId === f.folderId"
                                 @click="moveCurrentToFolder(f.folderId)">{{ f.name }}</el-dropdown-item>
@@ -50,11 +51,12 @@
           </template>
         </el-dropdown>
       </el-tooltip>
-      <el-tooltip v-if="emailStore.contentData.delType === 'logic' && organizeStore.tags.length" effect="dark" placement="bottom" :show-after="300" :content="$t('tags')">
+      <el-tooltip v-if="canOrganize" effect="dark" placement="bottom" :show-after="300" :content="$t('tags')">
         <el-dropdown trigger="click">
           <span class="cm-toolbar-dropdown"><Icon class="icon" icon="lucide:tag" width="18" height="18" /></span>
           <template #dropdown>
             <el-dropdown-menu>
+              <el-dropdown-item v-if="!organizeStore.tags.length" disabled>{{ $t('noTags') }}</el-dropdown-item>
               <el-dropdown-item v-for="tg in organizeStore.tags" :key="tg.tagId" @click="toggleCurrentTag(tg)">
                 <span class="cm-tag-dot" :style="{background: tg.color}"></span>{{ tg.name }}
                 <Icon v-if="(email.tags || []).some(x => x.tagId === tg.tagId)" icon="lucide:check" width="16" height="16" style="margin-left: 8px" />
@@ -70,7 +72,7 @@
       <el-tooltip effect="dark" placement="bottom" :show-after="300" :content="embedded ? $t('closeReading') : $t('backToList')">
         <Icon class="icon" :icon="embedded ? 'lucide:x' : 'lucide:chevron-left'" width="20" height="20" @click="handleBack" />
       </el-tooltip>
-      <template v-if="emailStore.contentData.showReply">
+      <template v-if="canReplyForward">
         <span class="cm-toolbar-divider"></span>
         <el-tooltip effect="dark" placement="bottom" :show-after="300" :content="$t('reply')">
           <button type="button" class="cm-toolbar-reply" v-perm="'email:send'" @click="openReply">
@@ -289,6 +291,7 @@ import {useOrganizeStore} from "@/store/organize.js";
 import {Icon} from "@iconify/vue";
 import {useEmailStore} from "@/store/email.js";
 import {useAccountStore} from "@/store/account.js";
+import {useUserStore} from "@/store/user.js";
 import {formatDetailDate} from "@/utils/day.js";
 import {starAdd, starCancel} from "@/request/star.js";
 import {getExtName, formatBytes} from "@/utils/file-utils.js";
@@ -305,6 +308,7 @@ const props = defineProps({ embedded: { type: Boolean, default: false } })
 const uiStore = useUiStore();
 const settingStore = useSettingStore();
 const accountStore = useAccountStore();
+const userStore = useUserStore();
 const emailStore = useEmailStore();
 const organizeStore = useOrganizeStore();
 const contactStore = useContactStore();
@@ -332,6 +336,22 @@ const email = computed(() => emailStore.contentData.email || {
 })
 
 const ccText = computed(() => formateReceive(email.value.cc))
+// 阅读栏动作按「是否本人邮件 + 收发类型 + 来源」显隐，不再被 delType/showStar/showReply
+// 标志裁剪（全部邮件本人邮件此前被写死 showStar/showReply=false 且 delType=physics，
+// 导致星标/稍后/归档/垃圾/文件夹/标签/回复/转发全部消失）。
+// 他人邮件/无人收件只保留权限内动作（复制/删除/全屏/关闭/回复/转发），后端归属校验不变。
+const OWN_SOURCES = ['email','send','star','archive','spam','snoozed','folder','custom-folder','tag','search','recycle']
+const isRecycle = computed(() => emailStore.contentData.delType === 'recycle' || emailStore.contentData.source === 'recycle')
+const isOwnEmail = computed(() => {
+  if (OWN_SOURCES.includes(emailStore.contentData.source)) return true
+  if (['logic','recycle'].includes(emailStore.contentData.delType)) return true
+  const uid = Number(userStore.user?.userId) || 0
+  return uid > 0 && Number(email.value?.userId) === uid
+})
+const canOrganize = computed(() => isOwnEmail.value && !isRecycle.value)
+const canReceiveOrganize = computed(() => canOrganize.value && Number(email.value?.type) === 0)
+const canReplyForward = computed(() => !isRecycle.value && !!email.value?.emailId)
+
 const senderInitial = computed(() => String(email.value.name || email.value.sendEmail || '?').trim().charAt(0).toUpperCase() || '?')
 function providerLabel(key) {
   return {resend: 'Resend', plunk: 'Plunk', ahasend: 'AhaSend', cloudflare: 'Cloudflare', internal: '站内'}[key] || key
@@ -406,13 +426,13 @@ async function addSenderToContacts() {
   ElMessage({message: t('contactAddedMsg'), type: 'success', plain: true});
 }
 function markReadNow() {
-  if (!email.value?.emailId) return
+  if (!email.value?.emailId || !canOrganize.value) return
   email.value.unread = EmailUnreadEnum.READ
   emailStore.markListRead(email.value.emailId)
   emailRead([email.value.emailId])
 }
 function markUnreadNow() {
-  if (!email.value?.emailId) return
+  if (!email.value?.emailId || !canOrganize.value) return
   const emailId = email.value.emailId
   emailUnread([emailId]).then(() => {
     email.value.unread = EmailUnreadEnum.UNREAD
@@ -446,6 +466,7 @@ function onSnoozePick(until) {
       emailStore.markDeleted([emailId]);
       handleBack()
     }
+    // 全部邮件/搜索/星标/标签等跨文件夹来源：设置提醒后保留阅读，只更新状态
     if (!until && emailStore.contentData.source === 'snoozed') {
       emailStore.markDeleted([emailId]);
       handleBack()
@@ -458,9 +479,14 @@ function moveCurrent(folder) {
   emailMove([emailId], folder).then(() => {
     email.value.folder = folder
     if (emailStore.detailMap[emailId]) emailStore.detailMap[emailId].folder = folder
+    email.value.customFolderId = 0
+    email.value.snoozeUntil = null
     ElMessage({message: t(folder === 1 ? 'archivedMsg' : folder === 2 ? 'spamMsg' : 'inboxMsg'), type: 'success', plain: true})
-    if (emailStore.contentData.source !== 'star') emailStore.markDeleted([emailId]);
-    handleBack()
+    // 文件夹专属来源移出列表并关闭；全部邮件/搜索/星标/标签保留阅读
+    if (['email','archive','spam','snoozed','folder','custom-folder'].includes(emailStore.contentData.source)) {
+      emailStore.markDeleted([emailId]);
+      handleBack()
+    }
   })
 }
 // fork 新增（第二批）：移到自定义文件夹 / 打标签
@@ -471,9 +497,11 @@ function moveCurrentToFolder(customFolderId) {
     email.value.customFolderId = customFolderId
     email.value.folder = 0
     ElMessage({message: t('movedToFolderMsg'), type: 'success', plain: true})
-    if (!['star', 'tag'].includes(emailStore.contentData.source)) emailStore.markDeleted([emailId]);
+    if (['email','archive','spam','snoozed','folder','custom-folder'].includes(emailStore.contentData.source)) {
+      emailStore.markDeleted([emailId]);
+      handleBack()
+    }
     organizeStore.refresh()
-    handleBack()
   })
 }
 function toggleCurrentTag(tg) {
@@ -484,6 +512,10 @@ function toggleCurrentTag(tg) {
                            : [...(email.value.tags || []), {tagId: tg.tagId, name: tg.name, color: tg.color}]
     ElMessage({message: t('tagMsg'), type: 'success', plain: true})
     organizeStore.refresh()
+    if (has && emailStore.contentData.source === 'tag') {
+      emailStore.markDeleted([email.value.emailId]);
+      handleBack()
+    }
   })
 }
 function toggleFullscreen() {
@@ -538,7 +570,7 @@ function updateSenderWrap() {
 
 
 function tryMarkRead() {
-  if (!emailStore.contentData.showUnread || readRequesting) return
+  if (!emailStore.contentData.showUnread || readRequesting || !canOrganize.value) return
   const current = email.value
   if (!current?.emailId || current.unread !== EmailUnreadEnum.UNREAD) return
 
@@ -614,9 +646,9 @@ function openForward() {
 // AI/借鉴第二批：全局快捷键 R 回复 / F 转发 / E 归档（命令面板派发，输入时已拦截）
 function onShortcutAction(e) {
   if (!email.value?.emailId) return
-  if (e.detail === 'reply') openReply()
-  else if (e.detail === 'forward') openForward()
-  else if (e.detail === 'archive' && Number(email.value.type) === 0) moveCurrent(1)
+  if (e.detail === 'reply' && canReplyForward.value) openReply()
+  else if (e.detail === 'forward' && canReplyForward.value) openForward()
+  else if (e.detail === 'archive' && canReceiveOrganize.value && email.value.folder !== 1) moveCurrent(1)
 }
 
 // AI/借鉴第二批：附件文本提取（结果弹窗可复制；提取后重新生成 AI 摘要会包含附件要点）

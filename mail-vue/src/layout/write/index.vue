@@ -726,7 +726,17 @@ function openReply(email) {
 
   email.subject = email.subject || ''
 
-  form.receiveEmail.push(email.sendEmail)
+  if (Number(email.type) === 1) {
+    // 回复已发邮件：收件人是原收件人，不是自己
+    let recipients = []
+    try {
+      const parsed = typeof email.recipient === 'string' ? JSON.parse(email.recipient) : email.recipient
+      recipients = (parsed || []).map(item => item.address || item).filter(Boolean)
+    } catch (e) { /* ignore */ }
+    form.receiveEmail.push(...(recipients.length ? recipients : [email.toEmail].filter(Boolean)))
+  } else {
+    form.receiveEmail.push(email.sendEmail)
+  }
   form.subject = (
       email.subject.startsWith('Re:') ||
       email.subject.startsWith('Re：') ||
