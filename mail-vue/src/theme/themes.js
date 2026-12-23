@@ -1,4 +1,4 @@
-// Cloud Mail 主题系统：5 套可切换主题（UI 现代化改造）
+// Cloud Mail 主题系统：7 套可切换主题（后两套参考 prism-mail Editorial/Obsidian 设计手法）（UI 现代化改造）
 // 主题通过 <html data-theme="..."> + CSS 变量生效，见 themes.css。
 // 选择持久化在 localStorage（key: cloud-mail-theme），刷新/重新登录后保持。
 
@@ -45,6 +45,20 @@ export const THEMES = [
     dark: false,
     metaColor: '#e8f2fe',
     preview: { bg: 'linear-gradient(135deg,#dbeafe,#f5f3ff 55%,#fdf2f8)', sidebar: 'rgba(255,255,255,.55)', surface: 'rgba(255,255,255,.85)', accent: '#007aff', line: 'rgba(0,122,255,.18)', bar: '#bcd9fb' },
+  },
+  {
+    id: 'editorial',
+    labelKey: 'themeEditorial',
+    dark: false,
+    metaColor: '#f5f2eb',
+    preview: { bg: '#f5f2eb', sidebar: '#efe9dc', surface: '#fffefc', accent: '#c84b31', line: '#ddd5c4', bar: '#c9bfa8' },
+  },
+  {
+    id: 'obsidian',
+    labelKey: 'themeObsidian',
+    dark: true,
+    metaColor: '#0e0e11',
+    preview: { bg: '#0e0e11', sidebar: '#101014', surface: '#1b1b21', accent: '#3ecf8e', line: '#26262e', bar: '#34343e' },
   },
   {
     id: 'notion',

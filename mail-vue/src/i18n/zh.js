@@ -37,6 +37,8 @@ const zh = {
     themeGmail: 'Gmail 清新',
     themeDarkPro: '深色 Pro',
     themeIcloud: 'iCloud 毛玻璃',
+    themeEditorial: '纸面 Editorial',
+    themeObsidian: 'Obsidian 深色',
     themeNotion: 'Notion 暖纸',
     viewNotice: '查看',
     noticeInfo: '公告信息',

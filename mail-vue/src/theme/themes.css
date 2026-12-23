@@ -182,3 +182,144 @@ html[data-theme="notion"] {
   --scrollbar-track-color: #d3d1cb; --base-border-color: #e9e7e0; --secondary-text-color: #b4b2ad;
   --login-background: linear-gradient(160deg, #fbf3db, #fbfaf8 60%, #ffffff);
 }
+
+/* ================= 6. 纸面 Editorial（参考 prism-mail 设计手法，MIT） ================= */
+html[data-theme="editorial"] {
+  --cm-logo-end: #1f5e45;
+  --cm-radius: 6px; --cm-radius-lg: 10px;
+  --cm-shadow: 0 1px 2px rgba(23,22,20,.08);
+  --cm-serif: Georgia, "Songti SC", "STSong", "SimSun", serif;
+  --app-background: #f5f2eb;
+  --el-color-primary: #c84b31; --el-color-primary-dark-2: #a63a24;
+  --el-color-primary-light-3: #d97a63; --el-color-primary-light-5: #e5a08d;
+  --el-color-primary-light-7: #f0c8bc; --el-color-primary-light-8: #f5d9d0; --el-color-primary-light-9: #faf0ec;
+  --el-bg-color: #fffefc; --el-bg-color-page: #f5f2eb; --el-bg-color-overlay: #fffefc;
+  --el-fill-color: #efe9dc; --el-fill-color-light: #f3eee3; --el-fill-color-lighter: #faf8f4;
+  --el-fill-color-extra-light: #fdfbf7; --el-fill-color-dark: #e3dac8; --el-fill-color-darker: #d5c9ae;
+  --el-fill-color-blank: #fffefc;
+  --el-text-color-primary: #171614; --el-text-color-regular: #3f3c37;
+  --el-text-color-secondary: #6e6a63; --el-text-color-placeholder: #a39c90; --el-text-color-disabled: #c9c2b4;
+  --el-border-color: #ddd5c4; --el-border-color-light: #e6dfd0; --el-border-color-lighter: #efe9dc;
+  --el-border-color-extra-light: #f3eee3; --el-border-color-dark: #c9bfa8; --el-border-color-darker: #b3a586;
+  --extra-light-fill: #faf8f4; --settings-page-background: #f5f2eb; --light-ill: #f3eee3;
+  --light-border: #ddd5c4; --aside-backgound: #efe9dc; --aside-menu-active-background: #fffefc;
+  --aside-text: #3f3c37; --aside-hover-background: rgba(23,22,20,.05);
+  --compose-background: #171614; --compose-text: #f5f2eb;
+  --loadding-background: rgba(245,242,235,.85); --dark-border: #c9bfa8; --base-fill: #efe9dc;
+  --regular-text-color: #4a463f; --light-border-color: #e6dfd0; --aside-right-border: 1px 0 0 #ddd5c4;
+  --choose-account-background: #faf0ec; --email-scroll-content-color: rgba(23,22,20,.45);
+  --search-hit-background: #f7e3a1; --email-hover-background: #faf8f4;
+  --email-right-click-background: #faf0ec; --form-desc-color: #6e6a63; --login-switch-color: #c84b31;
+  --scrollbar-track-color: #c9c2b4; --base-border-color: #ddd5c4; --secondary-text-color: #a39c90;
+  --login-background: linear-gradient(160deg, #efe9dc, #f5f2eb 60%, #fffefc);
+}
+
+/* ================= 7. Obsidian 深色（参考 prism-mail 设计手法，MIT） ================= */
+html[data-theme="obsidian"] {
+  --cm-logo-end: #3ecf8e;
+  --cm-radius: 8px; --cm-radius-lg: 12px;
+  --cm-shadow: 0 10px 32px rgba(0,0,0,.55);
+  --app-background: #0e0e11;
+  --el-color-primary: #3ecf8e; --el-color-primary-dark-2: #5fdca6;
+  --el-color-primary-light-3: #2ea873; --el-color-primary-light-5: #227e56;
+  --el-color-primary-light-7: #17563b; --el-color-primary-light-8: #12422d; --el-color-primary-light-9: #0d2e1f;
+  --el-bg-color: #141419; --el-bg-color-page: #0e0e11; --el-bg-color-overlay: #1b1b21;
+  --el-fill-color: #1b1b21; --el-fill-color-light: #17171d; --el-fill-color-lighter: #121217;
+  --el-fill-color-extra-light: #101014; --el-fill-color-dark: #23232b; --el-fill-color-darker: #2e2e38;
+  --el-fill-color-blank: #141419;
+  --el-text-color-primary: #f2f2f5; --el-text-color-regular: #e8e8ec;
+  --el-text-color-secondary: #c9c9d1; --el-text-color-placeholder: #8e8e99; --el-text-color-disabled: #55555f;
+  --el-border-color: #26262e; --el-border-color-light: #212129; --el-border-color-lighter: #1b1b21;
+  --el-border-color-extra-light: #17171d; --el-border-color-dark: #34343e; --el-border-color-darker: #454552;
+  --extra-light-fill: #101014; --settings-page-background: #0e0e11; --light-ill: #17171d;
+  --light-border: #26262e; --aside-backgound: #101014; --aside-menu-active-background: #1b1b21;
+  --aside-text: #e8e8ec; --aside-hover-background: rgba(255,255,255,.05);
+  --compose-background: #f2f2f5; --compose-text: #0e0e11;
+  --loadding-background: rgba(0,0,0,.4); --dark-border: #34343e; --base-fill: #1b1b21;
+  --regular-text-color: #c9c9d1; --light-border-color: #212129; --aside-right-border: 1px 0 0 #1e1e26;
+  --choose-account-background: #0d2e1f; --email-scroll-content-color: rgba(242,242,245,.4);
+  --search-hit-background: #7a5c10; --email-hover-background: #121217;
+  --email-right-click-background: #121217; --form-desc-color: #c9c9d1; --login-switch-color: #3ecf8e;
+  --scrollbar-track-color: #454552; --base-border-color: #26262e; --secondary-text-color: #8e8e99;
+  --message-block-color: rgba(27,27,33,.65);
+  --login-background: linear-gradient(160deg, #0d2e1f, #0e0e11 65%);
+}
+html[data-theme="obsidian"] .el-dialog,
+html[data-theme="obsidian"] .el-dropdown-menu,
+html[data-theme="obsidian"] .el-select-dropdown {
+  backdrop-filter: blur(18px) saturate(1.3);
+}
+
+/* ---------- prism 借鉴元素：仅 Editorial / Obsidian 生效 ---------- */
+.cm-masthead, .cm-kbd { display: none; }
+
+html[data-theme="editorial"] .email-title,
+html[data-theme="editorial"] .cm-preview-subject,
+html[data-theme="editorial"] .cm-nav .title,
+html[data-theme="editorial"] h1, html[data-theme="editorial"] h2 {
+  font-family: var(--cm-serif); letter-spacing: .01em;
+}
+html[data-theme="editorial"] .email-row,
+html[data-theme="obsidian"] .email-row { border-bottom: 1px solid var(--el-border-color-lighter); }
+
+html[data-theme="editorial"] .cm-masthead,
+html[data-theme="obsidian"] .cm-masthead {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
+  padding: 10px 16px 8px; border-bottom: 2px solid var(--el-text-color-primary);
+  font-size: 12px; letter-spacing: .08em; color: var(--el-text-color-secondary);
+  white-space: nowrap; overflow: hidden;
+}
+html[data-theme="editorial"] .cm-masthead { font-family: var(--cm-serif); text-transform: uppercase; }
+html[data-theme="obsidian"] .cm-masthead { border-bottom: 1px solid var(--el-border-color); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.cm-masthead-count { color: var(--el-color-primary); font-weight: 600; }
+
+/* 阅读区元信息表格化 */
+html[data-theme="editorial"] .address-meta,
+html[data-theme="obsidian"] .address-meta {
+  border: 1px solid var(--el-border-color); border-radius: var(--cm-radius);
+  padding: 10px 14px; background: var(--el-fill-color-lighter);
+}
+html[data-theme="editorial"] .address-meta > div,
+html[data-theme="obsidian"] .address-meta > div {
+  display: flex; gap: 14px; padding: 5px 0; border-bottom: 1px dashed var(--el-border-color-light);
+}
+html[data-theme="editorial"] .address-meta > div:last-child,
+html[data-theme="obsidian"] .address-meta > div:last-child { border-bottom: none; }
+html[data-theme="editorial"] .address-meta .send-source,
+html[data-theme="editorial"] .address-meta .source,
+html[data-theme="obsidian"] .address-meta .send-source,
+html[data-theme="obsidian"] .address-meta .source {
+  flex: 0 0 64px; font-size: 12px; letter-spacing: .06em; color: var(--el-text-color-secondary);
+}
+
+/* CODE / 标签芯片 */
+html[data-theme="editorial"] .email-row .code-tag,
+html[data-theme="obsidian"] .email-row .code-tag {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 700;
+  border: 1px solid var(--el-color-primary); color: var(--el-color-primary);
+  background: var(--el-color-primary-light-9); border-radius: 4px; padding: 0 6px;
+}
+html[data-theme="editorial"] .cm-tag-chip,
+html[data-theme="obsidian"] .cm-tag-chip { border-radius: 999px; font-size: 11px; padding: 0 7px; }
+html[data-theme="editorial"] .cm-tag-chip::before,
+html[data-theme="obsidian"] .cm-tag-chip::before { content: "#"; opacity: .65; }
+html[data-theme="obsidian"] .cm-code-card {
+  background: rgba(62,207,142,.08); border: 1px solid rgba(62,207,142,.35);
+}
+html[data-theme="editorial"] .cm-code-card {
+  background: #faf0ec; border: 1px solid #f0c8bc;
+}
+html[data-theme="editorial"] .cm-code-value,
+html[data-theme="obsidian"] .cm-code-value {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .12em;
+}
+
+/* 快捷键角标（样式预留，本批不绑全局快捷键） */
+html[data-theme="editorial"] .cm-kbd,
+html[data-theme="obsidian"] .cm-kbd {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 18px; height: 18px; padding: 0 4px; margin-left: 8px;
+  border: 1px solid currentColor; border-bottom-width: 2px; border-radius: 4px;
+  font-size: 11px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  opacity: .75; line-height: 1;
+}

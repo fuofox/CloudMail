@@ -37,6 +37,8 @@ const en = {
     themeGmail: 'Gmail Fresh',
     themeDarkPro: 'Dark Pro',
     themeIcloud: 'iCloud Glass',
+    themeEditorial: 'Editorial Paper',
+    themeObsidian: 'Obsidian',
     themeNotion: 'Notion Warm',
     viewNotice: 'Open',
     noticeInfo: 'Information',

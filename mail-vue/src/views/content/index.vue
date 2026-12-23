@@ -74,12 +74,12 @@
         <span class="cm-toolbar-divider"></span>
         <el-tooltip effect="dark" placement="bottom" :show-after="300" :content="$t('reply')">
           <button type="button" class="cm-toolbar-reply" v-perm="'email:send'" @click="openReply">
-            <Icon icon="lucide:reply" width="17" height="17" /> {{ $t('reply') }}
+            <Icon icon="lucide:reply" width="17" height="17" /> {{ $t('reply') }}<kbd class="cm-kbd">R</kbd>
           </button>
         </el-tooltip>
         <el-tooltip effect="dark" placement="bottom" :show-after="300" :content="$t('forward')">
           <button type="button" class="cm-toolbar-forward" v-perm="'email:send'" @click="openForward">
-            <Icon icon="lucide:forward" width="17" height="17" /> {{ $t('forward') }}
+            <Icon icon="lucide:forward" width="17" height="17" /> {{ $t('forward') }}<kbd class="cm-kbd">F</kbd>
           </button>
         </el-tooltip>
       </template>

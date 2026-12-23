@@ -33,7 +33,7 @@
       </div>
       <button v-perm="'email:send'" class="compose-bar" type="button" @click="openCompose">
         <Icon icon="lucide:square-pen" width="22" height="22" />
-        <span>{{ $t('compose') }}</span>
+        <span>{{ $t('compose') }}</span><kbd class="cm-kbd">C</kbd>
       </button>
       <el-menu :collapse="false" style="margin-top: 6px">
         <el-menu-item @click="router.push({name: 'all-email'})" index="all-email" v-perm="'all-email:query'"

@@ -1,5 +1,6 @@
 <template>
   <div ref="containerRef" class="email-container" :class="{ 'cm-narrow': isNarrow }">
+    <div class="cm-masthead"><span>{{ mastheadDate }}</span><span class="cm-masthead-count" v-if="total">{{ $t('emailCount', {total: total}) }}</span></div>
     <div class="header-actions">
       <el-checkbox
           v-model="checkAll"
@@ -433,6 +434,7 @@ const noLoading = ref(false);
 const emailList = reactive([])
 const expandList = reactive([])
 const total = ref(0);
+const mastheadDate = new Date().toLocaleDateString(undefined, {month: 'long', day: 'numeric', weekday: 'long'});
 const checkAll = ref(false);
 const isIndeterminate = ref(false);
 const scroll = ref(null)
