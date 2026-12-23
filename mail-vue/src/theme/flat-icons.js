@@ -62,6 +62,10 @@ addCollection({
     archive: { body: s('<rect x="2" y="3" width="20" height="5" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/>') },
     'shield-alert': { body: s('<path d="M12 22s8-3.6 8-10V5l-8-3-8 3v7c0 6.4 8 10 8 10Z"/><path d="M12 8v4M12 16h.01"/>') },
     'hard-drive': { body: s('<path d="M22 12H2"/><path d="M5.5 5.1 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.9A2 2 0 0 0 16.7 4H7.3a2 2 0 0 0-1.8 1.1Z"/><path d="M6 16h.01M10 16h.01"/>') },
+    pin: { body: s('<path d="M12 17v5"/><path d="M9 3h6l1 7 3 3H5l3-3Z"/>') },
+    'arrow-down-wide-narrow': { body: s('<path d="m3 8 4-4 4 4M7 4v16"/><path d="M11 12h10M11 16h7M11 20h4"/>') },
+    'arrow-up-narrow-wide': { body: s('<path d="m3 16 4 4 4-4M7 20V4"/><path d="M11 4h4M11 8h7M11 12h10"/>') },
+    'mail-question': { body: s('<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/><path d="M9.5 10a2.5 2.5 0 1 1 3.4 2.3c-.6.3-.9.8-.9 1.7"/>') },
     'mail-check': { body: s('<path d="M22 13V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h9"/><path d="m22 7-10 6L2 7"/><path d="m16 19 2 2 4-4"/>') },
   },
 })

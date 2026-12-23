@@ -54,6 +54,11 @@
 
       <div class="header-right">
         <span class="email-count" v-if="total">{{ $t('emailCount', {total: total}) }}</span>
+        <button v-if="props.type !== 'draft'" type="button" class="cm-sort-btn"
+                :title="emailStore.listOrder === 'asc' ? $t('sortOldest') : $t('sortNewest')"
+                @click="toggleSort">
+          <Icon :icon="emailStore.listOrder === 'asc' ? 'lucide:arrow-up-narrow-wide' : 'lucide:arrow-down-wide-narrow'" width="18" height="18"/>
+        </button>
       </div>
     </div>
     <div class="cm-list-tabs" v-if="['email','archive','spam','snoozed','custom-folder','tag'].includes(props.type)">
@@ -131,7 +136,9 @@
                   <div class="email-text">
                     <span class="email-subject" :style="(item.unread === EmailUnreadEnum.UNREAD && showUnread)  ? 'font-weight: bold' : ''">
                       <div class="unread" v-if="!isNarrow && (item.unread === EmailUnreadEnum.UNREAD && showUnread) "/>
-                      <span v-if="props.type === 'all-email'" class="cm-source-chip" :class="'cm-source-' + sourceKind(item)">{{ sourceLabel(item) }}</span>
+                      <span v-if="['all-email','search','noone'].includes(props.type)" class="cm-source-chip" :class="'cm-source-' + sourceKind(item)">{{ sourceLabel(item) }}</span>
+                      <span v-if="props.type === 'search' && item.accountEmail" class="cm-source-chip">{{ item.accountEmail }}</span>
+                      <span v-if="props.type === 'noone' && item.toEmail" class="cm-source-chip">{{ item.toEmail }}</span>
                       <span v-if="item.code" class="code-tag" @click.stop="copyCode(item.code)">[{{ t('codeLabel') }}{{ item.code }}]</span>
                       <span v-for="tg in (item.tags || [])" :key="tg.tagId" class="cm-tag-chip" :style="{borderColor: tg.color, color: tg.color}">{{ tg.name }}</span>
                       <span class="subject-text">
@@ -963,6 +970,12 @@ async function blockSender(item) {
   ElMessage({message: t('blockSenderDone', {email: sender}), type: 'success', plain: true})
 }
 
+// 红尘整合第3批：统一排序切换（最新/最早），各列表共用 store 状态
+function toggleSort() {
+  emailStore.setListOrder(emailStore.listOrder === 'asc' ? 'desc' : 'asc')
+  refreshList()
+}
+
 function handleSearch(type, value) {
   emit('right-search', type, value);
 }
@@ -1033,7 +1046,7 @@ function addItem(email) {
 
   email.formatCreateTime = fromNow(email.formatCreateTime);
 
-  if (props.timeSort) {
+  if (props.timeSort || emailStore.listOrder === 'asc') {
     if (noLoading.value) {
       handleList([email]);
       emailList.push(email);
@@ -1697,8 +1710,8 @@ function renderHighlight(value) {
   }
 
   .header-right {
-    display: grid;
-    grid-template-columns: auto auto;
+    display: flex;
+    align-items: center;
     align-items: start;
     height: 100%;
     color: var(--el-text-color-primary);;
@@ -1800,6 +1813,11 @@ ul {
   padding: 0 7px; margin-right: 5px; font-size: 11px; line-height: 17px;
   opacity: .8; white-space: nowrap; vertical-align: 1px;
 }
+.cm-sort-btn {
+  border: 0; background: transparent; cursor: pointer; color: inherit;
+  display: inline-flex; align-items: center; padding: 4px 2px 4px 8px; opacity: .75;
+}
+.cm-sort-btn:hover { opacity: 1; }
 .cm-source-spam { color: var(--el-color-danger); border-color: var(--el-color-danger); }
 .cm-source-sent { color: var(--el-color-primary); border-color: var(--el-color-primary); }
 .cm-snooze-chip {

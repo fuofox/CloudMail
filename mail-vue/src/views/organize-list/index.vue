@@ -65,7 +65,7 @@ function getEmailList(emailId, size) {
     ? {folder: 0, customFolderId: props.id}
     : {folder: -1, tagId: props.id};
   return emailStore.fetchList(full =>
-    emailList(accountId, allReceive, emailId, 0, size, 0, full, {...emailStore.searchParams, ...extra})
+    emailList(accountId, allReceive, emailId, 0, size, 0, full, {...emailStore.searchParams, ...extra, order: emailStore.listOrder})
   ).then(data => {
     data.latestEmail.reqAccountId = accountId;
     data.latestEmail.allReceive = allReceive;

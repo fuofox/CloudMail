@@ -21,6 +21,8 @@ export const useEmailStore = defineStore('email', {
         spamScroll: null,
         snoozeScroll: null,
         splitOpen: false,
+        // 红尘整合第3批：统一排序（desc 最新在前 / asc 最早在前），各列表共用
+        listOrder: localStorage.getItem('cloud-mail-list-order') === 'asc' ? 'asc' : 'desc',
         detailMap: {},
         searchParams: {
             text: '',
@@ -33,6 +35,10 @@ export const useEmailStore = defineStore('email', {
         pick: ['contentData'],
     },
     actions: {
+        setListOrder(order) {
+            this.listOrder = order === 'asc' ? 'asc' : 'desc'
+            localStorage.setItem('cloud-mail-list-order', this.listOrder)
+        },
         setSearchParams(params) {
             this.searchParams = {
                 ...this.searchParams,

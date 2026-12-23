@@ -51,6 +51,8 @@ const emailService = {
 			customFolderId,
 			tagId,
 			snoozed,
+			order,
+			global,
 		} = params;
 
 		// fork 新增（第三批）：打开列表时兜底唤醒到期提醒（cron 之外双保险）
@@ -71,6 +73,12 @@ const emailService = {
 		customFolderId = Number(customFolderId) || 0;
 		tagId = Number(tagId) || 0;
 		snoozed = Number(snoozed) === 1 ? 1 : 0;
+		// 红尘整合第3批：order=asc/desc 统一排序参数（兼容旧 timeSort：1=最早在前）
+		if (order === 'asc') timeSort = 1;
+		else if (order === 'desc') timeSort = 0;
+		// 红尘整合第3批：global=1 跨账号全局搜索（本人全部账号、收发不限、文件夹不限）
+		global = Number(global) === 1 ? 1 : 0;
+		if (global) allReceive = 1;
 
 		if (isNaN(type)) {
 			type = 0;
@@ -114,6 +122,7 @@ const emailService = {
 			customFolderId,
 			tagId,
 			snoozed,
+			global,
 		});
 		const countFilters = this.emailListFilters({
 			userId,
@@ -129,13 +138,15 @@ const emailService = {
 			customFolderId,
 			tagId,
 			snoozed,
+			global,
 		});
 		const columns = full ? emailListColumns : emailBriefColumns;
 
 		const query = orm(c)
 			.select({
 				...columns,
-				starId: star.starId
+				starId: star.starId,
+				accountEmail: account.email
 			})
 			.from(email)
 			.leftJoin(
@@ -268,27 +279,30 @@ const emailService = {
 		customFolderId = 0,
 		tagId = 0,
 		snoozed = 0,
+		global = 0,
 	}) {
 		const now = Date.now();
 		const conditions = [
 			eq(email.userId, userId),
-			eq(email.type, type),
+			// global 全局搜索不限收发；其余按 type
+			global ? ne(email.status, emailConst.status.SAVING) : eq(email.type, type),
 			eq(email.isDel, isDel.NORMAL),
 			eq(account.isDel, isDel.NORMAL),
 			// fork：收件按 folder 分收件箱/归档/垃圾，folder=-1 不限（标签视图）；发件恒为 INBOX
 			// fork（第三批）：稍后提醒视图不限 folder，只看未到期的提醒邮件
-			snoozed ? undefined
+			global || snoozed ? undefined
 				: folder >= 0 ? eq(email.folder, type === emailConst.type.RECEIVE ? folder : emailConst.folder.INBOX) : undefined,
 			// fork：收件箱只显示未放入自定义文件夹的；指定 customFolderId 时只显示该文件夹
-			!snoozed && type === emailConst.type.RECEIVE && folder === emailConst.folder.INBOX
+			!global && !snoozed && type === emailConst.type.RECEIVE && folder === emailConst.folder.INBOX
 				? eq(email.customFolderId, customFolderId)
 				: undefined,
-			// fork（第三批）：提醒中邮件从收件箱隐藏；稍后提醒视图只显示提醒中的
-			snoozed
-				? gt(email.snoozeUntil, now)
-				: type === emailConst.type.RECEIVE && folder === emailConst.folder.INBOX && !customFolderId
-					? or(isNull(email.snoozeUntil), lte(email.snoozeUntil, now))
-					: undefined,
+			// fork（第三批）：提醒中邮件从收件箱隐藏；稍后提醒视图只显示提醒中的；全局搜索不限
+			global ? undefined
+				: snoozed
+					? gt(email.snoozeUntil, now)
+					: type === emailConst.type.RECEIVE && folder === emailConst.folder.INBOX && !customFolderId
+						? or(isNull(email.snoozeUntil), lte(email.snoozeUntil, now))
+						: undefined,
 		];
 		if (!allReceive) {
 			conditions.push(eq(email.accountId, accountId));
@@ -299,6 +313,18 @@ const emailService = {
 
 		if (text?.trim() && searchType) {
 			const searchText = `%${text.trim()}%`;
+
+			// 红尘整合第3批：全局搜索一框搜主题/发件人/收发地址/正文
+			if (searchType === 'all') {
+				conditions.push(or(
+					sql`${email.subject} COLLATE NOCASE LIKE ${searchText}`,
+					sql`${email.name} COLLATE NOCASE LIKE ${searchText}`,
+					sql`${email.sendEmail} COLLATE NOCASE LIKE ${searchText}`,
+					sql`${email.toEmail} COLLATE NOCASE LIKE ${searchText}`,
+					sql`${email.text} COLLATE NOCASE LIKE ${searchText}`,
+					sql`${email.content} COLLATE NOCASE LIKE ${searchText}`,
+				));
+			}
 
 			if (searchType === 'subject') {
 				conditions.push(sql`${email.subject} COLLATE NOCASE LIKE ${searchText}`);
@@ -1333,11 +1359,13 @@ const emailService = {
 
 	async allList(c, params, userId) {
 
-		let { emailId, size, name, subject, accountEmail, userEmail, type, timeSort, full, text, searchType, startDate, endDate } = params;
+		let { emailId, size, name, subject, accountEmail, userEmail, type, timeSort, full, text, searchType, startDate, endDate, order } = params;
 
 		size = Number(size);
 		emailId = Number(emailId) || 0;
 		timeSort = Number(timeSort);
+		if (order === 'asc') timeSort = 1;
+		else if (order === 'desc') timeSort = 0;
 		full = Number(full);
 
 		if (type === undefined) {

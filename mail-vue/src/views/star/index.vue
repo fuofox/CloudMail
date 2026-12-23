@@ -38,7 +38,7 @@ function jumpContent(email) {
 }
 
 function getEmailList(emailId, size) {
-  return emailStore.fetchList(full => starList(emailId, size, full))
+  return emailStore.fetchList(full => starList(emailId, size, full, emailStore.listOrder))
 }
 
 function cancelStar(email) {

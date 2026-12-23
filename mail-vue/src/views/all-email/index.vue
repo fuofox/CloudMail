@@ -10,7 +10,7 @@
                  show-status
                  actionLeft="4px"
                  :show-account-icon="false"
-                 :time-sort="params.timeSort"
+                 :time-sort="emailStore.listOrder === 'asc' ? 1 : 0"
                  :item-height="65"
                  @jump="jumpContent"
                  @refresh-success="onRefreshSuccess"
@@ -223,7 +223,7 @@ function getEmailList(emailId, size) {
     emailId,
     size,
     full,
-    timeSort: params.timeSort,
+    order: emailStore.listOrder,
     type: search.status || 'receive',
     text: search.text,
     searchType: search.type,

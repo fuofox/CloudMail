@@ -60,7 +60,7 @@ function getEmailList(emailId, size) {
   const accountId = accountStore.currentAccountId;
   const allReceive = accountStore.currentAccount.allReceive;
   return emailStore.fetchList(full =>
-    emailList(accountId, allReceive, emailId, 0, size, 0, full, {...emailStore.searchParams, folder: -1, snoozed: 1})
+    emailList(accountId, allReceive, emailId, 0, size, 0, full, {...emailStore.searchParams, folder: -1, snoozed: 1, order: emailStore.listOrder})
   ).then(data => {
     data.latestEmail.reqAccountId = accountId;
     data.latestEmail.allReceive = allReceive;

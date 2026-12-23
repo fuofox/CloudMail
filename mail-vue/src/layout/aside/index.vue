@@ -20,8 +20,20 @@
       <div class="cm-account-switch">
         <el-select v-model="selectedAccount" class="cm-account-select" @change="onAccountChange">
           <el-option :label="defaultMailbox" value="all" />
-          <el-option v-for="acc in accountStore.accounts" :key="acc.accountId" :label="acc.email" :value="acc.accountId" />
+          <el-option v-for="acc in accountStore.accounts" :key="acc.accountId" :label="acc.email" :value="acc.accountId">
+            <span class="cm-acc-option">
+              <span class="cm-acc-email">{{ acc.email }}</span>
+              <button type="button" class="cm-acc-pin" :title="$t('pin')" @click.stop="pinAccount(acc)">
+                <Icon icon="lucide:pin" width="14" height="14" />
+              </button>
+            </span>
+          </el-option>
         </el-select>
+      </div>
+      <div class="cm-global-search">
+        <Icon icon="lucide:search" width="16" height="16" class="cm-global-search-icon" />
+        <input v-model="globalQuery" type="text" :placeholder="$t('globalSearchPlaceholder')"
+               @keyup.enter="submitGlobalSearch" />
       </div>
       <button v-perm="'email:send'" class="compose-bar" type="button" @click="openCompose">
         <Icon icon="lucide:square-pen" width="22" height="22" />
@@ -137,6 +149,11 @@
           <Icon icon="lucide:mails" width="22" height="22" />
           <span class="menu-name" style="margin-left: 15px">{{$t('allMail')}}</span>
         </el-menu-item>
+        <el-menu-item @click="router.push({name: 'noone'})" index="noone" v-perm="'all-email:query'"
+                      :class="route.meta.name === 'noone' ? 'choose-item' : ''">
+          <Icon icon="lucide:mail-question" width="20" height="20" />
+          <span class="menu-name" style="margin-left: 16px">{{$t('noRecipientTitle')}}</span>
+        </el-menu-item>
         <el-menu-item @click="router.push({name: 'sys-setting'})" index="sys-setting" v-perm="['setting:query','user:query','role:query','reg-key:query']"
                       :class="route.meta.name === 'sys-setting' ? 'choose-item' : ''">
           <Icon icon="lucide:sliders-horizontal" width="18" height="18" style="margin-left: 2px" />
@@ -160,7 +177,7 @@ import {useSettingStore} from "@/store/setting.js";
 import {useUiStore} from "@/store/ui.js";
 import {useUserStore} from "@/store/user.js";
 import {useAccountStore} from "@/store/account.js";
-import {accountList} from "@/request/account.js";
+import {accountList, accountSetAsTop} from "@/request/account.js";
 import {useOrganizeStore} from "@/store/organize.js";
 import {folderAdd, folderUpdate, folderDelete, tagAdd, tagUpdate, tagDelete} from "@/request/organize.js";
 import {useI18n} from "vue-i18n";
@@ -185,6 +202,19 @@ async function loadAccounts() {
 }
 onMounted(() => { loadAccounts(); organizeStore.load(); });
 watch(() => userStore.refreshList, loadAccounts);
+
+// 红尘整合第3批：全局搜索（跨账号）+ 账号图钉置顶
+const globalQuery = ref('');
+function submitGlobalSearch() {
+  const q = globalQuery.value.trim();
+  if (!q) return;
+  router.push({name: 'search', query: {q}});
+}
+async function pinAccount(acc) {
+  await accountSetAsTop(acc.accountId);
+  await loadAccounts();
+  ElMessage({message: t('pinnedMsg'), type: 'success', plain: true});
+}
 
 function onAccountChange(value) {
   if (value === 'all') {
@@ -404,6 +434,24 @@ async function removeTag(tg) {
 
 }
 
+.cm-global-search {
+  display: flex; align-items: center; gap: 6px;
+  margin: 0 12px 12px; padding: 0 10px; height: 34px;
+  border: 1px solid var(--el-border-color); border-radius: 8px;
+  color: var(--aside-text);
+}
+.cm-global-search input {
+  flex: 1; min-width: 0; border: 0; outline: 0; background: transparent;
+  color: inherit; font-family: inherit; font-size: 13px;
+}
+.cm-global-search-icon { opacity: .6; flex-shrink: 0; }
+.cm-acc-option { display: flex; align-items: center; gap: 8px; width: 100%; }
+.cm-acc-email { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.cm-acc-pin {
+  border: 0; background: transparent; cursor: pointer; color: inherit;
+  opacity: .45; display: inline-flex; padding: 2px; flex-shrink: 0;
+}
+.cm-acc-pin:hover { opacity: 1; }
 .cm-group-head {
   display: flex;
   align-items: center;

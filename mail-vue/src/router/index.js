@@ -22,7 +22,7 @@ const routes = [
                 }
             },
             {
-                path: '/:mailbox(inbox|starred|sent|all-mail|archived|spam|snoozed|folder|tag)/messages',
+                path: '/:mailbox(inbox|starred|sent|all-mail|archived|spam|snoozed|folder|tag|search|noone)/messages',
                 name: 'content',
                 component: () => import('@/views/content/index.vue'),
                 meta: {
@@ -64,6 +64,12 @@ const routes = [
                 component: () => import('@/views/organize-list/index.vue'),
                 props: route => ({ mode: 'tag', id: Number(route.params.id) }),
                 meta: { title: 'tags', name: 'tag-list', menu: true }
+            },
+            {
+                path: '/search',
+                name: 'search',
+                component: () => import('@/views/search/index.vue'),
+                meta: { title: 'globalSearch', name: 'search', menu: true }
             },
             {
                 path: '/rules',

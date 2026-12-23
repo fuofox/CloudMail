@@ -2,7 +2,7 @@ import orm from '../entity/orm';
 import { star } from '../entity/star';
 import emailService from './email-service';
 import BizError from '../error/biz-error';
-import { and, desc, eq, lt, sql, inArray } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, lt, sql, inArray } from 'drizzle-orm';
 import email from '../entity/email';
 import { emailListColumns, emailBriefColumns } from '../lib/email-list-columns';
 import { isDel } from '../const/entity-const';
@@ -43,7 +43,8 @@ const starService = {
 	},
 
 	async list(c, params, userId) {
-		let { emailId, size, full } = params;
+		let { emailId, size, full, order } = params;
+		const ascOrder = order === 'asc';
 		emailId = Number(emailId) || 0;
 		size = Number(size);
 		full = Number(full) === 1;
@@ -59,8 +60,8 @@ const starService = {
 				and(
 					eq(star.userId, userId),
 					eq(email.isDel, isDel.NORMAL),
-					emailId ? lt(star.emailId, emailId) : undefined))
-			.orderBy(desc(star.emailId))
+					emailId ? (ascOrder ? gt(star.emailId, emailId) : lt(star.emailId, emailId)) : undefined))
+			.orderBy(ascOrder ? asc(star.emailId) : desc(star.emailId))
 			.limit(size)
 			.all();
 

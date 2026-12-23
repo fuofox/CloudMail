@@ -114,6 +114,15 @@ const routers = {
         }
     }],
     'all-email:query': [{
+        path: '/noone',
+        name: 'noone',
+        component: () => import('@/views/noone/index.vue'),
+        meta: {
+            title: 'noRecipientTitle',
+            name: 'noone',
+            menu: true
+        }
+    }, {
         path: '/all-mail',
         name: 'all-email',
         component: () => import('@/views/all-email/index.vue'),
