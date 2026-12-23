@@ -98,68 +98,42 @@
               </div>
               <div v-if="!showStar"></div>
               <div class="cm-sender-avatar" aria-hidden="true">{{ senderInitial(item) }}</div>
-              <div class="title" :class="accountShow ? 'title-column' : 'title-column'">
-
-                <div class="email-sender" :style=" (showStatus ? 'gap: 10px;' : '') + ((item.unread === EmailUnreadEnum.UNREAD && showUnread)  ? 'font-weight: bold' : '')">
-                  <div class="email-status" v-if="showStatus">
-                    <el-tooltip v-if="item.statusIcon" effect="dark" :content="item.statusIcon.content">
-                      <Icon :icon="item.statusIcon.icon" :style="`color: ${item.statusIcon.color}`" width="20" height="20"/>
+              <!-- 预览改版（Jeremy 2026-12-23 截图反馈）：去除名称行，只保留标题 + 内容简要两行，
+                   徽标/盾标/验证码/标签进简要行或标题行尾，时间右上角，避免窄中间栏重叠挤压 -->
+              <div class="title cm-preview-main">
+                <div class="cm-preview-subject" :style="(item.unread === EmailUnreadEnum.UNREAD && showUnread) ? 'font-weight: bold' : ''">
+                  <span class="unread" v-if="item.unread === EmailUnreadEnum.UNREAD && showUnread"></span>
+                  <span class="email-status" v-if="showStatus && item.statusIcon">
+                    <el-tooltip effect="dark" :content="item.statusIcon.content">
+                      <Icon :icon="item.statusIcon.icon" :style="`color: ${item.statusIcon.color}`" width="17" height="17"/>
                     </el-tooltip>
-                    <div class="del-status" v-if="item.isDel && item.status !== 6">
-                      <el-tooltip effect="dark" :content="item.isDelContent">
-                        <Icon class="icon" icon="lucide:mail-x" width="20" height="20"/>
-                      </el-tooltip>
-                    </div>
-                  </div>
-                  <div v-else></div>
-                  <span class="name">
-                    <span>
-                      <div class="unread" v-if="isNarrow && (item.unread === EmailUnreadEnum.UNREAD && showUnread) "/>
-                      <slot name="name" :email="item"><span v-html="item.nameHtml"></span></slot>
-                    </span>
-                    <span>
-                      <Icon class="cm-star-on" v-if="item.isStar" icon="lucide:star-filled" width="18" height="18"/>
-                    </span>
-                    <span v-if="item.type === 0 && authAssessed(item)" class="cm-auth-badge"
-                          :class="'cm-auth-' + riskLevel(item)"
-                          :title="$t('authVerified', {count: authPassCount(item)}) + ' · ' + $t('authRisk', {score: item.riskScore})">
-                      <Icon :icon="riskLevel(item) === 'low' ? 'lucide:shield-check' : 'lucide:shield-alert'" width="15" height="15"/>
-                    </span>
-                    <span v-if="item.snoozeUntil && item.snoozeUntil > Date.now()" class="cm-snooze-chip"
-                          :title="$t('snoozeUntil', {time: formatSnooze(item.snoozeUntil)})">
-                      <Icon icon="lucide:clock" width="13" height="13"/>{{ formatSnooze(item.snoozeUntil) }}
-                    </span>
                   </span>
-                  <span class="phone-time">{{ item.formatCreateTime }}</span>
+                  <span class="subject-text">
+                    <slot name="subject" :email="item"><span v-html="item.subjectHtml"></span></slot>
+                  </span>
+                  <Icon class="cm-star-on cm-preview-star" v-if="item.isStar" icon="lucide:star-filled" width="16" height="16"/>
+                  <span v-if="item.type === 0 && authAssessed(item)" class="cm-auth-badge"
+                        :class="'cm-auth-' + riskLevel(item)"
+                        :title="$t('authVerified', {count: authPassCount(item)}) + ' · ' + $t('authRisk', {score: item.riskScore})">
+                    <Icon :icon="riskLevel(item) === 'low' ? 'lucide:shield-check' : 'lucide:shield-alert'" width="15" height="15"/>
+                  </span>
                 </div>
-                <div>
-                  <div class="email-text">
-                    <span class="email-subject" :style="(item.unread === EmailUnreadEnum.UNREAD && showUnread)  ? 'font-weight: bold' : ''">
-                      <div class="unread" v-if="!isNarrow && (item.unread === EmailUnreadEnum.UNREAD && showUnread) "/>
-                      <span v-if="['all-email','search','noone'].includes(props.type)" class="cm-source-chip" :class="'cm-source-' + sourceKind(item)">{{ sourceLabel(item) }}</span>
-                      <span v-if="props.type === 'search' && item.accountEmail" class="cm-source-chip">{{ item.accountEmail }}</span>
-                      <span v-if="props.type === 'noone' && item.toEmail" class="cm-source-chip">{{ item.toEmail }}</span>
-                      <span v-if="item.code" class="code-tag" @click.stop="copyCode(item.code)">[{{ t('codeLabel') }}{{ item.code }}]</span>
-                      <span v-for="tg in (item.tags || [])" :key="tg.tagId" class="cm-tag-chip" :style="{borderColor: tg.color, color: tg.color}">{{ tg.name }}</span>
-                      <span class="subject-text">
-                        <slot name="subject" :email="item" >
-                          <span v-html="item.subjectHtml"></span>
-                        </slot>
-                      </span>
-                    </span>
-                    <span class="email-content" v-html="item.listHtml"></span>
-                  </div>
-                  <div class="user-info" v-if="showUserInfo">
-                    <div class="user">
-                      <span>
-                        <Icon icon="lucide:user" width="20" height="20"/>
-                      </span>
-                      <span v-html="item.ownerInfoHtml"></span>
-                    </div>
-                  </div>
+                <div class="cm-preview-snippet">
+                  <span v-if="['all-email','search','noone','recycle'].includes(props.type)" class="cm-source-chip" :class="'cm-source-' + sourceKind(item)">{{ sourceLabel(item) }}</span>
+                  <span v-if="props.type === 'search' && item.accountEmail" class="cm-source-chip cm-chip-ellipsis">{{ item.accountEmail }}</span>
+                  <span v-if="props.type === 'noone' && item.toEmail" class="cm-source-chip cm-chip-ellipsis">{{ item.toEmail }}</span>
+                  <span v-if="showUserInfo && item.ownerInfoHtml" class="cm-source-chip cm-chip-ellipsis" v-html="item.ownerInfoHtml"></span>
+                  <span v-if="item.code" class="code-tag" @click.stop="copyCode(item.code)">[{{ t('codeLabel') }}{{ item.code }}]</span>
+                  <span v-for="tg in (item.tags || [])" :key="tg.tagId" class="cm-tag-chip" :style="{borderColor: tg.color, color: tg.color}">{{ tg.name }}</span>
+                  <span v-if="item.snoozeUntil && item.snoozeUntil > Date.now()" class="cm-snooze-chip"
+                        :title="$t('snoozeUntil', {time: formatSnooze(item.snoozeUntil)})">
+                    <Icon icon="lucide:clock" width="13" height="13"/>{{ formatSnooze(item.snoozeUntil) }}
+                  </span>
+                  <span v-if="props.type === 'recycle' && item.recycleRemainText" class="cm-source-chip cm-source-recycle">{{ item.recycleRemainText }}</span>
+                  <span class="email-content" v-html="item.listHtml"></span>
                 </div>
               </div>
-              <div class="email-right" :style="showUserInfo ? 'align-self: start;':''">
+              <div class="email-right">
                 <span class="email-time" :style="(item.unread === EmailUnreadEnum.UNREAD && showUnread) ? 'font-weight: bold' : ''">{{ item.formatCreateTime }}</span>
               </div>
             </div>
@@ -560,13 +534,8 @@ function senderInitial(item) {
   return raw.charAt(0).toUpperCase() || '?'
 }
 
-const itemHeight = computed(() => {
-    if (props.type === 'all-email') {
-      return isNarrow.value ? 110 : 65;
-    } else  {
-      return isNarrow.value ? 83 : 48;
-    }
-})
+// 预览改版：所有列表统一两行（标题+简要），行高固定 64
+const itemHeight = computed(() => 64)
 
 watch(emailList, () => {
   updateHasScrollbar();
@@ -1907,5 +1876,57 @@ ul {
     padding-right: 16px;
     padding-top: 8px;
   }
+}
+
+/* ===== 预览改版（2026-12-23）：标题 + 内容简要两行，统一行高，杜绝重叠 ===== */
+:deep(.email-row), .email-container.cm-narrow :deep(.email-row) {
+  height: 64px !important;
+  padding: 8px 12px 8px 0;
+  box-sizing: border-box;
+  align-items: center;
+  overflow: hidden;
+}
+:deep(.email-row.all-email), .email-container.cm-narrow :deep(.email-row.all-email) { height: 64px !important; }
+:deep(.email-row .checkbox), :deep(.email-row .all-email-checkbox) {
+  flex: 0 0 auto; padding-left: 14px; padding-right: 6px; align-self: center; height: auto; padding-bottom: 0;
+}
+:deep(.email-row .pc-star) { flex: 0 0 auto; width: 28px; justify-content: center; }
+:deep(.email-row .cm-sender-avatar) { flex: 0 0 auto; align-self: center; }
+:deep(.cm-preview-main) {
+  flex: 1 1 auto; min-width: 0; display: flex !important; flex-direction: column;
+  justify-content: center; gap: 3px; padding-right: 10px; overflow: hidden;
+}
+:deep(.cm-preview-subject) {
+  display: flex; align-items: center; gap: 6px; min-width: 0;
+  font-size: 14px; line-height: 20px; color: var(--el-text-color-primary);
+  overflow: hidden; white-space: nowrap;
+}
+:deep(.cm-preview-subject .subject-text) {
+  flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+}
+:deep(.cm-preview-subject .unread) { flex: 0 0 auto; margin: 0; }
+:deep(.cm-preview-subject .email-status) { flex: 0 0 auto; display: inline-flex; align-items: center; }
+:deep(.cm-preview-star), :deep(.cm-preview-subject .cm-auth-badge) { flex: 0 0 auto; margin-left: 0; }
+:deep(.cm-preview-snippet) {
+  display: flex; align-items: center; gap: 5px; min-width: 0;
+  font-size: 13px; line-height: 19px; color: var(--email-scroll-content-color);
+  overflow: hidden; white-space: nowrap;
+}
+:deep(.cm-preview-snippet .email-content) {
+  flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: nowrap;
+  text-overflow: ellipsis; padding-left: 0; margin-top: 0;
+}
+:deep(.cm-preview-snippet .cm-source-chip), :deep(.cm-preview-snippet .cm-tag-chip),
+:deep(.cm-preview-snippet .cm-snooze-chip), :deep(.cm-preview-snippet .code-tag) {
+  flex: 0 0 auto; margin-right: 0; margin-left: 0;
+}
+:deep(.cm-chip-ellipsis) { max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
+:deep(.email-row .email-right) {
+  flex: 0 0 auto; display: flex !important; align-self: flex-start;
+  padding-left: 4px; padding-top: 2px; font-size: 12px; white-space: nowrap;
+}
+:deep(.cm-source-recycle) { color: var(--el-color-warning); border-color: var(--el-color-warning); }
+@media (max-width: 1366px) {
+  :deep(.email-row .pc-star) { display: none; }
 }
 </style>

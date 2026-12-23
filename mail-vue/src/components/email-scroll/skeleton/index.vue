@@ -1,65 +1,23 @@
 <template>
-  <div v-for="item in rows" style="background: var(--el-bg-color)">
-    <div :class="'email-row ' + type ">
-      <el-checkbox disabled :class=" props.type === 'all-email' ? 'all-email-checkbox' : 'checkbox'"
-      ></el-checkbox>
+  <div v-for="item in rows" :key="item" style="background: var(--el-bg-color)">
+    <div :class="'email-row cm-skeleton-row ' + type">
+      <el-checkbox disabled class="checkbox"></el-checkbox>
       <div class="pc-star" v-if="showStar">
         <Icon style="color: var(--el-border-color)" icon="lucide:star" width="18" height="18"/>
       </div>
-      <div v-if="!showStar"></div>
-      <div class="title" :class="accountShow ? 'title-column' : 'title-column'">
-
-        <div class="email-sender">
-          <div class="email-status" v-if="showStatus">
-
-          </div>
-          <div v-else></div>
-          <span class="name">
-             <span>
-               <el-skeleton animated>
-                 <template #template>
-                   <el-skeleton-item variant="text" class="name-skeleton"/>
-                 </template>
-               </el-skeleton>
-             </span>
-             <span></span>
-          </span>
-          <span class="phone-time">
-            <el-skeleton animated>
-              <template #template>
-                <el-skeleton-item variant="text" style="width: 50px;height: 1rem;"/>
-              </template>
-            </el-skeleton>
-          </span>
-        </div>
-        <div>
-          <div class="email-text-skeleton">
-            <el-skeleton animated>
-              <template #template>
-                <el-skeleton-item variant="text" class="text-skeleton-one"/>
-                <el-skeleton-item variant="text" class="text-skeleton-two"/>
-              </template>
-            </el-skeleton>
-          </div>
-          <div class="user-info" v-if="showUserInfo">
-            <div class="user">
-              <el-skeleton animated>
-                <template #template>
-                  <el-skeleton-item variant="text"
-                                    style="width: 180px;margin-right: 5px;height: 1rem;margin-bottom: 4px;"/>
-                </template>
-              </el-skeleton>
-            </div>
-            <div class="del-status" v-if="item.isDel">
-              <el-tag type="danger" size="small">{{ $t('deleted') }}</el-tag>
-            </div>
-          </div>
-        </div>
-      </div>
-      <div class="email-right-skeleton" :style="showUserInfo ? 'align-self: start;':''">
+      <div class="cm-skeleton-avatar"></div>
+      <div class="cm-skeleton-main">
         <el-skeleton animated>
           <template #template>
-            <el-skeleton-item variant="text" style="width: 60px;margin-right: 15px;height: 1rem;"/>
+            <el-skeleton-item variant="text" style="width: 55%; height: 15px;"/>
+            <el-skeleton-item variant="text" style="width: 85%; height: 13px; margin-top: 6px;"/>
+          </template>
+        </el-skeleton>
+      </div>
+      <div class="cm-skeleton-time">
+        <el-skeleton animated>
+          <template #template>
+            <el-skeleton-item variant="text" style="width: 52px; height: 13px;"/>
           </template>
         </el-skeleton>
       </div>
@@ -127,4 +85,10 @@ import {Icon} from "@iconify/vue";
   }
 }
 
+
+.cm-skeleton-row { display: flex; align-items: center; height: 64px; padding: 8px 12px 8px 0; box-sizing: border-box; overflow: hidden; }
+.cm-skeleton-row .checkbox { flex: 0 0 auto; padding-left: 14px; padding-right: 6px; }
+.cm-skeleton-avatar { flex: 0 0 auto; width: 34px; height: 34px; border-radius: 50%; background: var(--el-fill-color); margin: 0 8px 0 2px; }
+.cm-skeleton-main { flex: 1 1 auto; min-width: 0; padding-right: 10px; }
+.cm-skeleton-time { flex: 0 0 auto; align-self: flex-start; padding-top: 2px; }
 </style>
