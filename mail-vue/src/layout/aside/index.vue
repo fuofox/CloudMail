@@ -6,10 +6,53 @@
         <div>{{settingStore.settings.title}}</div>
       </div>
       <div class="cm-user-head">
-        <div class="cm-user-avatar">{{ userInitial }}</div>
-        <div class="cm-user-meta">
-          <div class="cm-user-name">{{ userStore.user.name || userStore.user.email || settingStore.settings.title }}</div>
-        </div>
+        <el-dropdown
+          ref="userDropdownRef"
+          class="cm-user-dropdown"
+          trigger="click"
+          placement="bottom-start"
+          popper-class="cm-user-detail-dropdown"
+          @visible-change="userCardVisible = $event"
+        >
+          <button class="cm-user-trigger" type="button" :aria-label="$t('settings')" :aria-expanded="userCardVisible">
+            <span class="cm-user-avatar">{{ userInitial }}</span>
+            <span class="cm-user-meta">
+              <span class="cm-user-name">{{ userStore.user.name || userStore.user.email || settingStore.settings.title }}</span>
+            </span>
+            <Icon class="cm-user-chevron" icon="lucide:chevron-down" width="18" height="18" />
+          </button>
+          <template #dropdown>
+            <div class="cm-user-details">
+              <div class="cm-details-avatar">{{ emailInitial }}</div>
+              <div class="cm-detail-user-name">{{ userStore.user.name }}</div>
+              <div class="cm-detail-email" @click="copyEmail(userStore.user.email)">{{ userStore.user.email }}</div>
+              <div class="cm-detail-user-type">
+                <el-tag>{{ userStore.user.role.name }}</el-tag>
+              </div>
+              <div class="cm-action-info">
+                <div>
+                  <span>{{ $t('sendCount') }}</span>
+                  <span>{{ $t('accountCount') }}</span>
+                </div>
+                <div>
+                  <div>
+                    <span v-if="sendCount">{{ sendCount }}</span>
+                    <el-tag>{{ sendType }}</el-tag>
+                  </div>
+                  <div>
+                    <el-tag v-if="settingStore.settings.manyEmail || settingStore.settings.addEmail">{{ $t('disabled') }}</el-tag>
+                    <span v-else-if="accountCount && hasPerm('account:add')">{{ $t('totalUserAccount', {msg: accountCount}) }}</span>
+                    <el-tag v-else-if="!accountCount && hasPerm('account:add')">{{ $t('unlimited') }}</el-tag>
+                    <el-tag v-else-if="!hasPerm('account:add')">{{ $t('unauthorized') }}</el-tag>
+                  </div>
+                </div>
+              </div>
+              <div class="cm-logout">
+                <el-button type="primary" :loading="logoutLoading" @click="clickLogout">{{ $t('logOut') }}</el-button>
+              </div>
+            </div>
+          </template>
+        </el-dropdown>
         <button class="cm-icon-btn" type="button" :title="$t('toggleDark')" @click="toggleDark">
           <Icon :icon="uiStore.dark ? 'lucide:sun' : 'lucide:moon'" width="18" height="18" />
         </button>
@@ -131,6 +174,8 @@ import {accountList, accountSetAsTop} from "@/request/account.js";
 import {useI18n} from "vue-i18n";
 import CmLogo from "@/components/logo/index.vue";
 import {THEME_PAIRS} from "@/theme/themes.js";
+import {logout} from "@/request/login.js";
+import {hasPerm} from "@/perm/perm.js";
 
 const settingStore = useSettingStore();
 const uiStore = useUiStore();
@@ -140,6 +185,46 @@ const {t} = useI18n();
 const selectedAccount = ref('all');
 let lastLightTheme = (uiStore.dark || uiStore.theme === 'system') ? 'linear' : uiStore.theme;
 const userInitial = computed(() => (userStore.user.name || userStore.user.email || 'U').trim().charAt(0).toUpperCase());
+const emailInitial = computed(() => userStore.user.email?.[0]?.toUpperCase() || '');
+const userDropdownRef = ref(null);
+const userCardVisible = ref(false);
+const logoutLoading = ref(false);
+const accountCount = computed(() => userStore.user.role.accountCount);
+const sendType = computed(() => {
+  if (settingStore.settings.send === 1) return t('disabled');
+  if (!hasPerm('email:send')) return t('unauthorized');
+  if (userStore.user.role.sendType === 'ban') return t('sendBanned');
+  if (userStore.user.role.sendType === 'internal') return t('sendInternal');
+  if (!userStore.user.role.sendCount) return t('unlimited');
+  if (userStore.user.role.sendType === 'day') return t('daily');
+  if (userStore.user.role.sendType === 'count') return t('total');
+});
+const sendCount = computed(() => {
+  if (!hasPerm('email:send') || settingStore.settings.send === 1) return null;
+  if (['ban', 'internal'].includes(userStore.user.role.sendType)) return null;
+  if (!userStore.user.role.sendCount) return null;
+  return userStore.user.sendCount + '/' + userStore.user.role.sendCount;
+});
+
+async function copyEmail(email) {
+  try {
+    await navigator.clipboard.writeText(email);
+    ElMessage({message: t('copySuccessMsg'), type: 'success', plain: true});
+  } catch (err) {
+    console.error(`${t('copyFailMsg')}:`, err);
+    ElMessage({message: t('copyFailMsg'), type: 'error', plain: true});
+  }
+}
+
+function clickLogout() {
+  logoutLoading.value = true;
+  logout().then(() => {
+    localStorage.removeItem('token');
+    router.replace('/login');
+  }).finally(() => {
+    logoutLoading.value = false;
+  });
+}
 // 全部收取时下拉显示默认显示邮箱（用户在用户邮箱弹窗设置，未设回落主邮箱），选中单个账号时显示该邮箱
 const defaultAccount = computed(() =>
   accountStore.accounts.find(a => a.isDefault) || userStore.user.defaultAccount || null);
