@@ -27,6 +27,7 @@ const dbInit = {
 	// 红尘整合第 5 批 分范围自动清理 setting 新列（默认全关）
 	// 红尘整合第 6 批 回收站：email.deleted_at/prev_* + setting.recycle_days
 	// 批次 A IMAP/SMTP：imap_password 表 + setting 网关/心跳列（纯新增）
+	// 批次 B TG 用户级绑定：notify_bind 表（纯新增；不做红尘 notify_follow，见 entity 注释）
 	async forkDB(c) {
 		try {
 			await c.env.db.prepare(`ALTER TABLE email ADD COLUMN folder INTEGER NOT NULL DEFAULT 0;`).run();
@@ -248,6 +249,37 @@ const dbInit = {
 			} catch (e) {
 				console.warn(`sql skip:${e.message}`);
 			}
+		}
+		// 批次 B：TG 用户级绑定表（纯新增、幂等；每用户一条，chat 全局唯一防串绑）
+		try {
+			await c.env.db.batch([
+				c.env.db.prepare(`CREATE TABLE IF NOT EXISTS notify_bind (
+					bind_id INTEGER PRIMARY KEY AUTOINCREMENT,
+					user_id INTEGER NOT NULL,
+					channel TEXT NOT NULL DEFAULT 'telegram',
+					bot_token_enc TEXT NOT NULL,
+					token_mask TEXT NOT NULL DEFAULT '',
+					bot_username TEXT NOT NULL DEFAULT '',
+					target TEXT NOT NULL,
+					enabled INTEGER NOT NULL DEFAULT 1,
+					push_normal INTEGER NOT NULL DEFAULT 1,
+					push_spam INTEGER NOT NULL DEFAULT 0,
+					fail_count INTEGER NOT NULL DEFAULT 0,
+					auto_disabled INTEGER NOT NULL DEFAULT 0,
+					last_error TEXT NOT NULL DEFAULT '',
+					last_fail_time TEXT,
+					cmd_installed INTEGER NOT NULL DEFAULT 0,
+					cmd_webhook_url TEXT NOT NULL DEFAULT '',
+					cmd_install_time TEXT,
+					cmd_last_used TEXT,
+					create_time DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL,
+					update_time TEXT
+				)`),
+				c.env.db.prepare(`CREATE UNIQUE INDEX IF NOT EXISTS uniq_notify_bind_user_channel ON notify_bind(user_id, channel)`),
+				c.env.db.prepare(`CREATE UNIQUE INDEX IF NOT EXISTS uniq_notify_bind_channel_target ON notify_bind(channel, target)`),
+			]);
+		} catch (e) {
+			console.warn(`sql skip:${e.message}`);
 		}
 	// 第三批：稍后提醒 + 安全评估（逐列 ALTER，重复执行失败跳过）
 		for (const ddl of [

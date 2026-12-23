@@ -15,3 +15,9 @@ app.post('/telegram/webhook', async (c) => {
 	const result = await telegramService.handleWebhook(c);
 	return c.json({ ok: result.ok }, result.status);
 });
+
+// 批次 B：用户 bot webhook（secret 由 jwt_secret+bindId+token 派生校验，只认绑定 chat）
+app.post('/telegram/userWebhook/:bindId', async (c) => {
+	const result = await telegramService.handleUserWebhook(c, c.req.param('bindId'));
+	return c.json({ ok: result.ok }, result.status);
+});

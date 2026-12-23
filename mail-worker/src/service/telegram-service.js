@@ -4,6 +4,7 @@ import account from '../entity/account';
 import { star } from '../entity/star';
 import settingService from './setting-service';
 import userService from './user-service';
+import notifyBindService, { USER_TG_COMMANDS, decryptToken, userWebhookSecret, validateWebhookOrigin } from './notify-bind-service';
 import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc';
 import timezone from 'dayjs/plugin/timezone';
@@ -20,7 +21,10 @@ import BizError from '../error/biz-error';
 import { emailConst, isDel, settingConst } from '../const/entity-const';
 
 // 红尘整合第 4 批：Telegram 管理员层（参考 kxx4988/cloud-mail-hongchen，MIT；按本 fork 结构重写）
-// 只做管理员站点 bot：推送细化开关、群发、命令查询、TG 内回复。不做用户级 notify_bind。
+// 批次 B：用户级绑定（notify_bind）共用同一套命令逻辑，靠 ctx 区分作用域：
+// - 管理员 bot ctx.userId=null：全站查询，含 /noone。
+// - 用户 bot ctx.userId=绑定用户：所有查询/详情/恢复/回复强制 eq(email.userId)，无 /noone
+//   （管理员本人绑定用户 bot 时同样只查自己账号，全站查询走管理员 bot）。
 // 未配置 token/chat 时全部静默禁用，不影响邮局其余功能。
 
 const PAGE_SIZE = 8;
@@ -65,7 +69,7 @@ const telegramService = {
 		return data.result;
 	},
 
-	// 推送分类：规则执行后调用，emailRow 已带 folder/isDel/status 最新值
+	// 管理员推送分类：规则执行后调用，emailRow 已带 folder/isDel/status 最新值
 	shouldPush(setting, emailRow) {
 		if (setting.tgBotStatus !== settingConst.tgBotStatus.OPEN) return false;
 		if (!setting.tgBotToken || !chatIdsOf(setting).length) return false;
@@ -103,49 +107,58 @@ const telegramService = {
 
 	},
 
+	// 推送编排（触发点不变：收信规则执行后）：管理员推送与用户推送按各自开关独立判断；
+	// 同 chat 去重——管理员 bot 本封已成功推送的 chat，用户绑定同 chat 时跳过，只推一次。
 	async sendEmailToBot(c, emailRow) {
 
 		const setting = await settingService.query(c);
-		if (!this.shouldPush(setting, emailRow)) return;
-		const { tgBotToken, customDomain, tgMsgTo, tgMsgFrom, tgMsgText } = setting;
+		const adminSentChats = new Set();
 
-		const jwtToken = await jwtUtils.generateToken(c, { emailId: emailRow.emailId })
+		if (this.shouldPush(setting, emailRow)) {
+			const { tgBotToken, customDomain, tgMsgTo, tgMsgFrom, tgMsgText } = setting;
 
-		const webAppUrl = customDomain ? `${domainUtils.toOssDomain(customDomain)}/api/telegram/getEmail/${jwtToken}` : 'https://www.cloudflare.com/404'
-		const inlineKeyboard = [
-			[
-				{
-					text: 'View',
-					web_app: { url: webAppUrl }
-				},
-				{
-					text: '详情',
-					callback_data: `view:${emailRow.emailId}`
+			const jwtToken = await jwtUtils.generateToken(c, { emailId: emailRow.emailId })
+
+			const webAppUrl = customDomain ? `${domainUtils.toOssDomain(customDomain)}/api/telegram/getEmail/${jwtToken}` : 'https://www.cloudflare.com/404'
+			const inlineKeyboard = [
+				[
+					{
+						text: 'View',
+						web_app: { url: webAppUrl }
+					},
+					{
+						text: '详情',
+						callback_data: `view:${emailRow.emailId}`
+					}
+				]
+			];
+
+			if (emailRow.code) {
+				inlineKeyboard.push([
+					{
+						text: emailRow.code,
+						copy_text: { text: emailRow.code }
+					}
+				]);
+			}
+
+			await Promise.all(chatIdsOf(setting).map(async chatId => {
+				try {
+					await this.tgApi(tgBotToken, 'sendMessage', {
+						chat_id: chatId,
+						parse_mode: 'HTML',
+						text: emailMsgTemplate(emailRow, tgMsgTo, tgMsgFrom, tgMsgText),
+						reply_markup: { inline_keyboard: inlineKeyboard }
+					});
+					adminSentChats.add(String(chatId));
+				} catch (e) {
+					console.error(`转发 Telegram 失败:`, e.message);
 				}
-			]
-		];
-
-		if (emailRow.code) {
-			inlineKeyboard.push([
-				{
-					text: emailRow.code,
-					copy_text: { text: emailRow.code }
-				}
-			]);
+			}));
 		}
 
-		await Promise.all(chatIdsOf(setting).map(async chatId => {
-			try {
-				await this.tgApi(tgBotToken, 'sendMessage', {
-					chat_id: chatId,
-					parse_mode: 'HTML',
-					text: emailMsgTemplate(emailRow, tgMsgTo, tgMsgFrom, tgMsgText),
-					reply_markup: { inline_keyboard: inlineKeyboard }
-				});
-			} catch (e) {
-				console.error(`转发 Telegram 失败:`, e.message);
-			}
-		}));
+		// 批次 B：用户级推送（未绑定/已停用/开关关时静默跳过，零影响）
+		await notifyBindService.pushToUser(c, emailRow, setting, adminSentChats);
 
 	},
 
@@ -223,16 +236,10 @@ const telegramService = {
 	async installWebhook(c, params) {
 		const setting = await settingService.query(c);
 		if (!setting.tgBotToken) throw new BizError('请先保存 Bot Token');
-		let origin;
-		try { origin = new URL(String(params?.origin || '')); } catch { throw new BizError('origin 不合法'); }
-		if (origin.protocol !== 'https:') throw new BizError('webhook 必须使用 https 域名');
-		const domains = (Array.isArray(c.env.domain) ? c.env.domain : JSON.parse(c.env.domain || '[]')).map(d => String(d).toLowerCase());
-		const host = origin.hostname.toLowerCase();
-		const allowed = domains.some(d => host === d || host.endsWith('.' + d)) || host.endsWith('.workers.dev');
-		if (!allowed) throw new BizError('webhook 域名不在本站域名列表内');
+		const origin = validateWebhookOrigin(c, params?.origin);
 
 		const secret = setting.tgWebhookSecret || [...crypto.getRandomValues(new Uint8Array(24))].map(b => b.toString(16).padStart(2, '0')).join('');
-		const url = `${origin.origin}/api/telegram/webhook`;
+		const url = `${origin}/api/telegram/webhook`;
 		await this.tgApi(setting.tgBotToken, 'setWebhook', {
 			url,
 			secret_token: secret,
@@ -240,16 +247,9 @@ const telegramService = {
 		});
 		await this.tgApi(setting.tgBotToken, 'setMyCommands', {
 			commands: [
-				{ command: 'start', description: '开始/帮助' },
-				{ command: 'inbox', description: '收件箱' },
-				{ command: 'sent', description: '已发送' },
-				{ command: 'star', description: '星标邮件' },
-				{ command: 'spam', description: '垃圾邮件' },
+				...USER_TG_COMMANDS.slice(0, 5),
 				{ command: 'noone', description: '无人收件' },
-				{ command: 'deleted', description: '回收站' },
-				{ command: 'more', description: '下一页' },
-				{ command: 'webmail', description: '网页版邮箱' },
-				{ command: 'cancel', description: '取消回复' }
+				...USER_TG_COMMANDS.slice(5)
 			]
 		});
 		await settingService.set(c, { tgWebhookSecret: secret, tgWebhookUrl: url });
@@ -264,7 +264,24 @@ const telegramService = {
 		return { webhookUrl: '' };
 	},
 
-	// ---- webhook 命令处理 ----
+	// ---- webhook 命令处理（管理员 bot / 用户 bot 共用，ctx 定作用域） ----
+
+	adminCtx(setting, chatId) {
+		return {
+			token: setting.tgBotToken,
+			chatId,
+			userId: null, // null = 全站（仅管理员 bot）
+			webmailUrl: this.webmailUrl(setting),
+			kvPrefix: `tg:${chatId}` // 与批次 B 之前的键名兼容：tg:list:<chat> / tg:reply:<chat> 见下方拼接
+		};
+	},
+
+	webmailUrl(setting) {
+		if (setting.tgWebhookUrl) {
+			try { return new URL(setting.tgWebhookUrl).origin; } catch { /* ignore */ }
+		}
+		return setting.customDomain ? domainUtils.toOssDomain(setting.customDomain) : '';
+	},
 
 	async handleWebhook(c) {
 		const setting = await settingService.query(c);
@@ -278,115 +295,172 @@ const telegramService = {
 
 		const bound = new Set(chatIdsOf(setting));
 		try {
-			if (update.callback_query) {
-				const chatId = String(update.callback_query.message?.chat?.id || '');
-				if (!bound.has(chatId)) return { ok: true, status: 200 }; // 非绑定 chat 静默忽略
-				await this.onCallback(c, setting, chatId, update.callback_query);
-			} else if (update.message) {
-				const chatId = String(update.message.chat?.id || '');
-				if (!bound.has(chatId)) return { ok: true, status: 200 };
-				await this.onMessage(c, setting, chatId, update.message);
-			}
+			const chatId = String(update.callback_query?.message?.chat?.id || update.message?.chat?.id || '');
+			if (!bound.has(chatId)) return { ok: true, status: 200 }; // 非绑定 chat 静默忽略
+			await this.dispatchUpdate(c, this.adminCtx(setting, chatId), update);
 		} catch (e) {
 			console.error('Telegram webhook 处理异常:', e.message);
 		}
 		return { ok: true, status: 200 };
 	},
 
-	async reply(c, setting, chatId, text, extra = {}) {
-		await this.tgApi(setting.tgBotToken, 'sendMessage', {
-			chat_id: chatId, parse_mode: 'HTML', disable_web_page_preview: true, text, ...extra
+	// 批次 B：用户 bot webhook。secret 由 jwt_secret+bindId+token 派生校验；
+	// 无/错 secret、绑定不存在、未安装命令一律 403；非绑定 chat 静默忽略。
+	async handleUserWebhook(c, bindId) {
+		const bind = await notifyBindService.getRowById(c, bindId).catch(() => null);
+		if (!bind || bind.cmdInstalled !== 1) return { ok: false, status: 403 };
+		const token = await decryptToken(c, bind.botTokenEnc).catch(() => null);
+		if (!token) return { ok: false, status: 403 };
+		const expected = await userWebhookSecret(c, bind.bindId, token);
+		const header = c.req.header('x-telegram-bot-api-secret-token') || '';
+		if (!timingSafeEqual(header, expected)) return { ok: false, status: 403 };
+
+		const update = await c.req.json().catch(() => null);
+		if (!update) return { ok: true, status: 200 };
+		const chatId = String(update.callback_query?.message?.chat?.id || update.message?.chat?.id || '');
+		if (chatId !== String(bind.target)) return { ok: true, status: 200 }; // 非绑定 chat 静默忽略
+
+		const setting = await settingService.query(c);
+		let webmail = '';
+		try { webmail = new URL(bind.cmdWebhookUrl).origin; } catch { webmail = this.webmailUrl(setting); }
+		const ctx = {
+			token,
+			chatId,
+			userId: bind.userId, // 强制只查本人账号（管理员本人绑定也一样）
+			webmailUrl: webmail,
+			kvPrefix: `tg:u:${bind.bindId}`
+		};
+		try {
+			await this.dispatchUpdate(c, ctx, update);
+			await notifyBindService.touchCmdUsed(c, bind);
+		} catch (e) {
+			console.error('Telegram 用户 webhook 处理异常:', e.message);
+		}
+		return { ok: true, status: 200 };
+	},
+
+	async dispatchUpdate(c, ctx, update) {
+		if (update.callback_query) {
+			await this.onCallback(c, ctx, update.callback_query);
+		} else if (update.message) {
+			await this.onMessage(c, ctx, update.message);
+		}
+	},
+
+	kvKey(ctx, kind) {
+		// 管理员层历史键：tg:list:<chatId> / tg:reply:<chatId>；用户层：tg:u:<bindId>:list|reply
+		return ctx.userId === null ? `tg:${kind}:${ctx.chatId}` : `${ctx.kvPrefix}:${kind}`;
+	},
+
+	async reply(c, ctx, text, extra = {}) {
+		await this.tgApi(ctx.token, 'sendMessage', {
+			chat_id: ctx.chatId, parse_mode: 'HTML', disable_web_page_preview: true, text, ...extra
 		}).catch(e => console.error('Telegram 回复失败:', e.message));
 	},
 
-	webmailUrl(setting) {
-		if (setting.tgWebhookUrl) {
-			try { return new URL(setting.tgWebhookUrl).origin; } catch { /* ignore */ }
-		}
-		return setting.customDomain ? domainUtils.toOssDomain(setting.customDomain) : '';
-	},
-
-	async onMessage(c, setting, chatId, message) {
+	async onMessage(c, ctx, message) {
 		const text = String(message.text || '').trim();
 		if (text.startsWith('/')) {
 			const cmd = text.split(/\s+/)[0].replace(/@\w+$/, '').toLowerCase();
 			if (cmd === '/start' || cmd === '/help') {
-				await this.reply(c, setting, chatId,
-					'驰骋邮箱管理员 bot\n/inbox 收件箱\n/sent 已发送\n/star 星标邮件\n/spam 垃圾邮件\n/noone 无人收件\n/deleted 回收站\n/more 下一页\n/webmail 网页版\n/cancel 取消回复');
+				await this.reply(c, ctx, ctx.userId === null
+					? '驰骋邮箱管理员 bot\n/inbox 收件箱\n/sent 已发送\n/star 星标邮件\n/spam 垃圾邮件\n/noone 无人收件\n/deleted 回收站\n/more 下一页\n/webmail 网页版\n/cancel 取消回复'
+					: '驰骋邮箱（只查你自己账号的邮件）\n/inbox 收件箱\n/sent 已发送\n/star 星标邮件\n/spam 垃圾邮件\n/deleted 回收站\n/more 下一页\n/webmail 网页版\n/cancel 取消回复');
 			} else if (cmd === '/webmail') {
-				const url = this.webmailUrl(setting);
-				await this.reply(c, setting, chatId, url ? `网页版邮箱：${esc(url)}` : '未配置网页版域名');
+				await this.reply(c, ctx, ctx.webmailUrl ? `网页版邮箱：${esc(ctx.webmailUrl)}` : '未配置网页版域名');
 			} else if (cmd === '/cancel') {
-				await c.env.kv.delete(`tg:reply:${chatId}`);
-				await this.reply(c, setting, chatId, '已取消回复');
+				await c.env.kv.delete(this.kvKey(ctx, 'reply'));
+				await this.reply(c, ctx, '已取消回复');
 			} else if (cmd === '/more') {
-				const state = await c.env.kv.get(`tg:list:${chatId}`, { type: 'json' });
-				if (!state) { await this.reply(c, setting, chatId, '没有可翻页的列表，先发 /inbox'); return; }
-				await this.sendList(c, setting, chatId, state.kind, state.offset);
+				const state = await c.env.kv.get(this.kvKey(ctx, 'list'), { type: 'json' });
+				if (!state) { await this.reply(c, ctx, '没有可翻页的列表，先发 /inbox'); return; }
+				await this.sendList(c, ctx, state.kind, state.offset);
+			} else if (cmd === '/noone' && ctx.userId !== null) {
+				await this.reply(c, ctx, '无人收件是全站数据，普通用户无权限查看（管理员请用管理员 bot 查询）');
 			} else if (LIST_KINDS[cmd.slice(1)] || cmd === '/star') {
-				await this.sendList(c, setting, chatId, cmd.slice(1), 0);
+				await this.sendList(c, ctx, cmd.slice(1), 0);
 			} else {
-				await this.reply(c, setting, chatId, '未知命令，发 /start 看帮助');
+				await this.reply(c, ctx, '未知命令，发 /start 看帮助');
 			}
 			return;
 		}
 		// 普通文本：若有待回复邮件则作为回复内容发送
-		const pendingId = await c.env.kv.get(`tg:reply:${chatId}`);
+		const pendingId = await c.env.kv.get(this.kvKey(ctx, 'reply'));
 		if (pendingId && text) {
-			await c.env.kv.delete(`tg:reply:${chatId}`);
-			await this.sendReply(c, setting, chatId, Number(pendingId), text);
+			await c.env.kv.delete(this.kvKey(ctx, 'reply'));
+			await this.sendReply(c, ctx, Number(pendingId), text);
 		}
 	},
 
-	async onCallback(c, setting, chatId, query) {
+	// 归属校验：用户 ctx 下非本人邮件一律当不存在（不泄露）
+	async ownedEmail(c, ctx, emailId) {
+		const row = await orm(c).select().from(email).where(eq(email.emailId, emailId)).get();
+		if (!row) return null;
+		if (ctx.userId !== null && Number(row.userId) !== Number(ctx.userId)) return null;
+		return row;
+	},
+
+	async onCallback(c, ctx, query) {
 		const data = String(query.data || '');
-		await this.tgApi(setting.tgBotToken, 'answerCallbackQuery', { callback_query_id: query.id }).catch(() => {});
+		await this.tgApi(ctx.token, 'answerCallbackQuery', { callback_query_id: query.id }).catch(() => {});
 		if (data.startsWith('view:')) {
-			await this.sendDetail(c, setting, chatId, Number(data.slice(5)));
+			await this.sendDetail(c, ctx, Number(data.slice(5)));
 		} else if (data.startsWith('list:')) {
 			const [, kind, offset] = data.split(':');
-			await this.sendList(c, setting, chatId, kind, Number(offset) || 0);
+			if (kind === 'noone' && ctx.userId !== null) {
+				await this.reply(c, ctx, '无人收件是全站数据，普通用户无权限查看');
+				return;
+			}
+			await this.sendList(c, ctx, kind, Number(offset) || 0);
 		} else if (data.startsWith('restore:')) {
 			const emailId = Number(data.slice(8));
-			const row = await orm(c).select({ userId: email.userId }).from(email).where(eq(email.emailId, emailId)).get();
-			if (!row) { await this.reply(c, setting, chatId, '邮件不存在'); return; }
+			const row = await this.ownedEmail(c, ctx, emailId);
+			if (!row) { await this.reply(c, ctx, '邮件不存在'); return; }
 			const { default: emailService } = await import('./email-service');
+			// 管理员 bot 按邮件所属用户恢复；用户 bot 只恢复本人（ownedEmail 已校验）
 			const count = await emailService.recycleRestore(c, { emailIds: [emailId] }, row.userId);
-			await this.reply(c, setting, chatId, count ? '已恢复到原文件夹 ✅' : '恢复失败（可能已不在回收站）');
+			await this.reply(c, ctx, count ? '已恢复到原文件夹 ✅' : '恢复失败（可能已不在回收站）');
 		} else if (data.startsWith('reply:')) {
 			const emailId = Number(data.slice(6));
-			await c.env.kv.put(`tg:reply:${chatId}`, String(emailId), { expirationTtl: 3600 });
-			await this.reply(c, setting, chatId, '请直接发送回复内容（发 /cancel 取消）', {
+			const row = await this.ownedEmail(c, ctx, emailId);
+			if (!row || row.type !== emailConst.type.RECEIVE) { await this.reply(c, ctx, '邮件不存在'); return; }
+			await c.env.kv.put(this.kvKey(ctx, 'reply'), String(emailId), { expirationTtl: 3600 });
+			await this.reply(c, ctx, '请直接发送回复内容（发 /cancel 取消）', {
 				reply_markup: { force_reply: true }
 			});
 		}
 	},
 
-	async queryList(c, kind, offset) {
+	async queryList(c, ctx, kind, offset) {
+		const mine = ctx.userId === null ? null : eq(email.userId, ctx.userId);
 		if (kind === 'star') {
+			const starCond = ctx.userId === null ? undefined : eq(star.userId, ctx.userId);
 			const rows = await orm(c).select({ emailId: star.emailId }).from(star)
+				.where(starCond)
 				.orderBy(desc(star.starId)).limit(200).all();
 			const ids = [...new Set(rows.map(r => r.emailId))];
 			if (!ids.length) return [];
 			const mails = await orm(c).select().from(email)
-				.where(and(inArray(email.emailId, ids), eq(email.isDel, isDel.NORMAL)))
+				.where(and(inArray(email.emailId, ids), eq(email.isDel, isDel.NORMAL), ...(mine ? [mine] : [])))
 				.orderBy(desc(email.emailId)).all();
 			return mails.slice(offset, offset + PAGE_SIZE + 1);
 		}
+		if (kind === 'noone' && ctx.userId !== null) return [];
 		const def = LIST_KINDS[kind];
 		if (!def) return [];
-		return orm(c).select().from(email).where(def.cond())
+		return orm(c).select().from(email)
+			.where(and(def.cond(), ...(mine ? [mine] : [])))
 			.orderBy(desc(email.emailId)).limit(PAGE_SIZE + 1).offset(offset).all();
 	},
 
-	async sendList(c, setting, chatId, kind, offset) {
+	async sendList(c, ctx, kind, offset) {
 		const label = kind === 'star' ? '星标邮件' : (LIST_KINDS[kind]?.label || kind);
-		const rows = await this.queryList(c, kind, offset);
+		const rows = await this.queryList(c, ctx, kind, offset);
 		const page = rows.slice(0, PAGE_SIZE);
 		const hasMore = rows.length > PAGE_SIZE;
-		await c.env.kv.put(`tg:list:${chatId}`, JSON.stringify({ kind, offset: offset + PAGE_SIZE }), { expirationTtl: 3600 });
+		await c.env.kv.put(this.kvKey(ctx, 'list'), JSON.stringify({ kind, offset: offset + PAGE_SIZE }), { expirationTtl: 3600 });
 		if (!page.length) {
-			await this.reply(c, setting, chatId, `${label}：暂无邮件`);
+			await this.reply(c, ctx, `${label}：暂无邮件`);
 			return;
 		}
 		const lines = page.map((row, i) => {
@@ -397,14 +471,14 @@ const telegramService = {
 		});
 		const keyboard = page.map((row, i) => [{ text: `查看 ${offset + i + 1}`, callback_data: `view:${row.emailId}` }]);
 		if (hasMore) keyboard.push([{ text: '下一页 /more', callback_data: `list:${kind}:${offset + PAGE_SIZE}` }]);
-		await this.reply(c, setting, chatId, `<b>${label}</b>\n\n${lines.join('\n\n')}`, {
+		await this.reply(c, ctx, `<b>${label}</b>\n\n${lines.join('\n\n')}`, {
 			reply_markup: { inline_keyboard: keyboard }
 		});
 	},
 
-	async sendDetail(c, setting, chatId, emailId) {
-		const row = await orm(c).select().from(email).where(eq(email.emailId, emailId)).get();
-		if (!row) { await this.reply(c, setting, chatId, '邮件不存在'); return; }
+	async sendDetail(c, ctx, emailId) {
+		const row = await this.ownedEmail(c, ctx, emailId);
+		if (!row) { await this.reply(c, ctx, '邮件不存在'); return; }
 		const body = (row.text || '').trim().slice(0, 3000) || '(无纯文本正文，请在网页版查看)';
 		const lines = [
 			`<b>${esc(row.subject || '(无主题)')}</b>`,
@@ -422,29 +496,33 @@ const telegramService = {
 		if (row.isDel === isDel.DELETE && row.status !== emailConst.status.SAVING) {
 			keyboard.push([{ text: '恢复到原文件夹', callback_data: `restore:${row.emailId}` }]);
 		}
-		const url = this.webmailUrl(setting);
-		if (url) keyboard.push([{ text: '网页版打开', url }]);
-		await this.reply(c, setting, chatId, lines.join('\n'), {
+		if (ctx.webmailUrl) keyboard.push([{ text: '网页版打开', url: ctx.webmailUrl }]);
+		await this.reply(c, ctx, lines.join('\n'), {
 			reply_markup: keyboard.length ? { inline_keyboard: keyboard } : undefined
 		});
 	},
 
-	// TG 内回复：发件账号优先匹配被回复邮件收件域名下的管理员账号，走现有发信链路（Resend）
-	async sendReply(c, setting, chatId, emailId, text) {
-		const row = await orm(c).select().from(email).where(eq(email.emailId, emailId)).get();
+	// TG 内回复：发件账号优先匹配被回复邮件收件域名，走现有发信链路（Resend）。
+	// 管理员 bot 用管理员账号；用户 bot 用绑定用户自己的账号（管理员本人绑定也只用自己账号）。
+	async sendReply(c, ctx, emailId, text) {
+		const row = await this.ownedEmail(c, ctx, emailId);
 		if (!row || row.type !== emailConst.type.RECEIVE) {
-			await this.reply(c, setting, chatId, '原邮件不存在，回复取消');
+			await this.reply(c, ctx, '原邮件不存在，回复取消');
 			return;
 		}
-		const admin = await userService.selectByEmail(c, c.env.admin);
-		if (!admin) { await this.reply(c, setting, chatId, '管理员账号不存在'); return; }
+		let senderUserId = ctx.userId;
+		if (senderUserId === null) {
+			const admin = await userService.selectByEmail(c, c.env.admin);
+			if (!admin) { await this.reply(c, ctx, '管理员账号不存在'); return; }
+			senderUserId = admin.userId;
+		}
 		const accounts = await orm(c).select().from(account)
-			.where(and(eq(account.userId, admin.userId), eq(account.isDel, isDel.NORMAL))).all();
+			.where(and(eq(account.userId, senderUserId), eq(account.isDel, isDel.NORMAL))).all();
 		const toDomain = String(row.toEmail || '').split('@')[1]?.toLowerCase();
 		const sender = accounts.find(a => a.email.split('@')[1]?.toLowerCase() === toDomain)
 			|| accounts.find(a => a.accountId === row.accountId)
 			|| accounts[0];
-		if (!sender) { await this.reply(c, setting, chatId, '没有可用的发件账号'); return; }
+		if (!sender) { await this.reply(c, ctx, '没有可用的发件账号'); return; }
 		const subject = /^re:/i.test(row.subject || '') ? row.subject : `Re: ${row.subject || ''}`;
 		try {
 			const { default: emailService } = await import('./email-service');
@@ -456,10 +534,10 @@ const telegramService = {
 				subject,
 				text,
 				content: `<p>${esc(text).replace(/\n/g, '<br>')}</p>`
-			}, admin.userId);
-			await this.reply(c, setting, chatId, `已用 ${esc(sender.email)} 回复 ${esc(row.sendEmail)} ✅`);
+			}, senderUserId);
+			await this.reply(c, ctx, `已用 ${esc(sender.email)} 回复 ${esc(row.sendEmail)} ✅`);
 		} catch (e) {
-			await this.reply(c, setting, chatId, `回复失败：${esc(e.message)}`);
+			await this.reply(c, ctx, `回复失败：${esc(e.message)}`);
 		}
 	}
 

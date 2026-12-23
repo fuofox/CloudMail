@@ -452,3 +452,47 @@ kxx4988/cloud-mail-hongchen 并收紧）。**网关尚未部署、网关域名�
   错误密码 401、10 类越权路径全部 403、心跳错密钥 401/对密钥 200 后
   状态在线、停用后已签发 token 立即 401；测试应用密码与心跳状态已清理，
   恢复未配置网关（域名空、未在线）。
+
+## 批次 B：Telegram 用户级绑定（2026-12-23）
+
+每用户在个人设置绑定自己的 bot（参考 kxx4988/cloud-mail-hongchen notify_bind，MIT，
+适配重写），与第 4 批管理员站点 bot 共存；未绑定用户零影响，token 只填个人设置页。
+
+- 数据模型：新表 `notify_bind`（每用户一条，`user_id+channel` 与 `channel+target`
+  双唯一索引），forkDB() 幂等迁移，SETTING_VERSION 305；部署前已备份 D1 到
+  `backups/d1-before-tg-user-20261223.sql`（本地不提交）。bot token AES-GCM 加密
+  入库（PBKDF2 密钥由 jwt_secret 派生），接口永不返回明文、只显示掩码
+  （`123456789:AA******`）；jwt_secret 变更后旧 token 无法解密，需重新保存绑定。
+- 红尘 `notify_follow`（关注站点 bot 名单）**不做**：绑定校验改用用户自己 bot
+  发测试消息证明 token/chat 对得上，不依赖管理员 bot 是否配置；管理员群发已有
+  tg_chat_id 名单。禁止绑定站点 bot 的 token；同一 token/chat 不能被两个用户绑；
+  只支持私聊（群/频道负数 chat id 拒绝，避免验证码暴露给群成员）。
+- 个人设置「Telegram 通知（我的机器人）」卡片：填 token/chat id、自动探测
+  chat id（getUpdates，需先给 bot 发消息、且在安装 webhook 前；探测只回填，
+  保存时再用测试消息硬校验）、发测试消息、启用/普通/垃圾三开关（已绑定即时
+  保存）、安装/卸载查询命令 webhook（已有第三方 webhook 时 409 弹覆盖确认）、
+  解绑（删 webhook + 清 token 整行删除）。保存时换 token/chat 若已装命令，
+  自动拆旧 webhook 并提示重装。
+- 命令集与管理员层一致（/start /inbox /sent /star /spam /deleted /more
+  /webmail /cancel、inline 翻页、详情、回收站恢复、TG 内回复走 Resend 匹配
+  发件域名），共用同一套逻辑靠 ctx 定作用域：用户 bot 所有查询/详情/恢复/回复
+  强制 `email.user_id = 绑定用户`，非本人邮件一律「不存在」；无 /noone
+  （回复无权限说明）；**管理员本人绑定用户 bot 时同样只查自己账号**，全站
+  查询走管理员 bot。webhook `POST /api/telegram/userWebhook/:bindId`，secret
+  由 jwt_secret+bindId+token 派生（不入库），无/错 secret、未安装一律 403，
+  非绑定 chat 静默忽略；命令菜单只设在绑定 chat 会话。
+- 推送与去重：触发点与管理员层一致（收信规则执行后，规则删除不推，垃圾按
+  各自开关，普通/垃圾开关管理员与用户独立）；同一封邮件管理员 bot 已成功
+  推送的 chat，用户绑定同 chat 时跳过只推一次（即使不同 bot）；管理员开关
+  关或推送失败时用户推送照常。连续 3 次确定性失效（401/403/chat not found
+  等，临时故障不计数）自动停用，个人设置显示原因与时间，重新保存/启用清零。
+- 接口 `/notify/*`（mine/save/switches/detect/test/cmd/install/cmd/uninstall/
+  delete）登录即可，userId 一律取登录态、不接受 bindId/userId 参数，不能改
+  他人绑定；imap token 白名单不含此路径。
+- 验证（2026-12-23 已部署）：9 个 `mail.*` 入口均 200；管理员/用户 webhook
+  无 secret 与错 secret 均 403；未登录 /notify/* 返回 401；管理员登录后
+  mine=null、假绑定行测掩码下发无 token 字段、switches 带他人 userId 参数
+  只改自己行、正确 secret+非绑定 chat 静默 200、绑定 chat /noone 与 /inbox
+  200、坏 token 格式拒绝，测试行已清理（notify_bind 回到 0 行）；
+  email/list、setting/tgStatus、imap/status 回归 200。**未实测真实 bot
+  绑定**：需 Jeremy 在 @BotFather 建 bot 后按卡片步骤填 token 绑定。

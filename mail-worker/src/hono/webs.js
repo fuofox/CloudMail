@@ -22,4 +22,5 @@ import '../api/oauth-api'
 import '../api/organize-api'
 import '../api/contact-api'
 import '../api/imap-api'
+import '../api/notify-api'
 export default app;
