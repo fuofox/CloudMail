@@ -2,6 +2,12 @@
   <div class="settings-page">
     <el-scrollbar height="100%">
   <div class="box">
+    <!-- 个人设置整合：分组锚点导航 -->
+    <nav class="cm-setting-nav">
+      <button v-for="g in groups" :key="g.id" type="button" @click="scrollToGroup(g.id)">{{ $t(g.label) }}</button>
+    </nav>
+    <section id="grp-account" class="cm-setting-group">
+      <h2 class="cm-group-title">{{ $t('grpAccount') }}</h2>
     <div class="container">
       <div class="title">{{$t('profile')}}</div>
       <div class="item setting-row">
@@ -41,10 +47,28 @@
       </div>
       <div class="cm-storage-note">{{$t('storageNote')}}</div>
     </div>
-    <ImapCard/>
-    <McpCard/>
-    <TgCard/>
-    <TempMailCard/>
+    </section>
+    <section id="grp-notify" class="cm-setting-group">
+      <h2 class="cm-group-title">{{ $t('grpNotify') }}</h2>
+      <TgCard/>
+    </section>
+    <section id="grp-ai" class="cm-setting-group">
+      <h2 class="cm-group-title">{{ $t('grpAiClient') }}</h2>
+      <McpCard/>
+      <div class="cm-fold">
+        <button type="button" class="cm-fold-head" @click="imapOpen = !imapOpen">
+          <span>{{ $t('thirdPartyClient') }}</span>
+          <Icon :icon="imapOpen ? 'lucide:chevron-up' : 'lucide:chevron-down'" width="16" height="16"/>
+        </button>
+        <div v-show="imapOpen"><ImapCard/></div>
+      </div>
+    </section>
+    <section id="grp-temp" class="cm-setting-group">
+      <h2 class="cm-group-title">{{ $t('tempMailTitle') }}</h2>
+      <TempMailCard/>
+    </section>
+    <section id="grp-appearance" class="cm-setting-group">
+      <h2 class="cm-group-title">{{ $t('grpAppearance') }}</h2>
     <div class="language">
       <div class="title">{{$t('language')}}</div>
       <div class="language-row setting-row">
@@ -73,7 +97,15 @@
         </div>
       </div>
     </div>
-    <div class="del-email" v-perm="'my:delete'">
+    </section>
+    <section class="cm-setting-group cm-danger-group" v-perm="'my:delete'">
+      <div class="cm-fold">
+        <button type="button" class="cm-fold-head cm-danger-head" @click="dangerOpen = !dangerOpen">
+          <span>{{ $t('deleteUser') }}</span>
+          <Icon :icon="dangerOpen ? 'lucide:chevron-up' : 'lucide:chevron-down'" width="16" height="16"/>
+        </button>
+        <div v-show="dangerOpen">
+    <div class="del-email">
       <div class="title">{{$t('deleteUser')}}</div>
       <div style="color: var(--regular-text-color);">
         {{$t('delAccountMsg')}}
@@ -82,6 +114,9 @@
         <el-button type="primary" @click="deleteConfirm">{{$t('deleteUserBtn')}}</el-button>
       </div>
     </div>
+        </div>
+      </div>
+    </section>
     <el-dialog v-model="pwdShow" :title="$t('changePassword')" width="340">
       <div class="update-pwd">
         <el-input type="password" :placeholder="$t('newPassword')" v-model="form.password" autocomplete="off" @keyup.enter="submitPwd"/>
@@ -121,6 +156,18 @@ const setNameShow = ref(false)
 const accountName = ref(null)
 const langSelect = ref(settingStore.lang)
 const storage = ref(null)
+const imapOpen = ref(false)
+const dangerOpen = ref(false)
+const groups = [
+  {id: 'grp-account', label: 'grpAccount'},
+  {id: 'grp-notify', label: 'grpNotify'},
+  {id: 'grp-ai', label: 'grpAiClient'},
+  {id: 'grp-temp', label: 'tempMailTitle'},
+  {id: 'grp-appearance', label: 'grpAppearance'},
+]
+function scrollToGroup(id) {
+  document.getElementById(id)?.scrollIntoView({behavior: 'smooth', block: 'start'})
+}
 onMounted(() => { emailStorage().then(data => storage.value = data).catch(() => {}) })
 
 defineOptions({
@@ -364,6 +411,20 @@ function submitPwd() {
     gap: 20px;
   }
 }
+.cm-setting-nav { position: sticky; top: -40px; z-index: 5; display: flex; gap: 8px; flex-wrap: wrap;
+  padding: 12px 0; margin: -16px 0 8px; background: var(--el-bg-color); }
+.cm-setting-nav button { border: 1px solid var(--el-border-color); background: var(--el-fill-color-light);
+  color: var(--el-text-color-primary); border-radius: 999px; padding: 6px 14px; font-size: 13px; cursor: pointer; }
+.cm-setting-nav button:hover { border-color: var(--el-color-primary); color: var(--el-color-primary); }
+.cm-setting-group { scroll-margin-top: 56px; padding-bottom: 8px; margin-bottom: 32px;
+  border-bottom: 1px solid var(--el-border-color-lighter, var(--el-border-color)); }
+.cm-setting-group:last-of-type { border-bottom: 0; }
+.cm-group-title { font-size: 15px; font-weight: 700; letter-spacing: .04em; margin: 0 0 20px;
+  color: var(--regular-text-color); text-transform: uppercase; }
+.cm-fold-head { display: flex; align-items: center; justify-content: space-between; width: 100%; max-width: 860px;
+  border: 1px solid var(--el-border-color); background: var(--el-fill-color-light); color: var(--el-text-color-primary);
+  border-radius: 12px; padding: 12px 16px; font-size: 15px; font-weight: 600; cursor: pointer; margin-bottom: 16px; }
+.cm-danger-head { color: var(--el-color-danger); }
 .cm-storage-used { font-size: 20px; font-weight: 600; margin: 6px 0; }
 .cm-storage-bar { height: 8px; border-radius: 999px; background: var(--el-fill-color, #eee); overflow: hidden; margin: 8px 0; }
 .cm-storage-fill { height: 100%; border-radius: 999px; background: var(--el-color-primary, #409eff); transition: width .4s; }

@@ -769,6 +769,10 @@ const en = {
     attExtracting: 'Extracting…',
     attExtractFailed: 'Attachment extraction failed',
     attExtractNote: 'Regenerating the AI summary will include attachment points',
+    grpAccount: 'Account & security',
+    grpNotify: 'Notifications',
+    grpAiClient: 'AI & clients',
+    grpAppearance: 'Appearance & preferences',
     serverDraftTag: 'AI draft',
     toggleDark: 'Toggle dark mode',
 }

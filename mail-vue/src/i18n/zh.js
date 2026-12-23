@@ -769,6 +769,10 @@ const zh = {
     attExtracting: '正在提取…',
     attExtractFailed: '附件文本提取失败',
     attExtractNote: '提取后重新生成 AI 摘要将包含附件要点',
+    grpAccount: '账号与安全',
+    grpNotify: '通知',
+    grpAiClient: 'AI 与客户端',
+    grpAppearance: '外观与偏好',
     serverDraftTag: 'AI 草稿',
     toggleDark: '切换深色模式',
 }
