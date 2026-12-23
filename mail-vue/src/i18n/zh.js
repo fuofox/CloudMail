@@ -739,6 +739,7 @@ const zh = {
     paletteNextPrev: '下一封 / 上一封',
     paletteFocusSearch: '聚焦搜索框',
     archiveAction: '归档',
+    tempMailManage: '我的临时邮箱',
     tempMailTitle: '临时邮箱',
     tempMailDesc: '自助开通临时地址收验证码/注册信，到期自动停用；来信进收件箱并打「临时」标签。有效地址上限 {max} 个，历史地址保留 30 天防抢注。',
     tempMailDisabled: '管理员已关闭临时邮箱功能',

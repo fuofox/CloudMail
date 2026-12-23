@@ -739,6 +739,7 @@ const en = {
     paletteNextPrev: 'Next / previous message',
     paletteFocusSearch: 'Focus search',
     archiveAction: 'Archive',
+    tempMailManage: 'My temporary mailboxes',
     tempMailTitle: 'Temporary mailbox',
     tempMailDesc: 'Create disposable addresses for codes/sign-ups; they auto-expire and mail lands in your inbox tagged "临时". Up to {max} active; history reserved 30 days against squatting.',
     tempMailDisabled: 'Temporary mailbox is disabled by the admin',
