@@ -24,6 +24,7 @@ const dbInit = {
 	// 第一批 归档/垃圾邮件 folder 字段；第二批 自定义文件夹/标签/收信规则
 	// 第三批 稍后提醒 snooze_until + 安全评估 auth_*/risk_score
 	// 红尘整合第 2 批 联系人 contact 表（kxx4988/cloud-mail-hongchen, MIT）
+	// 红尘整合第 5 批 分范围自动清理 setting 新列（默认全关）
 	async forkDB(c) {
 		try {
 			await c.env.db.prepare(`ALTER TABLE email ADD COLUMN folder INTEGER NOT NULL DEFAULT 0;`).run();
@@ -124,6 +125,52 @@ const dbInit = {
 			} catch (e) {
 				console.warn(`sql skip:${e.message}`);
 			}
+		}
+		// 红尘整合第 5 批：分范围自动清理（逐列 ALTER，幂等；全部默认关闭）
+		for (const ddl of [
+			`ALTER TABLE setting ADD COLUMN clean_sent_enabled INTEGER NOT NULL DEFAULT 0;`,
+			`ALTER TABLE setting ADD COLUMN clean_sent_days INTEGER NOT NULL DEFAULT 365;`,
+			`ALTER TABLE setting ADD COLUMN clean_sent_exclude TEXT NOT NULL DEFAULT '';`,
+			`ALTER TABLE setting ADD COLUMN clean_inbox_enabled INTEGER NOT NULL DEFAULT 0;`,
+			`ALTER TABLE setting ADD COLUMN clean_inbox_days INTEGER NOT NULL DEFAULT 365;`,
+			`ALTER TABLE setting ADD COLUMN clean_inbox_exclude TEXT NOT NULL DEFAULT '';`,
+			`ALTER TABLE setting ADD COLUMN clean_spam_enabled INTEGER NOT NULL DEFAULT 0;`,
+			`ALTER TABLE setting ADD COLUMN clean_spam_days INTEGER NOT NULL DEFAULT 30;`,
+			`ALTER TABLE setting ADD COLUMN clean_spam_exclude TEXT NOT NULL DEFAULT '';`,
+			`ALTER TABLE setting ADD COLUMN clean_noone_enabled INTEGER NOT NULL DEFAULT 0;`,
+			`ALTER TABLE setting ADD COLUMN clean_noone_days INTEGER NOT NULL DEFAULT 30;`,
+			`ALTER TABLE setting ADD COLUMN clean_noone_exclude TEXT NOT NULL DEFAULT '';`,
+			`ALTER TABLE setting ADD COLUMN clean_migrated INTEGER NOT NULL DEFAULT 0;`,
+		]) {
+			try {
+				await c.env.db.prepare(ddl).run();
+			} catch (e) {
+				console.warn(`sql skip:${e.message}`);
+			}
+		}
+		// 旧版全局 auto_clean_days/auto_clean_exclude 一次性迁移：原配置若开启，
+		// 四个范围沿用相同天数与排除列表，避免升级后已有配置丢失；clean_migrated
+		// 防止之后用户关掉开关又被重复打开。旧配置为 0 时四范围保持默认关闭。
+		try {
+			await c.env.db.prepare(`
+				UPDATE setting SET
+					clean_sent_enabled = CASE WHEN auto_clean_days > 0 THEN 1 ELSE clean_sent_enabled END,
+					clean_inbox_enabled = CASE WHEN auto_clean_days > 0 THEN 1 ELSE clean_inbox_enabled END,
+					clean_spam_enabled = CASE WHEN auto_clean_days > 0 THEN 1 ELSE clean_spam_enabled END,
+					clean_noone_enabled = CASE WHEN auto_clean_days > 0 THEN 1 ELSE clean_noone_enabled END,
+					clean_sent_days = CASE WHEN auto_clean_days > 0 THEN auto_clean_days ELSE clean_sent_days END,
+					clean_inbox_days = CASE WHEN auto_clean_days > 0 THEN auto_clean_days ELSE clean_inbox_days END,
+					clean_spam_days = CASE WHEN auto_clean_days > 0 THEN auto_clean_days ELSE clean_spam_days END,
+					clean_noone_days = CASE WHEN auto_clean_days > 0 THEN auto_clean_days ELSE clean_noone_days END,
+					clean_sent_exclude = CASE WHEN auto_clean_days > 0 THEN auto_clean_exclude ELSE clean_sent_exclude END,
+					clean_inbox_exclude = CASE WHEN auto_clean_days > 0 THEN auto_clean_exclude ELSE clean_inbox_exclude END,
+					clean_spam_exclude = CASE WHEN auto_clean_days > 0 THEN auto_clean_exclude ELSE clean_spam_exclude END,
+					clean_noone_exclude = CASE WHEN auto_clean_days > 0 THEN auto_clean_exclude ELSE clean_noone_exclude END,
+					clean_migrated = 1
+				WHERE clean_migrated = 0
+			`).run();
+		} catch (e) {
+			console.warn(`sql skip:${e.message}`);
 		}
 		// 第三批：稍后提醒 + 安全评估（逐列 ALTER，重复执行失败跳过）
 		for (const ddl of [

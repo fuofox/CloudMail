@@ -11,6 +11,7 @@ import verifyRecordService from './verify-record-service';
 import userContext from '../security/user-context';
 import domainUtils from '../utils/domain-uitls';
 import { dbInit } from '../init/init';
+import { CLEAN_SCOPES, normalizeCleanDays, parseCleanExclude } from '../utils/clean-query';
 
 const settingService = {
 
@@ -146,6 +147,32 @@ const settingService = {
 
 		if (params.autoRefresh !== undefined) {
 			params.autoRefresh = Number(params.autoRefresh) === 1 ? 1 : 2;
+		}
+
+		// 红尘整合第 5 批：分范围清理配置服务端校验。任一新字段保存时，
+		// 旧全局字段清零，避免两套清理配置并存；clean_migrated 不接受前端修改。
+		delete params.cleanMigrated;
+		let hasCleanParams = false;
+		for (const scope of CLEAN_SCOPES) {
+			if (params[scope.enabled] !== undefined) {
+				hasCleanParams = true;
+				params[scope.enabled] = Number(params[scope.enabled]) === 1 ? 1 : 0;
+			}
+			if (params[scope.days] !== undefined) {
+				hasCleanParams = true;
+				params[scope.days] = normalizeCleanDays(params[scope.days], scope.defaultDays);
+			}
+			if (params[scope.exclude] !== undefined) {
+				hasCleanParams = true;
+				params[scope.exclude] = parseCleanExclude(
+					Array.isArray(params[scope.exclude]) ? params[scope.exclude].join(',') : params[scope.exclude]
+				).join(',');
+			}
+		}
+		if (hasCleanParams) {
+			params.autoCleanDays = 0;
+			params.autoCleanExclude = '';
+			params.cleanMigrated = 1;
 		}
 
 		if (params.loginVerifyCount !== undefined && (!Number.isSafeInteger(params.loginVerifyCount) || params.loginVerifyCount < 1)) {

@@ -30,6 +30,7 @@ import { notifyMailWsFromContext } from '../websocket/notify';
 import proxyService from './proxy-service';
 import organizeService from './organize-service';
 import { emailTag } from '../entity/organize';
+import { CLEAN_SCOPES, buildCleanCandidateQuery, normalizeCleanDays } from '../utils/clean-query';
 
 const emailService = {
 
@@ -1505,56 +1506,38 @@ const emailService = {
 		).run();
 	},
 
+	// 红尘整合第 5 批：四范围统一自动清理（已发送/收件箱/垃圾箱/无人收件）。
+	// 全部默认关闭；星标、稍后提醒中、排除地址命中的邮件永不清理。
+	// 物理删除复用 physicsDelete，附件 R2 对象、星标、标签关联一并清理。
 	async autoClean(c) {
-		const { autoCleanDays, autoCleanExclude } = await settingService.query(c);
-		const days = Number(autoCleanDays);
-
-		if (!days || days <= 0) {
-			return;
-		}
-
-		const cutoff = dayjs().subtract(days, 'day').format('YYYY-MM-DD HH:mm:ss');
-		const excludeEmails = String(autoCleanExclude || '')
-			.split(/[,，]/)
-			.map(item => item.trim())
-			.filter(Boolean);
-
-		let excludeUserIds = [];
-		if (excludeEmails.length) {
-			const rows = await orm(c)
-				.select({ userId: user.userId })
-				.from(user)
-				.where(sql`${user.email} COLLATE NOCASE IN (${sql.join(excludeEmails.map(email => sql`${email}`), sql`, `)})`)
-				.all();
-			excludeUserIds = rows.map(row => row.userId);
-		}
-
+		const setting = await settingService.query(c);
 		const batchSize = 95;
+		const summary = {};
 
-		while (true) {
-			const conditions = [lt(email.createTime, cutoff)];
-			if (excludeUserIds.length) {
-				conditions.push(notInArray(email.userId, excludeUserIds));
-			}
+		for (const scope of CLEAN_SCOPES) {
+			summary[scope.key] = 0;
+			if (Number(setting[scope.enabled]) !== 1) continue;
 
-			const rows = await orm(c)
-				.select({ emailId: email.emailId })
-				.from(email)
-				.where(and(...conditions))
-				.limit(batchSize)
-				.all();
+			const days = normalizeCleanDays(setting[scope.days], scope.defaultDays);
+			const cutoff = dayjs().subtract(days, 'day').format('YYYY-MM-DD HH:mm:ss');
 
-			if (!rows.length) {
-				break;
-			}
+			while (true) {
+				const query = buildCleanCandidateQuery(scope.key, cutoff, setting[scope.exclude], batchSize);
+				const { results } = await c.env.db.prepare(query.sql).bind(...query.params).all();
+				if (!results?.length) break;
 
-			const emailIds = rows.map(row => row.emailId);
-			await this.physicsDelete(c, { emailIds: emailIds.join(',') });
+				const emailIds = results.map(row => row.emailId);
+				await this.physicsDelete(c, { emailIds: emailIds.join(',') });
+				summary[scope.key] += emailIds.length;
 
-			if (rows.length < batchSize) {
-				break;
+				if (results.length < batchSize) break;
 			}
 		}
+
+		if (Object.values(summary).some(Boolean)) {
+			console.log('autoClean summary', summary);
+		}
+		return summary;
 	},
 
 	async batchDelete(c, params) {

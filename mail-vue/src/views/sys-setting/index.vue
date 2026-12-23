@@ -229,7 +229,7 @@
                   </el-tooltip>
                 </div>
                 <div class="forward">
-                  <span>{{ setting.autoCleanDays > 0 ? $t('autoCleanRetain', { days: setting.autoCleanDays }) : $t('disabled') }}</span>
+                  <span>{{ autoCleanEnabledCount ? $t('autoCleanEnabledCount', { count: autoCleanEnabledCount }) : $t('disabled') }}</span>
                   <el-button class="opt-button" style="margin-top: 0" @click="openAutoClean" size="small"
                              type="primary">
                     <Icon icon="lucide:settings" width="16" height="16"/>
@@ -941,19 +941,29 @@ Authorization: &lt;secret&gt;</pre>
         </el-form>
         <el-button type="primary" style="width: 100%;" :loading="settingLoading" @click="saveBlackList">{{ $t('save') }}</el-button>
       </el-dialog>
-      <el-dialog v-model="autoCleanShow" :title="t('autoClean')" class="forward-dialog" @closed="resetAutoClean">
+      <el-dialog v-model="autoCleanShow" :title="t('autoClean')" class="forward-dialog clean-dialog" @closed="resetAutoClean">
+        <el-alert :title="t('autoCleanDesc')" type="warning" :closable="false" show-icon style="margin-bottom: 14px"/>
         <el-form>
-          <el-form-item :label="t('autoCleanDays')" label-position="top">
-            <el-input-number v-model="autoCleanDays" :min="0" :max="3650" style="width: 100%"/>
-          </el-form-item>
-          <el-form-item :label="t('autoCleanExclude')" label-position="top">
-            <el-input-tag
-                tag-type="warning"
-                :placeholder="$t('autoCleanExcludeDesc')"
-                v-model="autoCleanExclude"
-                @add-tag="autoCleanExcludeAddTag"
-            />
-          </el-form-item>
+          <div v-for="scope in cleanScopes" :key="scope.key" class="clean-scope">
+            <div class="clean-scope-head">
+              <span>{{ t(scope.labelKey) }}</span>
+              <el-switch v-model="cleanForm[scope.enabled]" :active-value="1" :inactive-value="0"/>
+            </div>
+            <div class="clean-scope-fields">
+              <el-form-item :label="t('autoCleanDays')" label-position="top">
+                <el-input-number v-model="cleanForm[scope.days]" :min="1" :max="3650" :disabled="!cleanForm[scope.enabled]" style="width: 100%"/>
+              </el-form-item>
+              <el-form-item :label="t('autoCleanExclude')" label-position="top">
+                <el-input-tag
+                    tag-type="warning"
+                    :placeholder="t('autoCleanExcludeDesc')"
+                    v-model="cleanForm[scope.exclude]"
+                    :disabled="!cleanForm[scope.enabled]"
+                    @add-tag="val => autoCleanExcludeAddTag(scope, val)"
+                />
+              </el-form-item>
+            </div>
+          </div>
         </el-form>
         <el-button type="primary" style="width: 100%;" :loading="settingLoading" @click="saveAutoClean">{{ $t('save') }}</el-button>
       </el-dialog>
@@ -1099,8 +1109,14 @@ const clearS3Loading = ref(false)
 const loginOpacity = ref(0)
 const minEmailPrefix = ref(0)
 const emailPrefixFilter = ref([])
-const autoCleanDays = ref(0)
-const autoCleanExclude = ref([])
+const cleanScopes = [
+  {key: 'sent', labelKey: 'autoCleanSent', enabled: 'cleanSentEnabled', days: 'cleanSentDays', exclude: 'cleanSentExclude', defaultDays: 365},
+  {key: 'inbox', labelKey: 'autoCleanInbox', enabled: 'cleanInboxEnabled', days: 'cleanInboxDays', exclude: 'cleanInboxExclude', defaultDays: 365},
+  {key: 'spam', labelKey: 'autoCleanSpam', enabled: 'cleanSpamEnabled', days: 'cleanSpamDays', exclude: 'cleanSpamExclude', defaultDays: 30},
+  {key: 'noone', labelKey: 'autoCleanNoone', enabled: 'cleanNooneEnabled', days: 'cleanNooneDays', exclude: 'cleanNooneExclude', defaultDays: 30},
+]
+const cleanForm = reactive({})
+const autoCleanEnabledCount = computed(() => cleanScopes.filter(scope => Number(setting.value[scope.enabled]) === 1).length)
 const backgroundUrl = ref('')
 let backgroundFile = {}
 const showSetBackground = ref(false)
@@ -1413,10 +1429,7 @@ function openEmailPrefix() {
 }
 
 function openAutoClean() {
-  autoCleanDays.value = setting.value.autoCleanDays ?? 0
-  autoCleanExclude.value = setting.value.autoCleanExclude
-      ? setting.value.autoCleanExclude.split(',').filter(Boolean)
-      : []
+  resetAutoClean()
   autoCleanShow.value = true
 }
 
@@ -1608,10 +1621,13 @@ function resetBlackList() {
 }
 
 function resetAutoClean() {
-  autoCleanDays.value = setting.value.autoCleanDays ?? 0
-  autoCleanExclude.value = setting.value.autoCleanExclude
-      ? setting.value.autoCleanExclude.split(',').filter(Boolean)
-      : []
+  for (const scope of cleanScopes) {
+    cleanForm[scope.enabled] = Number(setting.value[scope.enabled]) === 1 ? 1 : 0
+    cleanForm[scope.days] = setting.value[scope.days] ?? scope.defaultDays
+    cleanForm[scope.exclude] = setting.value[scope.exclude]
+        ? setting.value[scope.exclude].split(',').filter(Boolean)
+        : []
+  }
 }
 
 function resetAiCodeFilter() {
@@ -1625,11 +1641,23 @@ function saveEmailPrefix() {
   editSetting(form, true)
 }
 
-function saveAutoClean() {
-  editSetting({
-    autoCleanDays: autoCleanDays.value,
-    autoCleanExclude: autoCleanExclude.value.join(',')
-  }, true)
+async function saveAutoClean() {
+  const form = {}
+  let anyEnabled = false
+  for (const scope of cleanScopes) {
+    form[scope.enabled] = Number(cleanForm[scope.enabled]) === 1 ? 1 : 0
+    form[scope.days] = cleanForm[scope.days] ?? scope.defaultDays
+    form[scope.exclude] = (cleanForm[scope.exclude] || []).join(',')
+    if (form[scope.enabled]) anyEnabled = true
+  }
+  if (anyEnabled) {
+    try {
+      await ElMessageBox.confirm(t('autoCleanConfirm'), t('autoClean'), {type: 'warning'})
+    } catch {
+      return
+    }
+  }
+  editSetting(form, true)
 }
 
 function saveAiCodeFilter() {
@@ -1678,18 +1706,16 @@ function banEmailAddTag(val) {
   })
 }
 
-function autoCleanExcludeAddTag(val) {
+function autoCleanExcludeAddTag(scope, val) {
   const emails = Array.from(new Set(
-      val.split(/[,，]/).map(item => item.trim()).filter(item => item)
+      val.split(/[,，]/).map(item => item.trim().toLowerCase()).filter(item => item)
   ));
-
-  autoCleanExclude.value.splice(autoCleanExclude.value.length - 1, 1)
-
+  const list = cleanForm[scope.exclude] || []
+  list.splice(list.length - 1, 1)
   emails.forEach(email => {
-    if (isEmail(email) && !autoCleanExclude.value.includes(email)) {
-      autoCleanExclude.value.push(email)
-    }
+    if (isEmail(email) && !list.includes(email)) list.push(email)
   })
+  cleanForm[scope.exclude] = list
 }
 
 function aiCodeFilterAddTag(val) {
@@ -2445,6 +2471,29 @@ form .el-button {
   min-height: 28px;
 }
 
+:deep(.clean-dialog.el-dialog) {
+  width: min(720px, calc(100vw - 32px));
+}
+.clean-scope {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--el-border-color-lighter);
+}
+.clean-scope:last-child { border-bottom: 0; }
+.clean-scope-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+.clean-scope-fields {
+  display: grid;
+  grid-template-columns: 160px 1fr;
+  gap: 14px;
+}
+@media (max-width: 640px) {
+  .clean-scope-fields { grid-template-columns: 1fr; }
+}
 </style>
 
 <style>

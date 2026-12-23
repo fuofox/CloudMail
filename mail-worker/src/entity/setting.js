@@ -75,6 +75,20 @@ export const setting = sqliteTable('setting', {
 	tgPushNoone: integer('tg_push_noone').default(1).notNull(),
 	tgPushSpam: integer('tg_push_spam').default(0).notNull(),
 	tgWebhookSecret: text('tg_webhook_secret').default('').notNull(),
-	tgWebhookUrl: text('tg_webhook_url').default('').notNull()
+	tgWebhookUrl: text('tg_webhook_url').default('').notNull(),
+	// 红尘整合第 5 批：分范围自动清理（全部默认关闭；旧 auto_clean_* 仅作迁移来源）
+	cleanSentEnabled: integer('clean_sent_enabled').default(0).notNull(),
+	cleanSentDays: integer('clean_sent_days').default(365).notNull(),
+	cleanSentExclude: text('clean_sent_exclude').default('').notNull(),
+	cleanInboxEnabled: integer('clean_inbox_enabled').default(0).notNull(),
+	cleanInboxDays: integer('clean_inbox_days').default(365).notNull(),
+	cleanInboxExclude: text('clean_inbox_exclude').default('').notNull(),
+	cleanSpamEnabled: integer('clean_spam_enabled').default(0).notNull(),
+	cleanSpamDays: integer('clean_spam_days').default(30).notNull(),
+	cleanSpamExclude: text('clean_spam_exclude').default('').notNull(),
+	cleanNooneEnabled: integer('clean_noone_enabled').default(0).notNull(),
+	cleanNooneDays: integer('clean_noone_days').default(30).notNull(),
+	cleanNooneExclude: text('clean_noone_exclude').default('').notNull(),
+	cleanMigrated: integer('clean_migrated').default(0).notNull()
 });
 export default setting
