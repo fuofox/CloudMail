@@ -23,6 +23,7 @@
           <el-option v-for="acc in accountStore.accounts" :key="acc.accountId" :label="acc.email" :value="acc.accountId">
             <span class="cm-acc-option">
               <span class="cm-acc-email">{{ acc.email }}</span>
+              <el-tag v-if="acc.isDefault" type="success" size="small" disable-transitions>{{ $t('defaultAccountBadge') }}</el-tag>
               <button type="button" class="cm-acc-pin" :title="$t('pin')" @click.stop="pinAccount(acc)">
                 <Icon icon="lucide:pin" width="14" height="14" />
               </button>
@@ -196,13 +197,20 @@ const {t} = useI18n();
 const selectedAccount = ref('all');
 let lastLightTheme = (uiStore.dark || uiStore.theme === 'system') ? 'linear' : uiStore.theme;
 const userInitial = computed(() => (userStore.user.name || userStore.user.email || 'U').trim().charAt(0).toUpperCase());
-// 全部收取时下拉显示默认（主账号）邮箱名，选中单个账号时显示该邮箱
-const defaultMailbox = computed(() => userStore.user.email || accountStore.accounts[0]?.email || t('allMailboxes'));
+// 全部收取时下拉显示默认显示邮箱（用户在用户邮箱弹窗设置，未设回落主邮箱），选中单个账号时显示该邮箱
+const defaultAccount = computed(() =>
+  accountStore.accounts.find(a => a.isDefault) || userStore.user.defaultAccount || null);
+const defaultMailbox = computed(() => defaultAccount.value?.email || userStore.user.email || accountStore.accounts[0]?.email || t('allMailboxes'));
 
 async function loadAccounts() {
   try {
     const list = await accountList(0, 100, null);
     accountStore.accounts = Array.isArray(list) ? list : (list?.list || []);
+    // 全收模式下当前账号跟随默认显示邮箱（写信默认发件人随之），手动切换单账号时不覆盖
+    if (selectedAccount.value === 'all' && defaultAccount.value) {
+      accountStore.currentAccountId = defaultAccount.value.accountId;
+      accountStore.currentAccount = {...defaultAccount.value, allReceive: 1};
+    }
   } catch (e) { console.error(e); }
 }
 onMounted(() => { loadAccounts(); organizeStore.load(); });
@@ -223,7 +231,7 @@ async function pinAccount(acc) {
 
 function onAccountChange(value) {
   if (value === 'all') {
-    const primary = accountStore.accounts[0] || userStore.user.account || {};
+    const primary = defaultAccount.value || accountStore.accounts[0] || userStore.user.account || {};
     accountStore.currentAccountId = primary.accountId || accountStore.currentAccountId;
     accountStore.currentAccount = {...primary, allReceive: 1};
   } else {

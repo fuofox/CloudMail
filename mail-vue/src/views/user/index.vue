@@ -216,7 +216,9 @@
       <el-table :data="accountList" style="height: 480px" v-loading="accountLoading" element-loading-background="transparent" :empty-text="accountLoading ? '' : null">
         <el-table-column property="email" :label="t('emailAccount')" >
           <template #default="props">
-            <div class="email-row">{{ props.row.email }}</div>
+            <div class="email-row" style="display:flex;gap:6px;align-items:center">{{ props.row.email }}
+              <el-tag v-if="props.row.isDefault" type="success" size="small" disable-transitions>{{ $t('defaultAccountBadge') }}</el-tag>
+            </div>
           </template>
         </el-table-column>
         <el-table-column property="address" :label="t('tabStatus')"  :width="locale === 'en' ? 75 : 65" >
@@ -231,7 +233,8 @@
               <el-button type="primary" size="small">{{t('action')}}</el-button>
               <template #dropdown>
                 <el-dropdown-menu>
-                  <el-dropdown-item @click="deleteAccount(props.row)">{{ $t('delete') }}</el-dropdown-item>
+                  <el-dropdown-item :disabled="!!props.row.isDefault || props.row.isDel !== 0" @click="setDefaultAccount(props.row)">{{ $t('setDefaultAccount') }}</el-dropdown-item>
+                  <el-dropdown-item v-if="props.row.email !== accountParams.userEmail" @click="deleteAccount(props.row)">{{ $t('delete') }}</el-dropdown-item>
                 </el-dropdown-menu>
               </template>
             </el-dropdown>
@@ -412,7 +415,7 @@ import {isEmail} from "@/utils/verify-utils.js";
 import {useRoleStore} from "@/store/role.js";
 import {useUserStore} from "@/store/user.js";
 import {useI18n} from 'vue-i18n';
-import {accountAdd} from '@/request/account.js';
+import {accountAdd, accountSetDefault} from '@/request/account.js';
 import {hasPerm} from '@/perm/perm.js';
 import {computed, nextTick} from 'vue';
 
@@ -514,6 +517,7 @@ const accountParams = reactive({
   num: 0,
   total: 0,
   userId: 0,
+  userEmail: '',
 })
 
 roleSelectUse().then(list => {
@@ -590,6 +594,18 @@ const handleContextmenu = (row, column, cell, event) => {
 
   row.checkedClass = 'checked-row';
   rightClickUser.value = row;
+}
+
+function setDefaultAccount(account) {
+  if (account.isDefault || account.isDel !== 0) return
+  accountSetDefault(account.accountId).then(() => {
+    getAccountList()
+    if (accountParams.userId === userStore.user.userId) {
+      userStore.refreshUserInfo()
+      userStore.refreshList++
+    }
+    ElMessage({message: t('defaultAccountSetMsg'), type: 'success', plain: true})
+  })
 }
 
 function deleteAccount(account) {
@@ -711,10 +727,11 @@ function openDetails(user) {
 
 function getAccountList(loading = false) {
   accountLoading.value = loading
-  userAllAccount(accountParams.userId,accountParams.num, accountParams.size).then(({list,total}) => {
+  userAllAccount(accountParams.userId,accountParams.num, accountParams.size).then(({list,total,userEmail}) => {
     accountList.length = 0
     accountList.push(...list)
     accountParams.total = total
+    accountParams.userEmail = userEmail || ''
     accountLoading.value = false
   })
 }

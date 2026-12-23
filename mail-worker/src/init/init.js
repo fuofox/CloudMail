@@ -197,7 +197,13 @@ const dbInit = {
 		} catch (e) {
 			console.warn(`sql skip:${e.message}`);
 		}
-		// 第三批：稍后提醒 + 安全评估（逐列 ALTER，重复执行失败跳过）
+		// 默认显示邮箱：account.is_default（左上角切换器默认显示/写信默认发件人，幂等）
+		try {
+			await c.env.db.prepare(`ALTER TABLE account ADD COLUMN is_default INTEGER NOT NULL DEFAULT 0;`).run();
+		} catch (e) {
+			console.warn(`sql skip:${e.message}`);
+		}
+	// 第三批：稍后提醒 + 安全评估（逐列 ALTER，重复执行失败跳过）
 		for (const ddl of [
 			`ALTER TABLE email ADD COLUMN snooze_until INTEGER;`,
 			`ALTER TABLE email ADD COLUMN auth_spf TEXT NOT NULL DEFAULT 'unknown';`,

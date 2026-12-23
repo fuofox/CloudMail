@@ -169,10 +169,55 @@ const accountService = {
 			return;
 		}
 
-		await orm(c).update(account).set({ isDel: isDel.DELETE }).where(
+		await orm(c).update(account).set({ isDel: isDel.DELETE, isDefault: 0 }).where(
 			and(eq(account.userId, userId),
 				eq(account.accountId, accountId)))
 			.run();
+		if (accountRow.isDefault) await this.ensureDefault(c, userId);
+	},
+
+	// 默认显示邮箱被删除后回落：主邮箱优先，否则第一个正常账号
+	async ensureDefault(c, userId) {
+		const existing = await orm(c).select().from(account)
+			.where(and(eq(account.userId, userId), eq(account.isDel, isDel.NORMAL), eq(account.isDefault, 1))).get();
+		if (existing) return existing;
+		const userRow = await userService.selectByIdIncludeDel(c, userId);
+		let fallback = userRow ? await orm(c).select().from(account)
+			.where(and(eq(account.userId, userId), eq(account.isDel, isDel.NORMAL), sql`${account.email} COLLATE NOCASE = ${userRow.email}`)).get() : null;
+		if (!fallback) {
+			fallback = await orm(c).select().from(account)
+				.where(and(eq(account.userId, userId), eq(account.isDel, isDel.NORMAL)))
+				.orderBy(desc(account.sort), asc(account.accountId)).get();
+		}
+		if (fallback) {
+			await orm(c).update(account).set({ isDefault: 1 }).where(eq(account.accountId, fallback.accountId)).run();
+			fallback.isDefault = 1;
+		}
+		return fallback || null;
+	},
+
+	async selectDefault(c, userId) {
+		const row = await orm(c).select().from(account)
+			.where(and(eq(account.userId, userId), eq(account.isDel, isDel.NORMAL), eq(account.isDefault, 1))).get();
+		return row || null;
+	},
+
+	// 设为默认显示邮箱：本人可设自己账号；管理员在用户列表操作他人时为该用户设默认
+	async setDefault(c, params, callerId) {
+		const { accountId } = params;
+		const accountRow = await this.selectById(c, accountId);
+		if (!accountRow) {
+			throw new BizError(t('noUserAccount'));
+		}
+		if (accountRow.userId !== callerId) {
+			const caller = await userService.selectById(c, callerId);
+			if (!caller || caller.email !== c.env.admin) {
+				throw new BizError(t('unauthorized'), 403);
+			}
+		}
+		await orm(c).update(account).set({ isDefault: 0 }).where(eq(account.userId, accountRow.userId)).run();
+		await orm(c).update(account).set({ isDefault: 1 }).where(eq(account.accountId, accountId)).run();
+		return { ...accountRow, isDefault: 1 };
 	},
 
 	selectById(c, accountId) {
@@ -248,16 +293,21 @@ const accountService = {
 
 		const userRow = await userService.selectByIdIncludeDel(c, userId);
 
-		const list = await orm(c).select().from(account).where(and(eq(account.userId, userId),ne(account.email,userRow.email))).limit(size).offset(num);
+		// 含主邮箱行（可设为默认显示）；主邮箱排最前
+		const list = await orm(c).select().from(account).where(eq(account.userId, userId))
+			.orderBy(sql`CASE WHEN ${account.email} COLLATE NOCASE = ${userRow.email} THEN 0 ELSE 1 END`, desc(account.sort), asc(account.accountId))
+			.limit(size).offset(num);
 		const { total } = await orm(c).select({ total: count() }).from(account).where(eq(account.userId, userId)).get();
 
-		return { list, total }
+		return { list, total, userEmail: userRow.email }
 	},
 
 	async physicsDelete(c, params) {
 		const { accountId } = params
+		const accountRow = await orm(c).select().from(account).where(eq(account.accountId, accountId)).get();
 		await emailService.physicsDeleteByAccountId(c, accountId)
 		await orm(c).delete(account).where(eq(account.accountId, accountId)).run();
+		if (accountRow?.isDefault) await this.ensureDefault(c, accountRow.userId);
 	},
 
 	async setAllReceive(c, params, userId) {

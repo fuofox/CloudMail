@@ -769,9 +769,10 @@ function open(preferredAccount = null) {
   if (preferredAccount) {
     applySender(preferredAccount)
   } else if (!accountStore.currentAccount.email) {
-    form.sendEmail = userStore.user.email;
-    form.accountId = userStore.user.account.accountId;
-    form.name = userStore.user.name;
+    const def = userStore.user.defaultAccount || userStore.user.account;
+    form.sendEmail = def.email;
+    form.accountId = def.accountId;
+    form.name = def.name;
   } else {
     form.sendEmail = accountStore.currentAccount.email;
     form.accountId = accountStore.currentAccount.accountId;

@@ -32,3 +32,8 @@ app.put('/account/setAsTop', async (c) => {
 	await accountService.setAsTop(c, await c.req.json(), userContext.getUserId(c));
 	return c.json(result.ok());
 });
+
+app.put('/account/setDefault', async (c) => {
+	const account = await accountService.setDefault(c, await c.req.json(), userContext.getUserId(c));
+	return c.json(result.ok(account));
+});

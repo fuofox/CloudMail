@@ -38,8 +38,8 @@ export async function init() {
         document.title = setting.title;
 
         if (user) {
-            accountStore.currentAccountId = user.account.accountId;
-            accountStore.currentAccount = { ...user.account, allReceive: 1 }; // 无账号栏：默认全部收取全部域名邮件
+            accountStore.currentAccountId = (user.defaultAccount || user.account).accountId;
+            accountStore.currentAccount = { ...(user.defaultAccount || user.account), allReceive: 1 }; // 默认全收，左上角显示默认邮箱
             userStore.user = user;
 
             const routers = permsToRouter(user.permKeys);

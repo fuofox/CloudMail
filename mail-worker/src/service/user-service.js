@@ -33,8 +33,9 @@ const userService = {
 			throw new BizError(t('authExpired'), 401);
 		}
 
-		const [account, roleRow, permKeys] = await Promise.all([
+		const [account, defaultAccount, roleRow, permKeys] = await Promise.all([
 			accountService.selectByEmailIncludeDel(c, userRow.email),
+			accountService.selectDefault(c, userId),
 			roleService.selectById(c, userRow.type),
 			userRow.email === c.env.admin ? Promise.resolve(['*']) : permService.userPermKeys(c, userId)
 		]);
@@ -44,6 +45,7 @@ const userService = {
 		user.sendCount = userRow.sendCount;
 		user.email = userRow.email;
 		user.account = account;
+		user.defaultAccount = defaultAccount || account;
 		user.name = account.name;
 		user.permKeys = permKeys;
 		user.role = roleRow;

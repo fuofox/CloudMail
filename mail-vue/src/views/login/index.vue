@@ -502,8 +502,8 @@ async function saveToken(token) {
   localStorage.setItem('token', token)
   refreshWebsiteConfig()
   const user = await loginUserInfo();
-  accountStore.currentAccountId = user.account.accountId;
-  accountStore.currentAccount = { ...user.account, allReceive: 1 }; // 无账号栏：默认全部收取全部域名邮件
+  accountStore.currentAccountId = (user.defaultAccount || user.account).accountId;
+  accountStore.currentAccount = { ...(user.defaultAccount || user.account), allReceive: 1 }; // 默认全收，左上角显示默认邮箱
   userStore.user = user;
   const routers = permsToRouter(user.permKeys);
   routers.forEach(routerData => {
