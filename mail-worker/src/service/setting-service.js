@@ -230,6 +230,11 @@ const settingService = {
 			params.recycleDays = normalizeCleanDays(params.recycleDays, 30);
 		}
 
+		// AI 批次：AI 摘要开关归一化（1 开 / 0 关）
+		if (params.aiSummaryEnabled !== undefined) {
+			params.aiSummaryEnabled = Number(params.aiSummaryEnabled) === 1 ? 1 : 0;
+		}
+
 		if (params.loginVerifyCount !== undefined && (!Number.isSafeInteger(params.loginVerifyCount) || params.loginVerifyCount < 1)) {
 			params.loginVerifyCount = 1;
 		}
@@ -387,6 +392,7 @@ const settingService = {
 			domainList: settingRow.loginDomain === 1 && !token ? [] : settingRow.domainList,
 			regKey: settingRow.regKey,
 			recycleDays: settingRow.recycleDays ?? 30,
+			aiSummaryEnabled: Number(settingRow.aiSummaryEnabled ?? 1) === 1 ? 1 : 0,
 			imapGatewayDomain: settingRow.imapGatewayDomain || '',
 			regVerifyOpen: settingRow.regVerifyOpen,
 			addVerifyOpen: settingRow.addVerifyOpen,

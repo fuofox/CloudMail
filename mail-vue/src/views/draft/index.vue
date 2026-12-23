@@ -17,7 +17,7 @@
       <span class="send-email">{{ props.email.receiveEmail?.join(',') || '(' + $t('noRecipient') + ')' }}</span>
     </template>
     <template #subject="props">
-      {{ props.email.subject || '(' + $t('noSubject') + ')' }}
+      <el-tag v-if="props.email.serverDraftId" size="small" type="warning" disable-transitions style="margin-right: 6px">{{ $t('serverDraftTag') }}</el-tag>{{ props.email.subject || '(' + $t('noSubject') + ')' }}
     </template>
   </emailScroll>
 </template>
@@ -26,6 +26,7 @@
 import emailScroll from "@/components/email-scroll/index.vue"
 import {emailDelete} from "@/request/email.js";
 import {starAdd, starCancel} from "@/request/star.js";
+import {serverDraftList, serverDraftDelete} from "@/request/mcp.js";
 import {defineOptions, ref, watch, toRaw} from "vue";
 import {useUiStore} from "@/store/ui.js";
 import {useEmailStore} from "@/store/email.js";
@@ -72,27 +73,44 @@ watch(() => draftStore.refreshList, async () => {
 })
 
 watch(() => emailStore.searchParams, () => scroll.value.refreshList?.())
-function getEmailList() {
-  return new Promise((resolve, reject) => {
-    db.value.draft.orderBy('createTime').reverse().toArray().then(list => {
-      const kw = (emailStore.searchParams.text || '').trim().toLowerCase()
-      if (kw) {
-        list = list.filter(d =>
-          (d.subject || '').toLowerCase().includes(kw) ||
-          (d.content || '').toLowerCase().includes(kw) ||
-          (d.receiveEmail || []).join(',').toLowerCase().includes(kw))
-      }
-      resolve({list})
-    })
-  })
+// AI 批次：本地草稿（IndexedDB）+ 服务端草稿（MCP create_draft）合并显示
+async function getEmailList() {
+  const [localList, serverList] = await Promise.all([
+    db.value.draft.orderBy('createTime').reverse().toArray(),
+    serverDraftList().catch(() => []),
+  ])
+  const serverDrafts = (serverList || []).map(d => ({
+    ...d,
+    draftId: `server-${d.serverDraftId}`,
+    manyType: 'together',
+    attachments: [],
+  }))
+  let list = [...serverDrafts, ...localList]
+    .sort((a, b) => String(b.createTime || '').localeCompare(String(a.createTime || '')))
+  const kw = (emailStore.searchParams.text || '').trim().toLowerCase()
+  if (kw) {
+    list = list.filter(d =>
+      (d.subject || '').toLowerCase().includes(kw) ||
+      (d.content || '').toLowerCase().includes(kw) ||
+      (d.receiveEmail || []).join(',').toLowerCase().includes(kw))
+  }
+  return {list}
 }
 
 async function deleteDraft(draftIds) {
-  await db.value.draft.bulkDelete(draftIds);
+  const localIds = draftIds.filter(id => !String(id).startsWith('server-'))
+  const serverIds = draftIds.filter(id => String(id).startsWith('server-'))
+    .map(id => Number(String(id).slice('server-'.length)))
+  if (localIds.length) await db.value.draft.bulkDelete(localIds);
+  for (const id of serverIds) await serverDraftDelete(id).catch(() => {});
   draftStore.refreshList++
 }
 
 async function jumpContent(email) {
+  if (email.serverDraftId) {
+    uiStore.writerRef.openDraft({...email, draftId: null, attachments: []});
+    return
+  }
   const att = await db.value.att.get(email.draftId)
   email.attachments = att.attachments
   uiStore.writerRef.openDraft(email);

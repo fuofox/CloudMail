@@ -32,6 +32,7 @@ import organizeService from './organize-service';
 import { emailTag } from '../entity/organize';
 import { CLEAN_SCOPES, buildCleanCandidateQuery, normalizeCleanDays } from '../utils/clean-query';
 import providerService from './provider-service';
+import { extractVerifyLink } from '../utils/verify-link';
 
 const emailService = {
 
@@ -265,6 +266,12 @@ const emailService = {
 
 	applyListText(list) {
 		for (const item of list) {
+			// AI 批次：旧邮件无 verify_link 时，列表阶段即时提取兜底（芯片提示）
+			if (!item.verifyLink && Number(item.type) === 0) {
+				try {
+					item.verifyLink = extractVerifyLink({ subject: item.subject, text: item.text, html: item.content });
+				} catch { item.verifyLink = ''; }
+			}
 			item.listText = this.toListText(item);
 			delete item.text;
 			delete item.content;

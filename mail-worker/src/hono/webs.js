@@ -24,4 +24,5 @@ import '../api/contact-api'
 import '../api/imap-api'
 import '../api/notify-api'
 import '../api/provider-api'
+import '../api/mcp-api'
 export default app;

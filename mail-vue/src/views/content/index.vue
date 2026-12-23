@@ -155,6 +155,45 @@
               <div class="cm-code-value">{{ email.code }}</div>
               <span class="cm-code-copy"><Icon icon="lucide:copy" width="16" height="16" /> {{ $t('copy') }}</span>
             </div>
+            <div v-if="verifyLink" class="cm-code-card cm-link-card">
+              <Icon icon="lucide:link" width="22" height="22" />
+              <div class="cm-code-meta cm-link-meta">
+                <div class="cm-code-title">{{ $t('verifyLinkDetected') }}</div>
+                <div class="cm-code-hint">{{ $t('verifyLinkHint') }}</div>
+                <div class="cm-link-url" :title="verifyLink">{{ verifyLink }}</div>
+              </div>
+              <span class="cm-link-ops">
+                <button type="button" class="cm-sender-action" @click="copyText(verifyLink)">
+                  <Icon icon="lucide:copy" width="15" height="15" /> {{ $t('copy') }}
+                </button>
+                <a class="cm-sender-action cm-link-open" :href="verifyLink" target="_blank" rel="noopener noreferrer">
+                  <Icon icon="lucide:external-link" width="15" height="15" /> {{ $t('verifyLinkOpen') }}
+                </a>
+              </span>
+            </div>
+            <div v-if="aiSummaryEnabled" class="cm-ai-card">
+              <div class="cm-ai-head">
+                <Icon icon="lucide:sparkles" width="17" height="17" />
+                <span class="cm-ai-title">{{ $t('aiSummary') }}</span>
+                <span v-if="aiSummaryData?.cached" class="cm-ai-tag">{{ $t('aiSummaryCached') }}</span>
+                <span v-if="aiSummaryData?.truncated" class="cm-ai-tag">{{ $t('aiSummaryTruncated') }}</span>
+                <button type="button" class="cm-sender-action cm-ai-btn" :disabled="aiSummaryLoading"
+                        @click="generateAiSummary(!!aiSummaryData)">
+                  {{ aiSummaryLoading ? $t('aiSummaryGenerating') : aiSummaryData ? $t('aiSummaryRegenerate') : $t('aiSummaryGenerate') }}
+                </button>
+              </div>
+              <div v-if="aiSummaryData" class="cm-ai-body">
+                <p class="cm-ai-summary">{{ aiSummaryData.summary }}</p>
+                <template v-for="section in aiSummarySections" :key="section.key">
+                  <div v-if="section.items.length" class="cm-ai-section">
+                    <div class="cm-ai-section-title">{{ $t(section.label) }}</div>
+                    <ul>
+                      <li v-for="(item, idx) in section.items" :key="idx">{{ item }}</li>
+                    </ul>
+                  </div>
+                </template>
+              </div>
+            </div>
             <div class="address-meta">
               <div class="send"><span class="send-source">{{$t('from')}}</span>
                 <div class="send-name" ref="sendNameRef" :class="{ 'is-wrapped': senderWrapped }">
@@ -228,7 +267,8 @@ import ShadowHtml from '@/components/shadow-html/index.vue'
 import {computed, reactive, ref, watch, onMounted, onUnmounted, nextTick} from "vue";
 import {useRouter} from 'vue-router'
 import {ElMessage, ElMessageBox} from 'element-plus'
-import {emailDelete, emailRead, emailUnread, emailMove, emailSnooze, recycleRestore, recycleDelete} from "@/request/email.js";
+import {emailDelete, emailRead, emailUnread, emailMove, emailSnooze, recycleRestore, recycleDelete, emailAiSummary} from "@/request/email.js";
+import {extractVerifyLink} from "@/utils/verify-link.js";
 import snoozePicker from "@/components/snooze-picker/index.vue";
 import contactHistory from "@/components/contact-history/index.vue";
 import {useContactStore} from "@/store/contact.js";
@@ -294,6 +334,54 @@ const displayHtml = computed(() => {
     '$1data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==$2')
 })
 watch(() => email.value?.emailId, () => { imagesLoaded.value = false })
+
+// AI 批次：验证链接（收信时已提取存库；旧邮件打开时前端即时提取兜底）
+const verifyLink = computed(() => {
+  if (email.value?.verifyLink) return email.value.verifyLink
+  if (Number(email.value?.type) !== 0) return ''
+  try {
+    return extractVerifyLink({subject: email.value?.subject, text: email.value?.text, html: email.value?.content})
+  } catch { return '' }
+})
+
+// AI 批次：AI 摘要（手动触发，服务端缓存；失败降级提示不影响阅读）
+const aiSummaryEnabled = computed(() => Number(settingStore.settings?.aiSummaryEnabled ?? 1) === 1)
+const aiSummaryLoading = ref(false)
+const aiSummaryLocal = ref(null)
+const aiSummaryData = computed(() => {
+  if (aiSummaryLocal.value && aiSummaryLocal.value.emailId === email.value?.emailId) return aiSummaryLocal.value.data
+  const raw = email.value?.aiSummary
+  if (!raw) return null
+  try {
+    const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw
+    return parsed?.summary ? {...parsed, cached: true} : null
+  } catch { return null }
+})
+const aiSummarySections = computed(() => {
+  const d = aiSummaryData.value || {}
+  return [
+    {key: 'keyPoints', label: 'aiSummaryKeyPoints', items: d.keyPoints || []},
+    {key: 'amounts', label: 'aiSummaryAmounts', items: d.amounts || []},
+    {key: 'dates', label: 'aiSummaryDates', items: d.dates || []},
+    {key: 'todos', label: 'aiSummaryTodos', items: d.todos || []},
+    {key: 'links', label: 'aiSummaryLinks', items: d.links || []},
+    {key: 'replyPoints', label: 'aiSummaryReplyPoints', items: d.replyPoints || []},
+  ]
+})
+async function generateAiSummary(force) {
+  if (!email.value?.emailId || aiSummaryLoading.value) return
+  const emailId = email.value.emailId
+  aiSummaryLoading.value = true
+  try {
+    const data = await emailAiSummary(emailId, force)
+    aiSummaryLocal.value = {emailId, data}
+    if (emailStore.detailMap[emailId]) emailStore.detailMap[emailId].aiSummary = JSON.stringify(data)
+  } catch (e) {
+    ElMessage({message: e?.message || t('aiSummaryFailed'), type: 'warning', plain: true})
+  } finally {
+    aiSummaryLoading.value = false
+  }
+}
 
 async function copyText(text) {
   if (!text) return
@@ -906,4 +994,23 @@ const handleDelete = () => {
 .cm-sender-actions { margin-left: auto; display: flex; gap: 8px; flex-shrink: 0; }
 .cm-sender-action { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--cm-border, rgba(0,0,0,.1)); background: transparent; color: inherit; border-radius: 999px; padding: 4px 10px; font-size: 12px; cursor: pointer; opacity: .85; }
 .cm-sender-action:hover { opacity: 1; }
+/* AI 批次：验证链接卡 + AI 摘要卡 */
+.cm-link-card { cursor: default; }
+.cm-link-url { font-size: 12px; color: var(--el-color-primary); margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.cm-link-ops { display: inline-flex; gap: 8px; flex-shrink: 0; }
+.cm-link-open { text-decoration: none; }
+.cm-ai-card {
+  margin: 0 0 14px; padding: 12px 16px; border-radius: 12px;
+  background: var(--el-fill-color-light); border: 1px solid var(--el-border-color-lighter, var(--el-border-color));
+}
+.cm-ai-head { display: flex; align-items: center; gap: 8px; }
+.cm-ai-title { font-weight: 600; }
+.cm-ai-tag { font-size: 11px; opacity: .65; border: 1px solid var(--el-border-color); border-radius: 999px; padding: 0 7px; line-height: 18px; }
+.cm-ai-btn { margin-left: auto; }
+.cm-ai-btn:disabled { opacity: .55; cursor: default; }
+.cm-ai-body { margin-top: 10px; font-size: 13.5px; line-height: 1.7; }
+.cm-ai-summary { margin: 0; }
+.cm-ai-section { margin-top: 8px; }
+.cm-ai-section-title { font-weight: 600; font-size: 12.5px; opacity: .8; }
+.cm-ai-section ul { margin: 2px 0 0; padding-left: 18px; }
 </style>

@@ -129,6 +129,8 @@
                   <span v-if="props.type === 'noone' && item.toEmail" class="cm-source-chip cm-chip-ellipsis">{{ item.toEmail }}</span>
                   <span v-if="showUserInfo && item.ownerInfoHtml" class="cm-source-chip cm-chip-ellipsis" v-html="item.ownerInfoHtml"></span>
                   <span v-if="item.code" class="code-tag" @click.stop="copyCode(item.code)">[{{ t('codeLabel') }}{{ item.code }}]</span>
+                  <span v-if="item.verifyLink" class="code-tag cm-verify-link-chip" :title="item.verifyLink"
+                        @click.stop="copyCode(item.verifyLink)">[{{ t('verifyLinkLabel') }}]</span>
                   <span v-for="tg in (item.tags || [])" :key="tg.tagId" class="cm-tag-chip" :style="{borderColor: tg.color, color: tg.color}">{{ tg.name }}</span>
                   <span v-if="item.snoozeUntil && item.snoozeUntil > Date.now()" class="cm-snooze-chip"
                         :title="$t('snoozeUntil', {time: formatSnooze(item.snoozeUntil)})">

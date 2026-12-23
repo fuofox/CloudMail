@@ -433,6 +433,13 @@
                 </div>
               </div>
               <div class="setting-item">
+                <div><span>{{ $t('aiSummarySetting') }}</span></div>
+                <div>
+                  <el-switch @change="changeField('aiSummaryEnabled', $event)" :before-change="beforeChange" :active-value="1" :inactive-value="0"
+                             v-model="setting.aiSummaryEnabled"/>
+                </div>
+              </div>
+              <div class="setting-item">
                 <div><span>{{ $t('codeRecognitionRules') }}</span></div>
                 <div class="forward">
                   <el-button class="opt-button" size="small" type="primary" @click="openAiCodeFilter">

@@ -24,6 +24,11 @@ export default {
 			return proxyService.fetchImage({ env }, url.searchParams);
 		}
 
+		// AI 批次：MCP 端点在根路径 /mcp（Streamable HTTP），/api/mcp 同样可用
+		if (url.pathname === '/mcp') {
+			return app.fetch(req, env, ctx);
+		}
+
 		if (url.pathname.startsWith('/api/')) {
 			url.pathname = url.pathname.replace('/api', '')
 			req = new Request(url.toString(), req)

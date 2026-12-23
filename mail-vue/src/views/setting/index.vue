@@ -42,6 +42,7 @@
       <div class="cm-storage-note">{{$t('storageNote')}}</div>
     </div>
     <ImapCard/>
+    <McpCard/>
     <TgCard/>
     <div class="language">
       <div class="title">{{$t('language')}}</div>
@@ -106,6 +107,7 @@ import {emailStorage} from "@/request/email.js";
 import {formatBytes} from "@/utils/file-utils.js";
 import ImapCard from "@/views/setting/imap-card.vue";
 import TgCard from "@/views/setting/tg-card.vue";
+import McpCard from "@/views/setting/mcp-card.vue";
 
 const { t } = useI18n()
 const accountStore = useAccountStore()

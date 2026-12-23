@@ -3,6 +3,12 @@ import emailService from '../service/email-service';
 import result from '../model/result';
 import userContext from '../security/user-context';
 import attService from '../service/att-service';
+import aiService from '../service/ai-service';
+import settingService from '../service/setting-service';
+import orm from '../entity/orm';
+import emailEntity from '../entity/email';
+import { and, eq } from 'drizzle-orm';
+import BizError from '../error/biz-error';
 
 app.get('/email/list', async (c) => {
 	const data = await emailService.list(c, c.req.query(), userContext.getUserId(c));
@@ -86,5 +92,27 @@ app.delete('/email/recycleEmpty', async (c) => {
 
 app.get('/email/storage', async (c) => {
 	const data = await emailService.storageStats(c, userContext.getUserId(c));
+	return c.json(result.ok(data));
+})
+
+// AI 批次：AI 摘要（手动触发、缓存到邮件记录；邮箱设置可关，默认开）
+// 仅本人邮件；管理员在全部邮件视图可摘要他人邮件（缓存写回该邮件）。
+app.post('/email/aiSummary', async (c) => {
+	const body = await c.req.json().catch(() => ({}));
+	const emailId = Number(body.emailId);
+	if (!emailId) throw new BizError('emailId 无效', 400);
+	const setting = await settingService.query(c);
+	if (Number(setting.aiSummaryEnabled ?? 1) !== 1) {
+		throw new BizError('AI 摘要已在邮箱设置中关闭', 403);
+	}
+	const user = userContext.getUser(c);
+	const isAdmin = user?.email && c.env.admin && user.email === c.env.admin;
+	const row = await orm(c).select().from(emailEntity).where(
+		isAdmin
+			? eq(emailEntity.emailId, emailId)
+			: and(eq(emailEntity.emailId, emailId), eq(emailEntity.userId, userContext.getUserId(c)))
+	).get();
+	if (!row) throw new BizError('邮件不存在或不属于当前用户', 404);
+	const data = await aiService.summarize(c, row, { force: !!body.force });
 	return c.json(result.ok(data));
 })

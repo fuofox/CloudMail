@@ -103,6 +103,8 @@ export const setting = sqliteTable('setting', {
 	// 批次 C：发信渠道聚合（providers JSON 内 Key 均为 AES-GCM 密文，见 provider-service；
 	// aggregation_enabled 默认 0 = 保持原 Resend 直连行为）
 	providers: text('providers').default('{}').notNull(),
-	aggregationEnabled: integer('aggregation_enabled').default(0).notNull()
+	aggregationEnabled: integer('aggregation_enabled').default(0).notNull(),
+	// AI 批次：AI 摘要开关（1 开默认 / 0 关；手动触发不自动跑，控制 Workers AI 成本）
+	aiSummaryEnabled: integer('ai_summary_enabled').default(1).notNull()
 });
 export default setting

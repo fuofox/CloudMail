@@ -52,3 +52,8 @@ export function recycleEmpty() {
 export function emailStorage() {
     return http.get('/email/storage')
 }
+
+// AI 批次：AI 摘要（手动触发，服务端缓存；force 重新生成）
+export function emailAiSummary(emailId, force = false) {
+    return http.post('/email/aiSummary', {emailId, force}, {timeout: 60 * 1000})
+}

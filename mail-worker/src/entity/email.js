@@ -9,6 +9,11 @@ export const email = sqliteTable('email', {
 	userId: integer('user_id').notNull(),
 	subject: text('subject'),
 	code: text('code').default('').notNull(),
+	// AI 批次：收信时提取的验证链接（Magic Link/确认/激活/重置），无则为空
+	verifyLink: text('verify_link').default('').notNull(),
+	// AI 批次：AI 摘要缓存 JSON（手动触发，见 ai-service.summarize）
+	aiSummary: text('ai_summary'),
+	aiSummaryTime: text('ai_summary_time'),
 	text: text('text'),
 	content: text('content'),
 	cc: text('cc').default('[]'),

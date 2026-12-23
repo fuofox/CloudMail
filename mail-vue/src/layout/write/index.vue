@@ -191,6 +191,7 @@ import {useWriterStore} from "@/store/writer.js";
 import {useContactStore} from "@/store/contact.js"; // 红尘整合第 2 批：通讯录联想
 import {accountList} from "@/request/account.js";
 import db from "@/db/db.js";
+import {serverDraftUpdate, serverDraftDelete} from "@/request/mcp.js";
 import dayjs from "dayjs";
 import {useI18n} from "vue-i18n";
 import router from "@/router/index.js";
@@ -250,6 +251,7 @@ const form = reactive({
   emailId: 0,
   attachments: [],
   draftId: null,
+  serverDraftId: null,
 })
 
 const senderAccounts = ref([])
@@ -615,6 +617,12 @@ async function sendEmail() {
       draftStore.setDraft = {...toRaw(form)}
     }
 
+    // AI 批次：服务端草稿（MCP）发送成功后删除，避免草稿箱残留
+    if (form.serverDraftId) {
+      serverDraftDelete(form.serverDraftId).catch(() => {})
+      draftStore.refreshList++
+    }
+
     show.value = false
     resetForm();
   }).catch((e) => {
@@ -668,6 +676,7 @@ function resetForm() {
   form.sendType = ''
   form.emailId = 0
   form.draftId = null
+  form.serverDraftId = null
   backReply.content = ''
   backReply.subject = ''
   backReply.receiveEmail = []
@@ -827,6 +836,28 @@ function close() {
     return;
   }
 
+  // AI 批次：服务端草稿关闭时回写服务端（清空则删除），不转本地草稿
+  if (form.serverDraftId) {
+    const serverDraftId = form.serverDraftId
+    const empty = !form.content && !form.subject && form.receiveEmail.length === 0
+    const payload = {
+      subject: form.subject,
+      content: editor.value.getContent() || form.content,
+      text: form.text,
+      receiveEmail: [...form.receiveEmail],
+      ccEmail: [...form.ccEmail],
+      bccEmail: [...form.bccEmail],
+      accountId: form.accountId,
+      sendEmail: form.sendEmail,
+    }
+    show.value = false
+    resetForm()
+    ;(empty ? serverDraftDelete(serverDraftId) : serverDraftUpdate(serverDraftId, payload))
+      .catch(() => {})
+      .finally(() => draftStore.refreshList++)
+    return;
+  }
+
   if (!(form.content || form.subject || form.receiveEmail.length > 0 || form.ccEmail.length > 0 || form.bccEmail.length > 0)) {
     show.value = false
     resetForm()
@@ -855,6 +886,7 @@ function close() {
   }).then(async () => {
     const formData = {...toRaw(form)};
     delete formData.draftId
+    delete formData.serverDraftId
     delete formData.attachments
     formData.createTime = dayjs().utc().format('YYYY-MM-DD HH:mm:ss');
     const draftId = await db.value.draft.add({...formData})

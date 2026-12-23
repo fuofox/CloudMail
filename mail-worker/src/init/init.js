@@ -317,6 +317,61 @@ const dbInit = {
 		} catch (e) {
 			console.warn(`[providers] legacy token migration failed: ${e.message}`);
 		}
+		// AI 批次（借鉴 prism-mail）：MCP API Key 表、服务端草稿表、
+		// email.verify_link/ai_summary 缓存列、setting.ai_summary_enabled（默认开）。
+		// 纯新增、幂等；未生成 MCP Key 时零影响。部署前已备份 D1。
+		try {
+			await c.env.db.batch([
+				c.env.db.prepare(`CREATE TABLE IF NOT EXISTS mcp_api_key (
+					key_id INTEGER PRIMARY KEY AUTOINCREMENT,
+					user_id INTEGER NOT NULL,
+					name TEXT NOT NULL DEFAULT '',
+					key_prefix TEXT NOT NULL,
+					key_hash TEXT NOT NULL,
+					key_mask TEXT NOT NULL DEFAULT '',
+					status INTEGER NOT NULL DEFAULT 0,
+					allow_triage INTEGER NOT NULL DEFAULT 0,
+					allow_draft INTEGER NOT NULL DEFAULT 0,
+					expire_time TEXT,
+					last_used TEXT,
+					deleted_at TEXT,
+					create_time DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL
+				)`),
+				c.env.db.prepare(`CREATE UNIQUE INDEX IF NOT EXISTS uniq_mcp_key_prefix ON mcp_api_key(key_prefix)`),
+				c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_mcp_key_user ON mcp_api_key(user_id)`),
+				c.env.db.prepare(`CREATE TABLE IF NOT EXISTS mail_draft (
+					draft_id INTEGER PRIMARY KEY AUTOINCREMENT,
+					user_id INTEGER NOT NULL,
+					account_id INTEGER NOT NULL DEFAULT 0,
+					send_email TEXT NOT NULL DEFAULT '',
+					name TEXT NOT NULL DEFAULT '',
+					receive_email TEXT NOT NULL DEFAULT '[]',
+					cc_email TEXT NOT NULL DEFAULT '[]',
+					bcc_email TEXT NOT NULL DEFAULT '[]',
+					subject TEXT NOT NULL DEFAULT '',
+					content TEXT NOT NULL DEFAULT '',
+					text TEXT NOT NULL DEFAULT '',
+					source TEXT NOT NULL DEFAULT 'mcp',
+					create_time DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL,
+					update_time TEXT
+				)`),
+				c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_mail_draft_user ON mail_draft(user_id, draft_id)`),
+			]);
+		} catch (e) {
+			console.warn(`sql skip:${e.message}`);
+		}
+		for (const ddl of [
+			`ALTER TABLE email ADD COLUMN verify_link TEXT NOT NULL DEFAULT '';`,
+			`ALTER TABLE email ADD COLUMN ai_summary TEXT;`,
+			`ALTER TABLE email ADD COLUMN ai_summary_time TEXT;`,
+			`ALTER TABLE setting ADD COLUMN ai_summary_enabled INTEGER NOT NULL DEFAULT 1;`,
+		]) {
+			try {
+				await c.env.db.prepare(ddl).run();
+			} catch (e) {
+				console.warn(`sql skip:${e.message}`);
+			}
+		}
 	// 第三批：稍后提醒 + 安全评估（逐列 ALTER，重复执行失败跳过）
 		for (const ddl of [
 			`ALTER TABLE email ADD COLUMN snooze_until INTEGER;`,

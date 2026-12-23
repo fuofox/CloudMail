@@ -15,6 +15,7 @@ import webhookService from '../service/webhook-service';
 import ruleService from '../service/rule-service';
 import { parseAuthenticationResults, collectAuthHeader } from '../utils/auth-assess';
 import { notifyMailWs } from '../websocket/notify';
+import { extractVerifyLink } from '../utils/verify-link';
 
 export async function email(message, env, ctx) {
 
@@ -108,6 +109,13 @@ export async function email(message, env, ctx) {
 
 		const toName = email.to.find(item => item.address === message.to)?.name || '';
 		const code = await aiService.extractCode({ env }, email, { aiCode, aiCodeFilter });
+		// AI 批次：验证链接提取（规则打分，不耗 AI 额度；失败不阻断收信）
+		let verifyLink = '';
+		try {
+			verifyLink = extractVerifyLink({ subject: email.subject, text: email.text, html: email.html });
+		} catch (e) {
+			console.warn('验证链接提取失败: ', e.message);
+		}
 		const fromAddress = email.from?.address || '';
 		// fork 新增（第三批）：安全评估，解析 Authentication-Results（无头记 unknown 不造假）
 		const auth = parseAuthenticationResults(collectAuthHeader(message, email), fromAddress);
@@ -120,6 +128,7 @@ export async function email(message, env, ctx) {
 			senderEmail: message.from || '',
 			subject: email.subject,
 			code,
+			verifyLink,
 			content: email.html,
 			text: email.text,
 			cc: email.cc ? JSON.stringify(email.cc) : '[]',

@@ -632,3 +632,49 @@ Editorial 纸面刊物风与 Obsidian 深色设计手法引入第 6、7 套主�
   （导航/列表/阅读/写信/设置/弹窗/登录页）随变量适配。
 - 验证（2026-12-23 已部署）：9 个 `mail.*` 入口全部 200，
   线上 CSS 含三套新主题；未在 Jeremy 浏览器实测视觉。
+
+## AI 能力第一批：MCP + 验证链接 + AI 摘要（2026-12-23）
+
+借鉴 ashvvvvv/prism-mail（MIT）的 MCP 工具集、细粒度策略、防注入框定与
+验证链接判定思路，原创实现。部署前已备份 D1 到
+`backups/d1-before-ai-mcp-20261223.sql`（本地不提交）；forkDB() 纯新增迁移
+（`mcp_api_key`、`mail_draft` 两表，`email.verify_link/ai_summary/ai_summary_time`
+列，`setting.ai_summary_enabled` 默认 1），SETTING_VERSION 307。
+**未生成 MCP Key 时零影响。**
+
+- **MCP Server**：`POST /mcp`（`/api/mcp` 同）Streamable HTTP 无状态 JSON-RPC
+  （initialize/ping/tools/list/tools/call，通知回 202，支持批量）。
+  `wrangler.toml` 的 `run_worker_first` 需含 `"/mcp"`（示例配置已同步）。
+  鉴权 `Authorization: Bearer cm_mcp_<prefix>_<secret>`（或 X-API-Key）：
+  secret 只存 PBKDF2 哈希、掩码显示、明文只在生成时返回一次；每用户上限 10 个，
+  可设有效期、停用（吊销即时生效）/删除；每 Key 限流 120 次/分钟。
+  策略默认只读，`allow_triage`（可整理）/`allow_draft`（可建草稿）分别开关，
+  tools/list 按策略过滤、调用时强制校验。工具：`list_accounts`、`wait_for_code`
+  （服务端轮询等验证码/验证链接，超时上限 55 秒）、`search_emails`、
+  `list_recent_emails`、`read_email`，策略开启后另有 `triage_emails`
+  （标已读/未读/归档/垃圾/收件箱，不能删不能发）、`create_draft`
+  （服务端草稿，不直接发送）。全部工具强制 `user_id` 归属，只能访问自己的账号；
+  返回邮件内容经不可见字符剥离、隐藏元素移除清洗，正文以随机 nonce 边界
+  框定为不可信数据并附声明，防 Prompt Injection。
+  个人设置「AI 与 MCP」卡片：端点 URL、生成/停用/删除 Key、策略开关、
+  Claude Code / Cursor 配置示例与接入说明。Key 只在设置页生成，不进聊天。
+- **服务端草稿**：`mail_draft` 表承接 MCP `create_draft`，网页草稿箱与本地
+  IndexedDB 草稿合并显示（带「AI 草稿」标签），打开审阅、关闭回写服务端、
+  发送成功后自动删除；本地草稿行为不变。
+- **验证链接提取**：收信时规则打分提取 Magic Link/确认/激活/重置链接存
+  `email.verify_link`（URL 关键词+token 参数+锚文本+主题上下文，退订/隐私/
+  条款强排除，阈值达标才存，不耗 AI 额度）；阅读区链接卡片一键复制/打开
+  （与验证码卡并列），列表芯片提示；旧邮件列表阶段与打开阅读时即时提取兜底。
+- **AI 摘要**：阅读区「AI 摘要」按钮手动触发，Workers AI
+  `@cf/zai-org/glm-4.7-flash`（env `ai_summary_model` 可覆盖，与验证码小模型
+  分开）生成中文摘要+关键信息/金额/日期/待办/链接/建议回复要点，正文截断
+  12000 字并标注，结果缓存到 `email.ai_summary` 避免重复调用，可重新生成；
+  失败降级提示不影响阅读。邮箱设置 → 安全登录 → Workers AI 可开关
+  （`ai_summary_enabled`，默认开，手动触发不自动跑，成本在免费额度内）。
+- 验证（2026-12-23 已部署，Worker Version `a8a5a02d`）：9 个 `mail.*` 入口
+  全部 200、双 cron 在；未授权 MCP 401、管理接口未登录 401；临时只读 Key
+  实测 initialize/通知 202/tools/list 仅只读 5 工具、list_accounts/
+  list_recent/read_email（正文不可信框定）、wait_for_code 轮询语义、
+  triage/create_draft 策略拒绝、越权读拒绝；开策略后 tools/list 增 2 工具、
+  create_draft 落库并在草稿列表可见、删除干净；停用后立即 401；
+  AI 摘要真实生成 200 且二次命中缓存。临时 Key 与测试草稿已清理，不留后门。

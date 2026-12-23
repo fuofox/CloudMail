@@ -13,7 +13,10 @@ import app from '../hono/hono';
 ///imap/password 等管理接口不在此列，仍需网页登录 token
 const exactExclude = [
 	'/imap/auth',
-	'/imap/heartbeat'
+	'/imap/heartbeat',
+	// AI 批次：MCP 端点精确放行（Bearer API Key 鉴权在 mcp-api 内完成）；
+	// /mcp/keys 等管理接口不在此列，仍需网页登录 token
+	'/mcp'
 ];
 
 const exclude = [
