@@ -29,8 +29,7 @@ app.put('/account/setAllReceive', async (c) => {
 });
 
 app.put('/account/setAsTop', async (c) => {
-	await accountService.setAsTop(c, await c.req.json(), userContext.getUserId(c));
-	return c.json(result.ok());
+	return c.json(result.ok(await accountService.setAsTop(c, await c.req.json(), userContext.getUserId(c))));
 });
 
 app.put('/account/setDefault', async (c) => {

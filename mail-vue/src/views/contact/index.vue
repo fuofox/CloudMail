@@ -8,10 +8,6 @@
       <el-button type="primary" @click="openEdit()">{{ $t('newContact') }}</el-button>
     </div>
 
-    <el-input v-model="keyword" class="cm-contacts-search" clearable :placeholder="$t('contactSearch')"
-              @input="onSearch">
-      <template #prefix><Icon icon="lucide:search" width="16" height="16" /></template>
-    </el-input>
 
     <div v-if="!list.length" class="cm-contacts-empty">
       <Icon icon="lucide:contact-round" width="56" height="56" />
@@ -63,7 +59,7 @@
 
 <script setup>
 // 红尘整合第 2 批：联系人管理页（按现有三栏/卡片风格重写）
-import {onMounted, reactive, ref} from "vue";
+import {computed, onMounted, reactive, ref, watch} from "vue";
 import {Icon} from "@iconify/vue";
 import {useI18n} from "vue-i18n";
 import {contactList, contactAdd, contactUpdate, contactDelete} from "@/request/contact.js";
@@ -75,7 +71,7 @@ const {t} = useI18n();
 const contactStore = useContactStore();
 const uiStore = useUiStore();
 const list = ref([]);
-const keyword = ref('');
+const keyword = computed(() => uiStore.contactKeyword || '');
 const dialogVisible = ref(false);
 const saving = ref(false);
 const historyRef = ref(null);
@@ -96,10 +92,10 @@ async function load() {
 }
 onMounted(load);
 
-function onSearch() {
+watch(keyword, () => {
   clearTimeout(searchTimer);
   searchTimer = setTimeout(load, 300);
-}
+});
 
 function openEdit(item) {
   form.contactId = item?.contactId || 0;

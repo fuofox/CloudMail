@@ -8,6 +8,7 @@
                :email-read="emailRead"
                :show-star="false"
                show-status
+               :highlight-text="emailStore.searchParams.text"
                actionLeft="4px"
                :show-account-icon="false"
                :time-sort="emailStore.listOrder === 'asc' ? 1 : 0"
@@ -22,7 +23,7 @@
 <script setup>
 // 红尘整合第 6 批：回收站（恢复回原文件夹 / 彻底删除 / 清空，剩余保留时间徽标）
 import emailScroll from "@/components/email-scroll/index.vue"
-import {defineOptions, ref} from "vue";
+import {defineOptions, ref, watch} from "vue";
 import {useEmailStore} from "@/store/email.js";
 import {useSettingStore} from "@/store/setting.js";
 import {emailList, emailRead, recycleDelete, recycleEmpty} from "@/request/email.js";
@@ -59,9 +60,10 @@ function remainText(item) {
   return t('recycleRemainDays', {days: remainDays})
 }
 
+watch(() => emailStore.searchParams, () => scroll.value.refreshList?.())
 function getEmailList(emailId, size) {
   return emailStore.fetchList(full =>
-    emailList(0, 1, emailId, 0, size, 0, full, {recycle: 1, order: emailStore.listOrder})
+    emailList(0, 1, emailId, 0, size, 0, full, {...emailStore.searchParams, recycle: 1, order: emailStore.listOrder})
   ).then(data => {
     ;(data.list || []).forEach(item => { item.recycleRemainText = remainText(item) })
     return data

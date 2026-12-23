@@ -2,7 +2,7 @@
   <el-scrollbar class="scroll cm-nav" :class="{ 'cm-nav-collapsed': uiStore.asideCollapsed }">
     <div>
       <div class="title" :class="{ 'title-display': titleUsesDisplayFont }">
-        <img class="logo" :src="logoUrl" alt="" />
+        <cm-logo />
         <div>{{settingStore.settings.title}}</div>
       </div>
       <div class="cm-user-head">
@@ -24,23 +24,23 @@
             <span class="cm-acc-option">
               <span class="cm-acc-email">{{ acc.email }}</span>
               <el-tag v-if="acc.isDefault" type="success" size="small" disable-transitions>{{ $t('defaultAccountBadge') }}</el-tag>
-              <button type="button" class="cm-acc-pin" :title="$t('pin')" @click.stop="pinAccount(acc)">
+              <button type="button" class="cm-acc-pin" :class="{pinned: acc.pinned}" :title="acc.pinned ? $t('unpin') : $t('pin')" @click.stop="pinAccount(acc)">
                 <Icon icon="lucide:pin" width="14" height="14" />
               </button>
             </span>
           </el-option>
         </el-select>
       </div>
-      <div class="cm-global-search">
-        <Icon icon="lucide:search" width="16" height="16" class="cm-global-search-icon" />
-        <input v-model="globalQuery" type="text" :placeholder="$t('globalSearchPlaceholder')"
-               @keyup.enter="submitGlobalSearch" />
-      </div>
       <button v-perm="'email:send'" class="compose-bar" type="button" @click="openCompose">
         <Icon icon="lucide:square-pen" width="22" height="22" />
         <span>{{ $t('compose') }}</span>
       </button>
       <el-menu :collapse="false" style="margin-top: 6px">
+        <el-menu-item @click="router.push({name: 'all-email'})" index="all-email" v-perm="'all-email:query'"
+                      :class="route.meta.name === 'all-email' ? 'choose-item' : ''">
+          <Icon icon="lucide:mails" width="22" height="22" />
+          <span class="menu-name" style="margin-left: 15px">{{$t('allMail')}}</span>
+        </el-menu-item>
         <el-menu-item @click="router.push({name: 'email'})" index="email"
                       :class="route.meta.name === 'email' ? 'choose-item' : ''">
           <Icon icon="lucide:inbox" width="20" height="20" />
@@ -61,10 +61,20 @@
           <Icon icon="lucide:star" width="20" height="20" />
           <span class="menu-name" style="margin-left: 16px">{{$t('starBox')}}</span>
         </el-menu-item>
+        <el-menu-item @click="router.push({name: 'snoozed'})" index="snoozed"
+                      :class="route.meta.name === 'snoozed' ? 'choose-item' : ''">
+          <Icon icon="lucide:clock" width="20" height="20" />
+          <span class="menu-name" style="margin-left: 16px">{{$t('snoozed')}}</span>
+        </el-menu-item>
         <el-menu-item @click="router.push({name: 'archive'})" index="archive"
                       :class="route.meta.name === 'archive' ? 'choose-item' : ''">
           <Icon icon="lucide:archive" width="20" height="20" />
           <span class="menu-name" style="margin-left: 16px">{{$t('archived')}}</span>
+        </el-menu-item>
+        <el-menu-item @click="router.push({name: 'contact'})" index="contact"
+                      :class="route.meta.name === 'contact' ? 'choose-item' : ''">
+          <Icon icon="lucide:contact-round" width="20" height="20" />
+          <span class="menu-name" style="margin-left: 16px">{{$t('contacts')}}</span>
         </el-menu-item>
         <el-menu-item @click="router.push({name: 'spam'})" index="spam"
                       :class="route.meta.name === 'spam' ? 'choose-item' : ''">
@@ -75,26 +85,6 @@
                       :class="route.meta.name === 'recycle' ? 'choose-item' : ''">
           <Icon icon="lucide:trash-2" width="20" height="20" />
           <span class="menu-name" style="margin-left: 16px">{{$t('recycleBin')}}</span>
-        </el-menu-item>
-        <el-menu-item @click="router.push({name: 'snoozed'})" index="snoozed"
-                      :class="route.meta.name === 'snoozed' ? 'choose-item' : ''">
-          <Icon icon="lucide:clock" width="20" height="20" />
-          <span class="menu-name" style="margin-left: 16px">{{$t('snoozed')}}</span>
-        </el-menu-item>
-        <el-menu-item @click="router.push({name: 'rules'})" index="rules"
-                      :class="route.meta.name === 'rules' ? 'choose-item' : ''">
-          <Icon icon="lucide:filter" width="20" height="20" />
-          <span class="menu-name" style="margin-left: 16px">{{$t('rules')}}</span>
-        </el-menu-item>
-        <el-menu-item @click="router.push({name: 'contact'})" index="contact"
-                      :class="route.meta.name === 'contact' ? 'choose-item' : ''">
-          <Icon icon="lucide:contact-round" width="20" height="20" />
-          <span class="menu-name" style="margin-left: 16px">{{$t('contacts')}}</span>
-        </el-menu-item>
-        <el-menu-item @click="router.push({name: 'setting'})" index="setting"
-                      :class="route.meta.name === 'setting' ? 'choose-item' : ''">
-          <Icon icon="lucide:settings" width="20" height="20" />
-          <span class="menu-name" style="margin-left: 16px">{{$t('settings')}}</span>
         </el-menu-item>
         <div class="manage-title cm-group-title cm-group-head">
           <div>{{ $t('folders') }}</div>
@@ -142,23 +132,28 @@
             </template>
           </el-dropdown>
         </el-menu-item>
-        <div class="manage-title" v-perm="['all-email:query','user:query','role:query','setting:query','analysis:query','reg-key:query']">
+        <div class="manage-title">
           <div>{{$t('manage')}}</div>
         </div>
+        <el-menu-item @click="router.push({name: 'noone'})" index="noone" v-perm="'all-email:query'"
+                      :class="route.meta.name === 'noone' ? 'choose-item' : ''">
+          <Icon icon="lucide:mail-question" width="20" height="20" />
+          <span class="menu-name" style="margin-left: 16px">{{$t('noRecipientTitle')}}</span>
+        </el-menu-item>
+        <el-menu-item @click="router.push({name: 'rules'})" index="rules"
+                      :class="route.meta.name === 'rules' ? 'choose-item' : ''">
+          <Icon icon="lucide:filter" width="20" height="20" />
+          <span class="menu-name" style="margin-left: 16px">{{$t('rules')}}</span>
+        </el-menu-item>
         <el-menu-item @click="router.push({name: 'analysis'})" index="analysis" v-perm="'analysis:query'"
                       :class="route.meta.name === 'analysis' ? 'choose-item' : ''">
           <Icon icon="lucide:chart-pie" width="24" height="24" />
           <span class="menu-name" style="margin-left: 13px">{{$t('analytics')}}</span>
         </el-menu-item>
-        <el-menu-item @click="router.push({name: 'all-email'})" index="all-email" v-perm="'all-email:query'"
-                      :class="route.meta.name === 'all-email' ? 'choose-item' : ''">
-          <Icon icon="lucide:mails" width="22" height="22" />
-          <span class="menu-name" style="margin-left: 15px">{{$t('allMail')}}</span>
-        </el-menu-item>
-        <el-menu-item @click="router.push({name: 'noone'})" index="noone" v-perm="'all-email:query'"
-                      :class="route.meta.name === 'noone' ? 'choose-item' : ''">
-          <Icon icon="lucide:mail-question" width="20" height="20" />
-          <span class="menu-name" style="margin-left: 16px">{{$t('noRecipientTitle')}}</span>
+        <el-menu-item @click="router.push({name: 'setting'})" index="setting"
+                      :class="route.meta.name === 'setting' ? 'choose-item' : ''">
+          <Icon icon="lucide:settings" width="20" height="20" />
+          <span class="menu-name" style="margin-left: 16px">{{$t('settings')}}</span>
         </el-menu-item>
         <el-menu-item @click="router.push({name: 'sys-setting'})" index="sys-setting" v-perm="['setting:query','user:query','role:query','reg-key:query']"
                       :class="route.meta.name === 'sys-setting' ? 'choose-item' : ''">
@@ -187,6 +182,7 @@ import {accountList, accountSetAsTop} from "@/request/account.js";
 import {useOrganizeStore} from "@/store/organize.js";
 import {folderAdd, folderUpdate, folderDelete, tagAdd, tagUpdate, tagDelete} from "@/request/organize.js";
 import {useI18n} from "vue-i18n";
+import CmLogo from "@/components/logo/index.vue";
 
 const settingStore = useSettingStore();
 const uiStore = useUiStore();
@@ -216,17 +212,15 @@ async function loadAccounts() {
 onMounted(() => { loadAccounts(); organizeStore.load(); });
 watch(() => userStore.refreshList, loadAccounts);
 
-// 红尘整合第3批：全局搜索（跨账号）+ 账号图钉置顶
-const globalQuery = ref('');
-function submitGlobalSearch() {
-  const q = globalQuery.value.trim();
-  if (!q) return;
-  router.push({name: 'search', query: {q}});
-}
+// 账号图钉置顶（真置顶/取消，见后端 pinned）
 async function pinAccount(acc) {
-  await accountSetAsTop(acc.accountId);
+  const res = await accountSetAsTop(acc.accountId);
+  acc.pinned = res?.pinned ? 1 : 0;
+  // 立即重排：置顶在前（最近置顶最前），其余保持原序
+  const rest = accountStore.accounts.filter(a => a.accountId !== acc.accountId);
+  accountStore.accounts = acc.pinned ? [acc, ...rest] : [...rest.filter(a => a.pinned), acc, ...rest.filter(a => !a.pinned)];
   await loadAccounts();
-  ElMessage({message: t('pinnedMsg'), type: 'success', plain: true});
+  ElMessage({message: t(acc.pinned ? 'pinnedMsg' : 'unpinnedMsg'), type: 'success', plain: true});
 }
 
 function onAccountChange(value) {
@@ -253,7 +247,6 @@ function toggleDark() {
   }
 }
 const route = useRoute();
-const logoUrl = `${import.meta.env.BASE_URL}mail.png`
 const titleUsesDisplayFont = computed(() => !/\p{Script=Han}/u.test(settingStore.settings.title || ''))
 
 function openCompose() {
@@ -447,17 +440,6 @@ async function removeTag(tg) {
 
 }
 
-.cm-global-search {
-  display: flex; align-items: center; gap: 6px;
-  margin: 0 12px 12px; padding: 0 10px; height: 34px;
-  border: 1px solid var(--el-border-color); border-radius: 8px;
-  color: var(--aside-text);
-}
-.cm-global-search input {
-  flex: 1; min-width: 0; border: 0; outline: 0; background: transparent;
-  color: inherit; font-family: inherit; font-size: 13px;
-}
-.cm-global-search-icon { opacity: .6; flex-shrink: 0; }
 .cm-acc-option { display: flex; align-items: center; gap: 8px; width: 100%; }
 .cm-acc-email { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .cm-acc-pin {
@@ -465,6 +447,8 @@ async function removeTag(tg) {
   opacity: .45; display: inline-flex; padding: 2px; flex-shrink: 0;
 }
 .cm-acc-pin:hover { opacity: 1; }
+.cm-acc-pin.pinned { opacity: 1; color: var(--el-color-primary); }
+.cm-acc-pin.pinned svg { fill: currentColor; }
 .cm-group-head {
   display: flex;
   align-items: center;

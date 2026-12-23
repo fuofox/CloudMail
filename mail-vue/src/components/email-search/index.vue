@@ -78,6 +78,7 @@
 import {computed, onBeforeUnmount, onMounted, ref, watch} from 'vue'
 import {Icon} from '@iconify/vue'
 import {useI18n} from 'vue-i18n'
+import router from '@/router/index.js'
 
 const {t} = useI18n()
 const emit = defineEmits(['search', 'reset'])
@@ -95,7 +96,7 @@ const props = defineProps({
 const searchRef = ref(null)
 const inputRef = ref(null)
 const searchText = ref('')
-const searchType = ref('subject')
+const searchType = ref('all')
 const startDate = ref('')
 const endDate = ref('')
 const visible = ref(false)
@@ -107,6 +108,7 @@ const savedSearchSummary = computed(() => {
   const parts = []
   const text = params.text?.trim()
   const fieldKeys = {
+    all: 'searchAllAccounts',
     subject: 'searchSummarySubject',
     content: 'searchSummaryContent',
     sender: 'searchSummarySender',
@@ -183,7 +185,7 @@ function restoreSavedSearch() {
   searchText.value = params.text || ''
   searchType.value = props.searchOptions.some(option => option.type === params.type)
     ? params.type
-    : props.searchOptions[0]?.type || 'subject'
+    : props.searchOptions[0]?.type || 'all'
   startDate.value = toLocalSearchDate(params.startDate)
   endDate.value = toLocalSearchDate(params.endDate)
 }
@@ -244,6 +246,13 @@ function formatSearchDate(dateValue, endOfDay = false) {
 }
 
 function handleSearch() {
+  // 跨账号全部：整合原导航全局搜索，回车进入 /search 结果页（标注来源账号）
+  if (searchType.value === 'all') {
+    const q = searchText.value.trim()
+    closeSearch()
+    if (q) router.push({name: 'search', query: {q}})
+    return
+  }
   props.store.setSearchParams({
     text: searchText.value.trim(),
     type: searchType.value,
@@ -256,7 +265,7 @@ function handleSearch() {
 
 function handleReset() {
   searchText.value = ''
-  searchType.value = 'subject'
+  searchType.value = 'all'
   startDate.value = ''
   endDate.value = ''
   props.store.setSearchParams({

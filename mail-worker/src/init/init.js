@@ -197,6 +197,12 @@ const dbInit = {
 		} catch (e) {
 			console.warn(`sql skip:${e.message}`);
 		}
+		// 邮箱下拉置顶：account.pinned（置顶排最前、可取消，幂等）
+		try {
+			await c.env.db.prepare(`ALTER TABLE account ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0;`).run();
+		} catch (e) {
+			console.warn(`sql skip:${e.message}`);
+		}
 		// 默认显示邮箱：account.is_default（左上角切换器默认显示/写信默认发件人，幂等）
 		try {
 			await c.env.db.prepare(`ALTER TABLE account ADD COLUMN is_default INTEGER NOT NULL DEFAULT 0;`).run();

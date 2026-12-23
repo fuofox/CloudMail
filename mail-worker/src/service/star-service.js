@@ -2,7 +2,7 @@ import orm from '../entity/orm';
 import { star } from '../entity/star';
 import emailService from './email-service';
 import BizError from '../error/biz-error';
-import { and, asc, desc, eq, gt, lt, sql, inArray } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, lt, or, sql, inArray } from 'drizzle-orm';
 import email from '../entity/email';
 import { emailListColumns, emailBriefColumns } from '../lib/email-list-columns';
 import { isDel } from '../const/entity-const';
@@ -43,7 +43,7 @@ const starService = {
 	},
 
 	async list(c, params, userId) {
-		let { emailId, size, full, order } = params;
+		let { emailId, size, full, order, text, searchType, startDate, endDate } = params;
 		const ascOrder = order === 'asc';
 		emailId = Number(emailId) || 0;
 		size = Number(size);
@@ -60,6 +60,7 @@ const starService = {
 				and(
 					eq(star.userId, userId),
 					eq(email.isDel, isDel.NORMAL),
+					...this.searchConditions(text, searchType, startDate, endDate),
 					emailId ? (ascOrder ? gt(star.emailId, emailId) : lt(star.emailId, emailId)) : undefined))
 			.orderBy(ascOrder ? asc(star.emailId) : desc(star.emailId))
 			.limit(size)
@@ -81,6 +82,23 @@ const starService = {
 		}
 
 		return { list };
+	},
+	searchConditions(text, searchType, startDate, endDate) {
+		const conditions = [];
+		if (text?.trim() && searchType) {
+			const like = `%${text.trim()}%`;
+			const byType = {
+				subject: sql`${email.subject} COLLATE NOCASE LIKE ${like}`,
+				content: or(sql`${email.text} COLLATE NOCASE LIKE ${like}`, sql`${email.content} COLLATE NOCASE LIKE ${like}`),
+				sender: sql`${email.name} COLLATE NOCASE LIKE ${like}`,
+				senderAddress: sql`${email.sendEmail} COLLATE NOCASE LIKE ${like}`,
+				recipientAddress: sql`${email.toEmail} COLLATE NOCASE LIKE ${like}`,
+			};
+			if (byType[searchType]) conditions.push(byType[searchType]);
+		}
+		if (startDate) conditions.push(sql`${email.createTime} >= ${startDate}`);
+		if (endDate) conditions.push(sql`${email.createTime} <= ${endDate}`);
+		return conditions;
 	},
 	async removeByEmailIds(c, emailIds) {
 		await orm(c).delete(star).where(inArray(star.emailId, emailIds)).run();

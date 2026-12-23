@@ -5,6 +5,7 @@ export const useUiStore = defineStore('ui', {
     state: () => ({
         asideShow: window.innerWidth > 1024,
         asideCollapsed: false,
+        contactKeyword: '',
         accountShow: false,
         backgroundLoading: true,
         changeNotice: 0,

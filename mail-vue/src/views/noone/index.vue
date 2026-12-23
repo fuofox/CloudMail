@@ -7,6 +7,7 @@
                :star-cancel="starCancel"
                :show-star="false"
                show-status
+               :highlight-text="emailStore.searchParams.text"
                actionLeft="4px"
                :show-account-icon="false"
                :time-sort="emailStore.listOrder === 'asc' ? 1 : 0"
@@ -17,7 +18,7 @@
 <script setup>
 // 红尘整合第3批：无人收件独立入口（catch-all 下发给不存在账号的邮件，管理员 all-email:query 可见）
 import emailScroll from "@/components/email-scroll/index.vue"
-import {defineOptions, ref} from "vue";
+import {defineOptions, ref, watch} from "vue";
 import {useEmailStore} from "@/store/email.js";
 import {allEmailList, allEmailDelete} from "@/request/all-email.js";
 import {starAdd, starCancel} from "@/request/star.js";
@@ -38,9 +39,12 @@ function jumpContent(email) {
   else { router.push({name: 'content', params: {mailbox: 'noone'}}) }
 }
 
+watch(() => emailStore.searchParams, () => scroll.value.refreshList?.())
 function getEmailList(emailId, size) {
+  const s = emailStore.searchParams
   return emailStore.fetchList(full => allEmailList({
     emailId, size, full, type: 'noone', order: emailStore.listOrder,
+    text: s.text, searchType: s.type, startDate: s.startDate, endDate: s.endDate,
   }))
 }
 </script>

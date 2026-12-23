@@ -143,7 +143,7 @@ const accountService = {
 						)
 					))
 				)
-			.orderBy(desc(account.sort), asc(account.accountId))
+			.orderBy(desc(account.pinned), desc(account.sort), asc(account.accountId))
 			.limit(size)
 			.all();
 	},
@@ -321,13 +321,22 @@ const accountService = {
 		await orm(c).update(account).set({ allReceive: accountRow.allReceive ? 0 : 1 }).where(eq(account.accountId, accountId)).run();
 	},
 
+	// 置顶切换：此前实现把主邮箱 sort 设为最高、目标次之，目标永远排不到第一。
+	// 现在 pinned=1 排最前（多置顶按 sort 倒序=最近置顶在前），再点取消恢复默认顺序。
 	async setAsTop(c, params, userId) {
 		const { accountId } = params;
-		const userRow = await userService.selectById(c, userId);
-		const mainAccountRow = await accountService.selectByEmailIncludeDel(c, userRow.email);
-		let mainSort = mainAccountRow.sort === 0 ? 2 : mainAccountRow.sort + 1;
-		await orm(c).update(account).set({ sort: mainSort }).where(eq(account.accountId, mainAccountRow.accountId)).run();
-		await orm(c).update(account).set({ sort: mainSort - 1 }).where(and(eq(account.accountId, accountId),eq(account.userId,userId))).run();
+		const row = await orm(c).select().from(account)
+			.where(and(eq(account.accountId, accountId), eq(account.userId, userId), eq(account.isDel, isDel.NORMAL))).get();
+		if (!row) return { pinned: 0 };
+		if (row.pinned) {
+			await orm(c).update(account).set({ pinned: 0, sort: 0 }).where(eq(account.accountId, accountId)).run();
+			return { pinned: 0 };
+		}
+		const rows = await orm(c).select({ sort: account.sort }).from(account)
+			.where(and(eq(account.userId, userId), eq(account.pinned, 1))).all();
+		const maxSort = rows.reduce((m, r) => Math.max(m, r.sort || 0), 0);
+		await orm(c).update(account).set({ pinned: 1, sort: maxSort + 1 }).where(eq(account.accountId, accountId)).run();
+		return { pinned: 1 };
 	}
 };
 

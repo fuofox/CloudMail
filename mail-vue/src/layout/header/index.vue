@@ -21,9 +21,13 @@
       :store="emailStore"
       :search-options="inboxSearchOptions"
       :class="{ 'account-show': accountPanelShow }"
-      @search="returnToList('email')"
-      @reset="returnToList('email')"
+      @search="returnToList(route.meta.name)"
+      @reset="returnToList(route.meta.name)"
     />
+    <div v-else-if="showContactSearch" class="cm-top-contact-search">
+      <Icon icon="lucide:search" width="16" height="16" />
+      <input v-model="uiStore.contactKeyword" type="text" :placeholder="$t('contactSearch')" />
+    </div>
     <email-search
       v-else-if="showSentSearch"
       :store="sendStore"
@@ -129,20 +133,25 @@ const userCardVisible = ref(false)
 const outsidePointerEvents = ['mousedown', 'pointerup', 'mouseup', 'click', 'pointercancel']
 let blockOutsideClick = false
 const inboxSearchOptions = computed(() => [
+  {label: t('searchAllAccounts'), type: 'all'},
   {label: t('subject'), type: 'subject'},
   {label: t('searchSummaryContent'), type: 'content'},
   {label: t('sender'), type: 'sender'},
   {label: t('searchSenderAddress'), type: 'senderAddress'},
 ])
 const sentSearchOptions = computed(() => [
+  {label: t('searchAllAccounts'), type: 'all'},
   {label: t('subject'), type: 'subject'},
   {label: t('searchSummaryContent'), type: 'content'},
   {label: t('searchRecipientAddress'), type: 'recipientAddress'},
 ])
 const accountPanelShow = computed(() => uiStore.accountShow && hasPerm('account:query'))
+// 顶部搜索补齐所有邮件列表页（草稿/星标件/已归档/垃圾/回收站/稍后看/文件夹/标签/无人收件/搜索结果）
+const LIST_SEARCH_ROUTES = ['email','draft','star','archive','spam','recycle','snoozed','custom-folder','tag-list','noone','search']
 const showInboxSearch = computed(() =>
-  route.meta.name === 'email' || isMailboxDetail('inbox')
+  LIST_SEARCH_ROUTES.includes(route.meta.name) || isMailboxDetail('inbox')
 )
+const showContactSearch = computed(() => route.meta.name === 'contact')
 const showSentSearch = computed(() =>
   route.meta.name === 'send' || isMailboxDetail('sent')
 )
@@ -156,7 +165,8 @@ function isMailboxDetail(mailbox) {
 
 function returnToList(listName) {
   if (route.meta.name !== 'content') return
-  router.push({name: listName})
+  const map = {email: 'email', send: 'send', 'all-email': 'all-email'}
+  router.push({name: map[listName] || 'email'})
 }
 
 const accountCount = computed(() => {
@@ -530,6 +540,13 @@ onBeforeUnmount(() => {
 
 }
 
+.cm-top-contact-search {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  z-index: 10; width: min(450px, calc(100% - 20px)); height: 36px;
+  display: flex; align-items: center; gap: 8px; padding: 0 14px;
+  border-radius: 999px; background: var(--el-fill-color-light); color: var(--el-text-color-secondary);
+  input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--el-text-color-primary); font-family: inherit; font-size: 14px; }
+}
 .el-tooltip__trigger:first-child:focus-visible {
   outline: unset;
 }
