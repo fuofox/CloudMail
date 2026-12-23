@@ -5,7 +5,19 @@
 export const THEME_STORAGE_KEY = 'cloud-mail-theme'
 export const DEFAULT_THEME = 'linear'
 
+export const SYSTEM_THEME_ID = 'system'
+// 跟随系统：浅色用 linear、深色用 dark
+export const SYSTEM_LIGHT_THEME = 'linear'
+export const SYSTEM_DARK_THEME = 'dark'
+
 export const THEMES = [
+  {
+    id: SYSTEM_THEME_ID,
+    labelKey: 'themeSystem',
+    dark: false,
+    metaColor: '#f7f7f8',
+    preview: { bg: 'linear-gradient(105deg,#f7f7f8 50%,#0b0b0f 50%)', sidebar: 'linear-gradient(105deg,#f0f0f2 50%,#101016 50%)', surface: 'linear-gradient(105deg,#ffffff 50%,#17171f 50%)', accent: '#5e6ad2', line: '#d4d4d8', bar: '#a1a1aa' },
+  },
   {
     id: 'linear',
     labelKey: 'themeLinear',
@@ -43,8 +55,20 @@ export const THEMES = [
   },
 ]
 
+export function systemPrefersDark() {
+  try { return window.matchMedia('(prefers-color-scheme: dark)').matches } catch { return false }
+}
+
+// 把选择（含 system）解析为实际生效主题
+export function resolveTheme(id) {
+  if (id === SYSTEM_THEME_ID) {
+    return THEMES.find(t => t.id === (systemPrefersDark() ? SYSTEM_DARK_THEME : SYSTEM_LIGHT_THEME))
+  }
+  return THEMES.find(t => t.id === id && t.id !== SYSTEM_THEME_ID) || THEMES.find(t => t.id === DEFAULT_THEME)
+}
+
 export function getTheme(id) {
-  return THEMES.find(t => t.id === id) || THEMES[0]
+  return resolveTheme(id)
 }
 
 export function storedThemeId() {
@@ -58,15 +82,26 @@ export function storedThemeId() {
   return DEFAULT_THEME
 }
 
+let systemListenerBound = false
+let currentSelection = DEFAULT_THEME
+
 // 应用主题到 DOM（不写 store，store 同步在 useUiStore.setTheme 里做）
+// 返回实际生效主题并带 selectedId（选择为 system 时 selectedId='system'）
 export function applyThemeToDom(id) {
-  const theme = getTheme(id)
+  currentSelection = THEMES.some(t => t.id === id) ? id : DEFAULT_THEME
+  if (!systemListenerBound && typeof window !== 'undefined' && window.matchMedia) {
+    systemListenerBound = true
+    window.matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => {
+      if (currentSelection === SYSTEM_THEME_ID) applyThemeToDom(SYSTEM_THEME_ID)
+    })
+  }
+  const theme = resolveTheme(currentSelection)
   const root = document.documentElement
   root.setAttribute('data-theme', theme.id)
   root.classList.toggle('dark', theme.dark)
   root.style.colorScheme = theme.dark ? 'dark' : 'light'
   document.getElementById('theme-color-meta')?.setAttribute('content', theme.metaColor)
-  return theme
+  return {...theme, selectedId: currentSelection}
 }
 
 export function persistThemeId(id) {

@@ -167,7 +167,7 @@ const accountStore = useAccountStore();
 const organizeStore = useOrganizeStore();
 const {t} = useI18n();
 const selectedAccount = ref('all');
-let lastLightTheme = uiStore.dark ? 'linear' : uiStore.theme;
+let lastLightTheme = (uiStore.dark || uiStore.theme === 'system') ? 'linear' : uiStore.theme;
 const userInitial = computed(() => (userStore.user.name || userStore.user.email || 'U').trim().charAt(0).toUpperCase());
 // 全部收取时下拉显示默认（主账号）邮箱名，选中单个账号时显示该邮箱
 const defaultMailbox = computed(() => userStore.user.email || accountStore.accounts[0]?.email || t('allMailboxes'));
@@ -200,7 +200,7 @@ function toggleDark() {
   if (uiStore.dark) {
     uiStore.setTheme(lastLightTheme || 'linear');
   } else {
-    lastLightTheme = uiStore.theme;
+    lastLightTheme = uiStore.theme === 'system' ? 'linear' : uiStore.theme;
     uiStore.setTheme('dark');
   }
 }

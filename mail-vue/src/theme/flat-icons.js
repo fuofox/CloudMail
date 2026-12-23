@@ -32,6 +32,7 @@ addCollection({
     'mail-open': { body: s('<path d="M21 10V8a2 2 0 0 0-1-1.7l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v2"/><path d="m3 10 9 6 9-6v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>') },
     'mail-x': { body: s('<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/><path d="m16 16 4 4m0-4-4 4" transform="translate(-1 -1)"/>') },
     shield: { body: s('<path d="M12 22s8-3.6 8-10V5l-8-3-8 3v7c0 6.4 8 10 8 10Z"/>') },
+    ban: { body: s('<circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/>') },
     'key-round': { body: s('<circle cx="7.5" cy="15.5" r="4.5"/><path d="m11 12 9.5-9.5M15 6l3 3"/>') },
     plus: { body: s('<path d="M12 5v14M5 12h14"/>') },
     'refresh-cw': { body: s('<path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 3v6h-6"/>') },

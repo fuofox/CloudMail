@@ -17,6 +17,7 @@ export default defineConfig(({mode}) => {
         base: env.VITE_STATIC_URL || '/',
         plugins: [vue(),
             VitePWA({
+                registerType: 'autoUpdate',
                 injectRegister: 'script-defer',
                 manifest: {
                     name: env.VITE_PWA_NAME,
@@ -32,6 +33,8 @@ export default defineConfig(({mode}) => {
                     ],
                 },
                 workbox: {
+                    skipWaiting: true,
+                    clientsClaim: true,
                     disableDevLogs: true,
                     globPatterns: [],
                     runtimeCaching: [],

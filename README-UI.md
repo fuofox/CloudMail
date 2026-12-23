@@ -236,3 +236,24 @@ routes = [
   # …其余域名同理
 ]
 ```
+
+## 红尘云邮整合第 1 批（低风险速赢，2026-12-23）
+
+整合来源：[kxx4988/cloud-mail-hongchen](https://github.com/kxx4988/cloud-mail-hongchen)（红尘云邮，
+maillab/cloud-mail 二次开发，MIT 协议）。本批按本 fork 的 UI/数据模型适配重写，未搬其页面文件，
+无 D1 变更：
+
+- AI 验证码换模型：默认模型 `@cf/meta/llama-3.1-8b-instruct-fast` → `@cf/daily-co/phonellm-mini-alpha-2`
+  （`ai_model` 环境变量仍可覆盖）；解析兼容 phonellm 的 OpenAI 风格 `choices` 响应与 llama 的
+  `response` 响应。部署前已在账号上实测：验证码/字母码正确提取、纯订单号不误判、无码返回空。
+- 主题跟随系统：主题选择新增「跟随系统」（浅色 Linear / 深色 Pro），监听
+  `prefers-color-scheme` 变化实时切换，选择持久化（localStorage `cloud-mail-theme=system`）。
+- 删除二次确认：所有列表右键单封删除统一弹确认（批量删除、阅读区删除原本已有）。
+- 来源标签：全部邮件列表主题行前加来源徽标（收件箱/发件箱/已归档/垃圾箱/文件夹，
+  按 type/folder/customFolderId 判断）。
+- 垃圾箱「屏蔽此发件人」：右键菜单快捷按钮，确认后写入现有收信规则
+  （发件人包含该地址 → 移入垃圾箱），已存在相同规则时提示不重复建；不新建 spam_rule 表。
+
+同批附带防白屏修复（Jeremy 2026-12-23 批准）：`vite:preloadError` 时 30 秒内至多自动刷新一次
+拿新版 chunk；PWA 改 autoUpdate + skipWaiting + clientsClaim，部署后旧标签页自动接管新版。
+是否真正解决刷新打不开，需在真实浏览器普通刷新确认。

@@ -26,9 +26,9 @@ export const useUiStore = defineStore('ui', {
         },
         setTheme(id) {
             const theme = applyThemeToDom(id)
-            this.theme = theme.id
+            this.theme = theme.selectedId || theme.id
             this.dark = theme.dark
-            persistThemeId(theme.id)
+            persistThemeId(this.theme)
         },
         previewNotice(data) {
             this.previewData = data

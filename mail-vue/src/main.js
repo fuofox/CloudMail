@@ -1,3 +1,13 @@
+// After a redeploy, an already-open tab can reference hashed chunks that no
+// longer exist; reload once to pick up the new index instead of white-screening.
+window.addEventListener('vite:preloadError', () => {
+    const key = 'cm-preload-reload-at';
+    const last = Number(sessionStorage.getItem(key) || 0);
+    if (Date.now() - last > 30000) {
+        sessionStorage.setItem(key, String(Date.now()));
+        window.location.reload();
+    }
+});
 import {createApp} from 'vue';
 import App from './App.vue';
 import router from './router';

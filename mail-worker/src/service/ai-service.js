@@ -19,7 +19,7 @@ const aiService = {
 				return '';
 			}
 
-			const result = await ai.run(c.env.ai_model || '@cf/meta/llama-3.1-8b-instruct-fast', {
+			const result = await ai.run(c.env.ai_model || '@cf/daily-co/phonellm-mini-alpha-2', {
 				messages: [
 					{
 						role: 'system',
@@ -34,7 +34,8 @@ const aiService = {
 				max_tokens: 32
 			});
 
-			const content = typeof result === 'string' ? result : result?.response || '';
+			// phonellm 返回 OpenAI 风格 choices，llama 返回 response 字符串，两者都兼容
+			const content = typeof result === 'string' ? result : (result?.choices?.[0]?.message?.content ?? result?.response ?? '');
 			const json = typeof content === 'string' ? JSON.parse(content) : content;
 			if (typeof json.code !== 'string') {
 				return '';

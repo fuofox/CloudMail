@@ -131,6 +131,7 @@
                   <div class="email-text">
                     <span class="email-subject" :style="(item.unread === EmailUnreadEnum.UNREAD && showUnread)  ? 'font-weight: bold' : ''">
                       <div class="unread" v-if="!isNarrow && (item.unread === EmailUnreadEnum.UNREAD && showUnread) "/>
+                      <span v-if="props.type === 'all-email'" class="cm-source-chip" :class="'cm-source-' + sourceKind(item)">{{ sourceLabel(item) }}</span>
                       <span v-if="item.code" class="code-tag" @click.stop="copyCode(item.code)">[{{ t('codeLabel') }}{{ item.code }}]</span>
                       <span v-for="tg in (item.tags || [])" :key="tg.tagId" class="cm-tag-chip" :style="{borderColor: tg.color, color: tg.color}">{{ tg.name }}</span>
                       <span class="subject-text">
@@ -324,6 +325,14 @@
               </div>
             </template>
           </el-dropdown-item>
+          <el-dropdown-item v-if="props.type === 'spam' && rightClickEmail.sendEmail" @click="blockSender(rightClickEmail)">
+            <template #default>
+              <div class="right-dropdown-item">
+                <Icon icon="lucide:ban" width="20" height="20" />
+                <span>{{t('blockSender')}}</span>
+              </div>
+            </template>
+          </el-dropdown-item>
           <el-dropdown-item @click="rightDelete(rightClickEmail.emailId)">
             <template #default>
               <div class="right-dropdown-item">
@@ -354,7 +363,7 @@ import { UseVirtualList } from '@vueuse/components'
 import {emailUnread, emailMove, emailSnooze} from "@/request/email.js";
 import snoozePicker from "@/components/snooze-picker/index.vue";
 import {authAssessed, authPassCount, riskLevel} from "@/utils/auth-badge.js";
-import {emailMoveToFolder, emailSetTag} from "@/request/organize.js";
+import {emailMoveToFolder, emailSetTag, ruleList, ruleAdd} from "@/request/organize.js";
 import {useOrganizeStore} from "@/store/organize.js";
 import { useScroll } from '@vueuse/core'
 
@@ -896,32 +905,62 @@ function handleMove(folder) {
 }
 
 function rightDelete(emailId) {
+  // 删除二次确认：所有列表右键单删统一弹确认（批量删除与阅读区删除原本已有确认）
+  ElMessageBox.confirm(t('delOneEmailConfirm'), {
+    confirmButtonText: t('confirm'),
+    cancelButtonText: t('cancel'),
+    type: 'warning'
+  }).then(() => {
+    props.emailDelete([emailId]).then(() => {
+      ElMessage({
+        message: t('delSuccessMsg'),
+        type: 'success',
+        plain: true
+      })
+      emailStore.deleteIds = [emailId];
+    })
+  }).catch(() => {})
+}
 
-  if (props.type === 'all-email') {
-    ElMessageBox.confirm(t('delOneEmailConfirm'), {
+// 全部邮件来源标签：按 type/folder 判断邮件所在位置
+function sourceKind(item) {
+  if (item.type === 1) return 'sent'
+  if (item.folder === 2) return 'spam'
+  if (item.folder === 1) return 'archive'
+  if (item.customFolderId) return 'folder'
+  return 'inbox'
+}
+function sourceLabel(item) {
+  return {sent: t('sentBox'), spam: t('spamBox'), archive: t('archived'), folder: t('sourceFolder'), inbox: t('inbox')}[sourceKind(item)]
+}
+
+// 垃圾箱「屏蔽此发件人」：写入现有收信规则（发件人包含该地址 → 移入垃圾箱），不新建表
+async function blockSender(item) {
+  const sender = String(item.sendEmail || '').trim()
+  if (!sender) return
+  try {
+    await ElMessageBox.confirm(t('blockSenderConfirm', {email: sender}), {
       confirmButtonText: t('confirm'),
       cancelButtonText: t('cancel'),
       type: 'warning'
-    }).then(() => {
-      props.emailDelete([emailId]).then(() => {
-        ElMessage({
-          message: t('delSuccessMsg'),
-          type: 'success',
-          plain: true
-        })
-        emailStore.deleteIds = [emailId];
-      })
     })
-    return;
+  } catch { return }
+  const rules = await ruleList().catch(() => [])
+  const exists = (rules || []).some(r =>
+    String(r.conditions?.fromContains || '').trim().toLowerCase() === sender.toLowerCase() && r.actions?.spam)
+  if (exists) {
+    ElMessage({message: t('blockSenderExists'), type: 'info', plain: true})
+    return
   }
-  props.emailDelete([emailId]).then(() => {
-    ElMessage({
-      message: t('delSuccessMsg'),
-      type: 'success',
-      plain: true
-    })
-    emailStore.deleteIds = [emailId];
+  await ruleAdd({
+    name: t('blockSenderRuleName', {email: sender}),
+    enabled: 1,
+    matchType: 'any',
+    sort: 0,
+    conditions: {fromContains: sender, fromDomain: '', toContains: '', toDomain: '', subjectContains: ''},
+    actions: {moveToFolderId: 0, tagId: 0, archive: false, spam: true, markRead: false, forwardTo: '', delete: false, stopProcessing: false}
   })
+  ElMessage({message: t('blockSenderDone', {email: sender}), type: 'success', plain: true})
 }
 
 function handleSearch(type, value) {
@@ -1756,6 +1795,13 @@ ul {
 .cm-auth-low { color: var(--el-color-success); }
 .cm-auth-medium { color: var(--el-color-warning); }
 .cm-auth-high { color: var(--el-color-danger); }
+.cm-source-chip {
+  display: inline-block; border: 1px solid var(--el-border-color); border-radius: 999px;
+  padding: 0 7px; margin-right: 5px; font-size: 11px; line-height: 17px;
+  opacity: .8; white-space: nowrap; vertical-align: 1px;
+}
+.cm-source-spam { color: var(--el-color-danger); border-color: var(--el-color-danger); }
+.cm-source-sent { color: var(--el-color-primary); border-color: var(--el-color-primary); }
 .cm-snooze-chip {
   display: inline-flex; align-items: center; gap: 3px;
   border: 1px solid var(--el-border-color); border-radius: 999px;
