@@ -15,7 +15,7 @@
           @visible-change="userCardVisible = $event"
         >
           <button class="cm-user-trigger" type="button" :aria-label="$t('settings')" :aria-expanded="userCardVisible">
-            <span class="cm-user-avatar">{{ userInitial }}</span>
+            <span class="cm-user-avatar"><img v-if="userStore.user.avatarUrl" :src="userStore.user.avatarUrl" alt=""/><template v-else>{{ userInitial }}</template></span>
             <span class="cm-user-meta">
               <span class="cm-user-name">{{ userStore.user.name || userStore.user.email || settingStore.settings.title }}</span>
             </span>
@@ -23,7 +23,7 @@
           </button>
           <template #dropdown>
             <div class="cm-user-details">
-              <div class="cm-details-avatar">{{ emailInitial }}</div>
+              <div class="cm-details-avatar"><img v-if="userStore.user.avatarUrl" :src="userStore.user.avatarUrl" alt=""/><template v-else>{{ userInitial }}</template></div>
               <div class="cm-detail-user-name">{{ userStore.user.name }}</div>
               <div class="cm-detail-email" @click="copyEmail(userStore.user.email)">{{ userStore.user.email }}</div>
               <div class="cm-detail-user-type">
@@ -185,7 +185,6 @@ const {t} = useI18n();
 const selectedAccount = ref('all');
 let lastLightTheme = (uiStore.dark || uiStore.theme === 'system') ? 'linear' : uiStore.theme;
 const userInitial = computed(() => (userStore.user.name || userStore.user.email || 'U').trim().charAt(0).toUpperCase());
-const emailInitial = computed(() => userStore.user.email?.[0]?.toUpperCase() || '');
 const userDropdownRef = ref(null);
 const userCardVisible = ref(false);
 const logoutLoading = ref(false);

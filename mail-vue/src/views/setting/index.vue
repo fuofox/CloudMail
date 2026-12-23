@@ -27,6 +27,18 @@
                   <div class="container">
                     <div class="title">{{$t('profile')}}</div>
                     <div class="item setting-row setting-item">
+                      <div>{{$t('avatar')}}</div>
+                      <div class="cm-avatar-edit">
+                        <span class="cm-avatar-preview"><img v-if="userStore.user.avatarUrl" :src="userStore.user.avatarUrl" alt=""/><template v-else>{{ avatarInitial }}</template></span>
+                        <span class="cm-avatar-actions">
+                          <el-button :loading="avatarLoading" @click="avatarInput?.click()">{{$t('avatarUpload')}}</el-button>
+                          <el-button v-if="userStore.user.avatarUrl" :loading="avatarLoading" @click="removeAvatar">{{$t('avatarRemove')}}</el-button>
+                          <span class="cm-avatar-hint">{{$t('avatarHint')}}</span>
+                        </span>
+                        <input ref="avatarInput" type="file" accept="image/png,image/jpeg,image/webp" hidden @change="onAvatarChange"/>
+                      </div>
+                    </div>
+                    <div class="item setting-row setting-item">
                       <div>{{$t('username')}}</div>
                       <div>
                         <span v-if="setNameShow" class="edit-name-input">
@@ -173,6 +185,7 @@ import ImapCard from "@/views/setting/imap-card.vue";
 import TgCard from "@/views/setting/tg-card.vue";
 import McpCard from "@/views/setting/mcp-card.vue";
 import TempMailCard from "@/views/setting/temp-mail-card.vue";
+import {uploadAvatar, deleteAvatar} from "@/request/my.js";
 
 const { t } = useI18n()
 const accountStore = useAccountStore()
@@ -184,6 +197,44 @@ const setNameShow = ref(false)
 const accountName = ref(null)
 const langSelect = ref(settingStore.lang)
 const storage = ref(null)
+const avatarInput = ref(null)
+const avatarLoading = ref(false)
+const avatarInitial = computed(() => (userStore.user.name || userStore.user.email || 'U').trim().charAt(0).toUpperCase())
+
+async function onAvatarChange(e) {
+  const file = e.target.files?.[0]
+  e.target.value = ''
+  if (!file) return
+  if (!['image/png','image/jpeg','image/webp'].includes(file.type)) return ElMessage.error(t('avatarBadType'))
+  if (file.size > 512 * 1024) return ElMessage.error(t('avatarTooLarge'))
+  const bmp = await createImageBitmap(file).catch(() => null)
+  if (!bmp) return ElMessage.error(t('avatarBadType'))
+  if (bmp.width < 256 || bmp.height < 256) return ElMessage.error(t('avatarTooSmall'))
+  let upload = file
+  if (bmp.width > 512 || bmp.height > 512 || bmp.width !== bmp.height) {
+    // 居中裁剪为正方形并缩放至 256×256
+    const side = Math.min(bmp.width, bmp.height)
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = 256
+    canvas.getContext('2d').drawImage(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side, 0, 0, 256, 256)
+    upload = await new Promise(r => canvas.toBlob(r, 'image/png'))
+  }
+  avatarLoading.value = true
+  try {
+    const data = await uploadAvatar(upload)
+    userStore.user.avatarUrl = data.avatarUrl
+    ElMessage.success(t('avatarSaved'))
+  } finally { avatarLoading.value = false }
+}
+
+async function removeAvatar() {
+  avatarLoading.value = true
+  try {
+    await deleteAvatar()
+    userStore.user.avatarUrl = ''
+    ElMessage.success(t('avatarRemoved'))
+  } finally { avatarLoading.value = false }
+}
 
 // 个人设置左侧二级导航（效仿邮箱设置：分组标题 + 子项，右侧只显示选中项）
 const allNavSections = [
@@ -235,7 +286,7 @@ let searchHighlightTimer = null
 function onSettingSearch(value) {
   const q = (value || '').trim().toLowerCase()
   if (!q) return
-  const extra = {tg: 'tg', telegram: 'tg', '机器人': 'tg', mcp: 'mcp', ai: 'mcp', imap: 'client', smtp: 'client', '应用密码': 'client', '客户端': 'client', '临时': 'temp', '主题': 'theme', theme: 'theme', '语言': 'language', language: 'language', '密码': 'profile', password: 'profile', '用户名': 'profile', '存储': 'storage', storage: 'storage', '公告': 'notice', notice: 'notice', '删除': 'danger', delete: 'danger'}
+  const extra = {tg: 'tg', telegram: 'tg', '机器人': 'tg', mcp: 'mcp', ai: 'mcp', imap: 'client', smtp: 'client', '应用密码': 'client', '客户端': 'client', '临时': 'temp', '主题': 'theme', theme: 'theme', '语言': 'language', language: 'language', '密码': 'profile', password: 'profile', '用户名': 'profile', '存储': 'storage', storage: 'storage', '公告': 'notice', notice: 'notice', '删除': 'danger', delete: 'danger', '头像': 'profile', avatar: 'profile'}
   let group = extra[q]
   if (!group) {
     for (const entry of settingSearchIndex) {

@@ -22,6 +22,7 @@ import oauthService from "./oauth-service";
 import settingService from './setting-service';
 import starService from './star-service';
 import userContext from '../security/user-context';
+import r2Service from './r2-service';
 
 const userService = {
 
@@ -50,6 +51,7 @@ const userService = {
 		user.permKeys = permKeys;
 		user.role = roleRow;
 		user.type = userRow.type;
+		user.avatarUrl = userRow.avatarKey ? '/oss/' + userRow.avatarKey : '';
 
 		if (c.env.admin === userRow.email) {
 			user.role = constant.ADMIN_ROLE
@@ -59,6 +61,32 @@ const userService = {
 		return user;
 	},
 
+
+	// 用户头像：≤512KB、256–512px、png/jpg/webp（魔数+尺寸服务端校验），存对象存储
+	async setAvatar(c, file, userId) {
+		if (!file || typeof file.arrayBuffer !== 'function') throw new BizError('请选择头像图片');
+		if (file.size > 512 * 1024) throw new BizError('头像大小不能超过 512KB');
+		const buf = new Uint8Array(await file.arrayBuffer());
+		const info = parseImageInfo(buf);
+		if (!info) throw new BizError('仅支持 PNG / JPG / WebP 图片');
+		if (info.width < 256 || info.width > 512 || info.height < 256 || info.height > 512) {
+			throw new BizError(`头像尺寸须为 256–512px，当前 ${info.width}×${info.height}`);
+		}
+		const hashBuf = await crypto.subtle.digest('SHA-256', buf);
+		const hash = [...new Uint8Array(hashBuf)].map(b => b.toString(16).padStart(2, '0')).join('').slice(0, 16);
+		const key = `avatar/${userId}/${hash}.${info.ext}`;
+		await r2Service.putObj(c, key, buf, { contentType: info.mime });
+		const old = await userService.selectById(c, userId);
+		await orm(c).update(user).set({ avatarKey: key }).where(eq(user.userId, userId)).run();
+		if (old?.avatarKey && old.avatarKey !== key) await r2Service.delete(c, old.avatarKey).catch(() => {});
+		return { avatarUrl: '/oss/' + key };
+	},
+
+	async deleteAvatar(c, userId) {
+		const old = await userService.selectById(c, userId);
+		await orm(c).update(user).set({ avatarKey: '' }).where(eq(user.userId, userId)).run();
+		if (old?.avatarKey) await r2Service.delete(c, old.avatarKey).catch(() => {});
+	},
 
 	async resetPassword(c, params, userId) {
 
@@ -471,3 +499,43 @@ const userService = {
 };
 
 export default userService;
+
+// 解析 PNG/JPEG/WebP 魔数与宽高（不信任扩展名与 Content-Type）
+function parseImageInfo(buf) {
+	const u16be = o => (buf[o] << 8) | buf[o + 1];
+	const u32be = o => ((buf[o] << 24) | (buf[o + 1] << 16) | (buf[o + 2] << 8) | buf[o + 3]) >>> 0;
+	if (buf.length > 24 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) {
+		return { ext: 'png', mime: 'image/png', width: u32be(16), height: u32be(20) };
+	}
+	if (buf.length > 4 && buf[0] === 0xff && buf[1] === 0xd8) {
+		let o = 2;
+		while (o + 9 < buf.length) {
+			if (buf[o] !== 0xff) { o++; continue; }
+			const marker = buf[o + 1];
+			if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
+				return { ext: 'jpg', mime: 'image/jpeg', height: u16be(o + 5), width: u16be(o + 7) };
+			}
+			if (marker === 0xd9 || marker === 0xda) break;
+			o += 2 + u16be(o + 2);
+		}
+		return null;
+	}
+	if (buf.length > 30 && String.fromCharCode(...buf.slice(0, 4)) === 'RIFF' && String.fromCharCode(...buf.slice(8, 12)) === 'WEBP') {
+		const fmt = String.fromCharCode(...buf.slice(12, 16));
+		if (fmt === 'VP8X') {
+			const w = 1 + (buf[24] | (buf[25] << 8) | (buf[26] << 16));
+			const h = 1 + (buf[27] | (buf[28] << 8) | (buf[29] << 16));
+			return { ext: 'webp', mime: 'image/webp', width: w, height: h };
+		}
+		if (fmt === 'VP8 ') {
+			const w = (buf[26] | (buf[27] << 8)) & 0x3fff;
+			const h = (buf[28] | (buf[29] << 8)) & 0x3fff;
+			return { ext: 'webp', mime: 'image/webp', width: w, height: h };
+		}
+		if (fmt === 'VP8L') {
+			const bits = buf[21] | (buf[22] << 8) | (buf[23] << 16) | (buf[24] << 24);
+			return { ext: 'webp', mime: 'image/webp', width: 1 + (bits & 0x3fff), height: 1 + ((bits >> 14) & 0x3fff) };
+		}
+	}
+	return null;
+}

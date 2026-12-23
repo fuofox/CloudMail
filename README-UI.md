@@ -902,3 +902,25 @@ Authentication-Results（防发件人伪造同名头混入 pass），无此头�
 模板中整组动作被重复渲染两遍，删除重复组恢复单组既定顺序。
 验证：解析单测（CF 头三 pass、伪造 pass 在前仍取 CF fail、ARC 兜底、
 无头未评估）全过；构建成功，9 个 mail.* 入口全部 200、双 cron 在。
+
+## 用户头像（2026-12-23）
+
+Jeremy 截图：左侧头像「萧」与下拉卡「A」（账号名 admin 首字母）不一致，
+个人设置无头像设置入口。新增头像功能并全站统一：
+
+- 入口：个人设置 → 账号与安全 → 账户与密码「头像」行：预览、上传、删除
+  恢复默认。前端校验 PNG/JPG/WebP、≤512KB、宽高 ≥256px；超出 512px 或
+  非正方形自动居中裁剪缩放至 256×256 后上传。
+- 后端：`POST /my/avatar`（multipart）、`DELETE /my/avatar`，均需登录；
+  服务端再校验大小，并按魔数解析 PNG/JPEG/WebP 真实尺寸（256–512px），
+  不信任扩展名/Content-Type。头像存现有对象存储（R2/S3/KV 自动路由，
+  key `avatar/<userId>/<hash>.<ext>`，经 /oss/ 读取），`user.avatar_key`
+  记录（forkDB 幂等迁移，SETTING_VERSION 311，部署前已备份 D1 到
+  `backups/d1-before-avatar-20261223.sql` 本地不提交）；换头像/删除时
+  清理旧对象。`loginUserInfo` 下发 `avatarUrl`。
+- 全站统一：左侧导航头像、下拉卡头像、列表与阅读区本人邮件发件人头像
+  均显示上传头像；无头像统一用用户名首字（萧），消除 A/萧不一致。
+- 验证（2026-12-23 已部署，Worker Version `b01ee872`）：图片头解析单测
+  （PNG/JPEG 尺寸、非法文件拒绝）通过；构建成功；9 个 mail.* 入口全部
+  200、双 cron 在；未登录上传接口业务码 401；远程 D1 已确认
+  avatar_key 列存在。未在 Jeremy 浏览器实测上传。

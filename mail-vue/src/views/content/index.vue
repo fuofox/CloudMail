@@ -68,7 +68,7 @@
         <div class="content">
           <div class="email-info">
             <div class="cm-sender-head">
-              <div class="cm-sender-avatar-lg">{{ senderInitial }}</div>
+              <div class="cm-sender-avatar-lg"><img v-if="ownAvatarUrl" :src="ownAvatarUrl" alt=""/><template v-else>{{ senderInitial }}</template></div>
               <div class="cm-sender-head-meta">
                 <div class="cm-sender-head-name">{{ email.name || email.sendEmail }}
                   <span v-if="email.type === 0 && authAssessed(email)" class="cm-auth-pill" :class="'cm-auth-' + riskLevel(email)"
@@ -322,6 +322,12 @@ const canReceiveOrganize = computed(() => canOrganize.value && Number(email.valu
 const canReplyForward = computed(() => !isRecycle.value && !!email.value?.emailId)
 
 const senderInitial = computed(() => String(email.value.name || email.value.sendEmail || '?').trim().charAt(0).toUpperCase() || '?')
+const ownAvatarUrl = computed(() => {
+  const url = userStore.user?.avatarUrl
+  if (!url || !email.value.sendEmail) return ''
+  const own = new Set([userStore.user?.email, ...(accountStore.accounts || []).map(a => a.email)].filter(Boolean).map(e => e.toLowerCase()))
+  return own.has(String(email.value.sendEmail).toLowerCase()) ? url : ''
+})
 function providerLabel(key) {
   return {resend: 'Resend', plunk: 'Plunk', ahasend: 'AhaSend', cloudflare: 'Cloudflare', internal: '站内'}[key] || key
 }

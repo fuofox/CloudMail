@@ -79,7 +79,7 @@
                 <Icon v-else icon="lucide:star" width="18" height="18"/>
               </div>
               <div v-if="!showStar"></div>
-              <div class="cm-sender-avatar" aria-hidden="true">{{ senderInitial(item) }}</div>
+              <div class="cm-sender-avatar" aria-hidden="true"><img v-if="ownAvatar(item)" :src="ownAvatar(item)" alt=""/><template v-else>{{ senderInitial(item) }}</template></div>
               <!-- 预览改版（Jeremy 2026-12-23 截图反馈）：去除名称行，只保留标题 + 内容简要两行，
                    徽标/盾标/验证码/标签进简要行或标题行尾，时间右上角，避免窄中间栏重叠挤压 -->
               <div class="title cm-preview-main">
@@ -196,6 +196,7 @@ import {EmailUnreadEnum} from "@/enums/email-enum.js";
 import { UseVirtualList } from '@vueuse/components'
 import {emailUnread, emailMove, emailSnooze, recycleRestore, emailRead as emailReadRequest} from "@/request/email.js";
 import {useUserStore} from "@/store/user.js";
+import {useAccountStore} from "@/store/account.js";
 import snoozePicker from "@/components/snooze-picker/index.vue";
 import {authAssessed, authPassCount, riskLevel} from "@/utils/auth-badge.js";
 import { useScroll } from '@vueuse/core'
@@ -265,6 +266,7 @@ const settingStore = useSettingStore()
 const uiStore = useUiStore();
 const emailStore = useEmailStore();
 const userStore = useUserStore();
+const accountStore = useAccountStore();
 const loading = ref(false);
 const followLoading = ref(false);
 const noLoading = ref(false);
@@ -399,6 +401,13 @@ const list = computed(() => {
     : emailList
   return [...rows, ...expandList]
 })
+
+function ownAvatar(item) {
+  const url = userStore.user?.avatarUrl
+  if (!url || !item.sendEmail) return ''
+  const own = new Set([userStore.user?.email, ...(accountStore.accounts || []).map(a => a.email)].filter(Boolean).map(e => e.toLowerCase()))
+  return own.has(String(item.sendEmail).toLowerCase()) ? url : ''
+}
 
 function senderInitial(item) {
   const raw = String(item.name || item.sendEmail || '?').trim()

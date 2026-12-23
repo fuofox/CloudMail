@@ -371,6 +371,8 @@ const dbInit = {
 			// WebDAV 附件存储：记录后端与 WebDAV 路径（配置存 fork_setting，不加 setting 列）
 			`ALTER TABLE attachments ADD COLUMN storage_backend TEXT NOT NULL DEFAULT '';`,
 			`ALTER TABLE attachments ADD COLUMN storage_path TEXT NOT NULL DEFAULT '';`,
+			// 用户头像（2026-12-23）：对象存储 key，空=首字默认头像
+			`ALTER TABLE user ADD COLUMN avatar_key TEXT NOT NULL DEFAULT '';`,
 			`CREATE TABLE IF NOT EXISTS fork_setting (key TEXT PRIMARY KEY, value TEXT NOT NULL DEFAULT '');`,
 			// OAuth 调整（2026-12-23）：LinuxDo/GitHub 登录移除，清空已存密钥并禁用
 			// （列保留不删，避免迁移风险；已绑定用户账号密码登录不受影响）

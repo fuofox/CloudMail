@@ -19,3 +19,14 @@ app.delete('/my/delete', async (c) => {
 });
 
 
+
+app.post('/my/avatar', async (c) => {
+	const body = await c.req.parseBody();
+	const data = await userService.setAvatar(c, body.file, userContext.getUserId(c));
+	return c.json(result.ok(data));
+});
+
+app.delete('/my/avatar', async (c) => {
+	await userService.deleteAvatar(c, userContext.getUserId(c));
+	return c.json(result.ok());
+});
