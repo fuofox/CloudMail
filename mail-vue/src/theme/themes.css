@@ -28,7 +28,7 @@ html, body { background: var(--app-background); }
 
 /* ================= 1. Linear 极简浅色（默认） ================= */
 html[data-theme="linear"] {
-  --cm-logo-end: #22d3ee;
+  --cm-logo-accent: #5e6ad2;
   --cm-radius: 10px; --cm-radius-lg: 14px;
   --cm-shadow: 0 1px 3px rgba(0,0,0,.06);
   --app-background: #f7f7f8;
@@ -57,7 +57,7 @@ html[data-theme="linear"] {
 
 /* ================= 2. Gmail 清新圆角 ================= */
 html[data-theme="gmail"] {
-  --cm-logo-end: #34a853;
+  --cm-logo-accent: #1a73e8;
   --cm-radius: 14px; --cm-radius-lg: 22px;
   --cm-shadow: 0 1px 6px rgba(60,64,67,.14);
   --app-background: #eef3fb;
@@ -87,7 +87,7 @@ html[data-theme="gmail"] {
 
 /* ================= 3. 深色 Superhuman ================= */
 html[data-theme="dark"] {
-  --cm-logo-end: #22d3ee;
+  --cm-logo-accent: #7c6cff;
   --cm-radius: 10px; --cm-radius-lg: 14px;
   --cm-shadow: 0 8px 28px rgba(0,0,0,.45);
   --app-background: #0b0b0f;
@@ -118,7 +118,7 @@ html[data-theme="dark"] {
 
 /* ================= 4. iCloud 毛玻璃 ================= */
 html[data-theme="icloud"] {
-  --cm-logo-end: #5ac8fa;
+  --cm-logo-accent: #007aff;
   --cm-radius: 12px; --cm-radius-lg: 18px;
   --cm-shadow: 0 8px 32px rgba(0,60,140,.12);
   --app-background: linear-gradient(135deg, #dbeafe, #f5f3ff 55%, #fdf2f8);
@@ -157,7 +157,7 @@ html[data-theme="icloud"] .el-select-dropdown {
 
 /* ================= 5. Notion 暖纸感 ================= */
 html[data-theme="notion"] {
-  --cm-logo-end: #d97706;
+  --cm-logo-accent: #d9730d;
   --cm-radius: 8px; --cm-radius-lg: 12px;
   --cm-shadow: 0 1px 3px rgba(55,53,47,.08);
   --app-background: #fbfaf8;
@@ -186,7 +186,7 @@ html[data-theme="notion"] {
 
 /* ================= 6. 纸面 Editorial（参考 prism-mail 设计手法，MIT） ================= */
 html[data-theme="editorial"] {
-  --cm-logo-end: #1f5e45;
+  --cm-logo-accent: #c84b31;
   --cm-radius: 6px; --cm-radius-lg: 10px;
   --cm-shadow: 0 1px 2px rgba(23,22,20,.08);
   --cm-serif: Georgia, "Songti SC", "STSong", "SimSun", serif;
@@ -217,7 +217,7 @@ html[data-theme="editorial"] {
 
 /* ================= 7. Obsidian 深色（参考 prism-mail 设计手法，MIT） ================= */
 html[data-theme="obsidian"] {
-  --cm-logo-end: #3ecf8e;
+  --cm-logo-accent: #3ecf8e;
   --cm-radius: 8px; --cm-radius-lg: 12px;
   --cm-shadow: 0 10px 32px rgba(0,0,0,.55);
   --app-background: #0e0e11;
@@ -253,7 +253,7 @@ html[data-theme="obsidian"] .el-select-dropdown {
 
 /* ================= 8. 纸面 Editorial 深色（深墨纸） ================= */
 html[data-theme="editorial-dark"] {
-  --cm-logo-end: #d97706;
+  --cm-logo-accent: #e0704f;
   --cm-radius: 6px; --cm-radius-lg: 10px;
   --cm-shadow: 0 10px 30px rgba(0,0,0,.5);
   --cm-serif: Georgia, "Songti SC", "STSong", "SimSun", serif;
@@ -285,7 +285,7 @@ html[data-theme="editorial-dark"] {
 
 /* ================= 9. Obsidian 浅色 ================= */
 html[data-theme="obsidian-light"] {
-  --cm-logo-end: #0ea5a4;
+  --cm-logo-accent: #12a150;
   --cm-radius: 8px; --cm-radius-lg: 12px;
   --cm-shadow: 0 1px 4px rgba(20,20,30,.08);
   --app-background: #f4f4f6;
@@ -315,7 +315,7 @@ html[data-theme="obsidian-light"] {
 
 /* ================= 10. Notion 暖纸深色 ================= */
 html[data-theme="notion-dark"] {
-  --cm-logo-end: #e8912d;
+  --cm-logo-accent: #e8912d;
   --cm-radius: 8px; --cm-radius-lg: 12px;
   --cm-shadow: 0 10px 30px rgba(0,0,0,.5);
   --app-background: #191919;

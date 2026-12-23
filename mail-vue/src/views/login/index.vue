@@ -753,9 +753,8 @@ function submitRegister() {
   gap: 10px;
 }
 .brand-logo-sm {
-  width: 30px;
-  height: 30px;
-  border-radius: 8px;
+  width: 34px;
+  height: 34px;
 }
 .brand-name {
   font-weight: 600;
