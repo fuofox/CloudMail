@@ -570,6 +570,7 @@ const en = {
     riskHigh: 'High risk',
     securityAssessment: 'Security assessment',
     authNotAssessed: 'Not assessed (old mail or no auth info)',
+    authNotAssessedDesc: 'This message has no SPF/DKIM/DMARC record, usually because it arrived before the security assessment feature existed. It does not mean the sender is suspicious. New incoming mail is assessed automatically.',
     authPass: 'Pass',
     authFail: 'Fail',
     authNone: 'Not set up',

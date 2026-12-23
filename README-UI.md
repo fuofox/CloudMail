@@ -887,3 +887,18 @@ Jeremy 选定三方案预览中的 B「驰」字几何，统一替换全部 LOGO
 favicon `mail.svg` 为加粗 B 并随浏览器深浅色切换；`mail.png`
 （512）与 PWA/Apple 图标 `mail-pwa.png`（192）为墨色圆角底 +
 纸白/朱红 B 小尺寸版。旧蓝渐变信封图标与 `--cm-logo-end` 已清除。
+
+## 安全评估未知 + 阅读栏工具栏重复修复（2026-12-23）
+
+Jeremy 截图：Gmail 邮件安全评估 SPF/DKIM/DMARC 全「未知」，且阅读栏
+删除/星标/稍后/归档/垃圾图标重复两组。排查结论：该邮件 2026-12-22
+19:40 收件，评估功能当晚 20:35 才部署（9015238），旧邮件 auth_* 为
+unknown、risk_score 为 null 属预期，原始头未存无法回填；库中当时仅此
+一封收件。修复：未评估邮件展开时不再显示三行「未知」，改为说明文案
+（旧邮件无认证记录、不代表发件人有问题、新邮件自动评估）；收信解析
+加固——按 Cloudflare 官方建议只信任 authserv-id=mx.cloudflare.net 的
+Authentication-Results（防发件人伪造同名头混入 pass），无此头时取
+首条 AR，再无则用 CF 的 ARC-Authentication-Results 兜底。阅读栏
+模板中整组动作被重复渲染两遍，删除重复组恢复单组既定顺序。
+验证：解析单测（CF 头三 pass、伪造 pass 在前仍取 CF fail、ARC 兜底、
+无头未评估）全过；构建成功，9 个 mail.* 入口全部 200、双 cron 在。

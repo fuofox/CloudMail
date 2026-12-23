@@ -570,6 +570,7 @@ const zh = {
     riskHigh: '高风险',
     securityAssessment: '安全评估',
     authNotAssessed: '未评估（旧邮件或无认证信息）',
+    authNotAssessedDesc: '这封邮件没有 SPF/DKIM/DMARC 认证记录，多为安全评估功能上线前收到的旧邮件，不代表发件人有问题。新收到的邮件会自动评估并在此显示结果。',
     authPass: '通过',
     authFail: '失败',
     authNone: '未配置',

@@ -79,19 +79,33 @@ export function parseAuthenticationResults(headerValue, fromAddress) {
 	};
 }
 
-// 从 Cloudflare EmailMessage.headers 与 PostalMime 解析结果中收集 Authentication-Results。
+// 从 PostalMime 解析结果（保留原始头顺序）收集 Authentication-Results。
+// Cloudflare Email Routing 在调用 Worker 前把自己的结果前置为首个
+// Authentication-Results（authserv-id=mx.cloudflare.net）。按 CF 官方建议只信任
+// 这一条：message.headers.get() 会把多条同名头拼成一串，且发件人可伪造同名头，
+// 合并解析会把伪造的 pass 混进来。无 CF 头时退而取首条 AR；再无则用 CF 的
+// ARC-Authentication-Results 兜底（同样只认 mx.cloudflare.net）。
 export function collectAuthHeader(message, parsedEmail) {
-	const values = [];
+	const headers = parsedEmail?.headers || [];
+	const pick = (key) => headers
+		.filter(h => String(h.key || '').toLowerCase() === key && h.value)
+		.map(h => String(h.value));
+	const isCloudflare = (v) => /(?:^|;)\s*mx\.cloudflare\.net\s*(?:;|$)/i.test(v);
+
+	const ar = pick('authentication-results');
+	const cfAr = ar.find(isCloudflare);
+	if (cfAr) return cfAr;
+	if (ar.length) return ar[0];
+
+	const arc = pick('arc-authentication-results').find(isCloudflare);
+	if (arc) return arc;
+
+	// PostalMime 未解析出头时的最后兜底（拼串风险已知，仅在无其他来源时用）。
 	try {
-		const v = message?.headers?.get?.('authentication-results');
-		if (v) values.push(v);
-	} catch (e) { /* ignore */ }
-	for (const h of parsedEmail?.headers || []) {
-		if (String(h.key || '').toLowerCase() === 'authentication-results' && h.value) {
-			if (!values.includes(h.value)) values.push(h.value);
-		}
+		return message?.headers?.get?.('authentication-results') || '';
+	} catch (e) {
+		return '';
 	}
-	return values.join('; ');
 }
 
 export default { parseAuthenticationResults, collectAuthHeader };

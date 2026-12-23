@@ -39,31 +39,6 @@
         <Icon class="icon" icon="lucide:shield-alert" width="18" height="18" @click="moveCurrent(2)"/>
       </el-tooltip>
       <span class="cm-toolbar-divider"></span>
-      <el-tooltip v-if="emailStore.contentData.delType === 'recycle'" effect="dark" placement="bottom" :show-after="300" :content="$t('recycleRestore')">
-        <Icon class="icon" icon="lucide:undo-2" width="18" height="18" @click="handleRecycleRestore"/>
-      </el-tooltip>
-      <el-tooltip effect="dark" placement="bottom" :show-after="300" :content="emailStore.contentData.delType === 'recycle' ? $t('recycleDelete') : $t('delete')">
-        <Icon v-perm="'email:delete'" class="icon" icon="lucide:trash-2" width="17" height="17" @click="handleDelete"/>
-      </el-tooltip>
-      <el-tooltip v-if="canOrganize" effect="dark" placement="bottom" :show-after="300" :content="email.isStar ? $t('unstar') : $t('star')">
-        <span class="star">
-          <Icon class="icon cm-star-on" @click="changeStar" v-if="email.isStar" icon="lucide:star-filled" width="20" height="20"/>
-          <Icon class="icon" @click="changeStar" v-else icon="lucide:star" width="18.5" height="18.5"/>
-        </span>
-      </el-tooltip>
-      <el-tooltip v-if="canReceiveOrganize" effect="dark" placement="bottom" :show-after="300" :content="$t('snooze')">
-        <Icon class="icon" icon="lucide:clock" width="18" height="18" @click="snoozePickerRef?.open(!!email.snoozeUntil)"/>
-      </el-tooltip>
-      <el-tooltip v-if="canReceiveOrganize && email.folder !== 1" effect="dark" placement="bottom" :show-after="300" :content="$t('moveToArchive')">
-        <Icon class="icon" icon="lucide:archive" width="18" height="18" @click="moveCurrent(1)"/>
-      </el-tooltip>
-      <el-tooltip v-if="canReceiveOrganize && (email.folder !== 0 || email.customFolderId)" effect="dark" placement="bottom" :show-after="300" :content="$t('moveToInbox')">
-        <Icon class="icon" icon="lucide:inbox" width="19" height="19" @click="moveCurrent(0)"/>
-      </el-tooltip>
-      <el-tooltip v-if="canReceiveOrganize && email.folder !== 2" effect="dark" placement="bottom" :show-after="300" :content="$t('moveToSpam')">
-        <Icon class="icon" icon="lucide:shield-alert" width="18" height="18" @click="moveCurrent(2)"/>
-      </el-tooltip>
-      <span class="cm-toolbar-divider"></span>
       <el-tooltip effect="dark" placement="bottom" :show-after="300" :content="isFullscreen ? $t('exitFullscreen') : $t('fullscreen')">
         <Icon class="icon" :icon="isFullscreen ? 'lucide:minimize' : 'lucide:maximize'" width="18" height="18" @click="toggleFullscreen" />
       </el-tooltip>
@@ -128,7 +103,10 @@
                 <span class="cm-security-level" v-else>{{ $t('authNotAssessed') }}</span>
                 <Icon :icon="authExpanded ? 'lucide:chevron-up' : 'lucide:chevron-down'" width="14" height="14" />
               </button>
-              <div v-if="authExpanded" class="cm-security-detail">
+              <div v-if="authExpanded && !authAssessed(email)" class="cm-security-detail">
+                <div class="cm-security-note">{{ $t('authNotAssessedDesc') }}</div>
+              </div>
+              <div v-if="authExpanded && authAssessed(email)" class="cm-security-detail">
                 <div v-for="row in authRows" :key="row.name" class="cm-security-row">
                   <span class="cm-security-name">{{ row.name }}</span>
                   <span class="cm-security-result" :class="'cm-auth-' + (row.value === 'pass' ? 'low' : row.value === 'fail' ? 'high' : 'medium')">
@@ -998,6 +976,7 @@ const handleDelete = () => {
 .cm-security-name { font-weight: 600; width: 52px; flex-shrink: 0; }
 .cm-security-result { width: 56px; flex-shrink: 0; }
 .cm-security-desc { opacity: .65; }
+.cm-security-note { opacity: .65; line-height: 1.6; }
 .cm-snooze-banner {
   display: flex; align-items: center; gap: 7px; margin: 10px 0 2px;
   border: 1px solid var(--el-border-color-light); border-radius: 10px;
