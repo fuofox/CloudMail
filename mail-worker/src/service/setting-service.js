@@ -179,6 +179,13 @@ const settingService = {
 		settingRow.addVerifyOpen = addVerifyOpen
 		settingRow.loginVerifyOpen = loginVerifyOpen
 
+		// OAuth 调整：LinuxDo/GitHub 已移除，配置不再下发
+		delete settingRow.linuxdoClientId;
+		delete settingRow.linuxdoClientSecret;
+		delete settingRow.linuxdoSwitch;
+		delete settingRow.githubClientId;
+		delete settingRow.githubClientSecret;
+		delete settingRow.githubSwitch;
 		settingRow.storageType = await r2Service.storageType(c);
 		settingRow.attStorageType = await r2Service.attStorageType(c).catch(() => settingRow.storageType);
 
@@ -186,6 +193,13 @@ const settingService = {
 	},
 
 	async set(c, params) {
+		// OAuth 调整（2026-12-23）：LinuxDo/GitHub 登录已移除，配置字段不再接受写入
+		delete params.linuxdoClientId;
+		delete params.linuxdoClientSecret;
+		delete params.linuxdoSwitch;
+		delete params.githubClientId;
+		delete params.githubClientSecret;
+		delete params.githubSwitch;
 		// 批次 C：渠道配置只能经 /setting/providers 保存，整包回传不得覆盖；
 		// 旧 resendTokens 字段兼容处理（掩码忽略/空值删/明文加密入 providers）
 		delete params.providers;
@@ -436,10 +450,6 @@ const settingService = {
 			noticeOffset: settingRow.noticeOffset,
 			notice: settingRow.notice,
 			loginDomain: settingRow.loginDomain,
-			linuxdoClientId: settingRow.linuxdoClientId,
-			linuxdoSwitch: settingRow.linuxdoSwitch,
-			githubClientId: settingRow.githubClientId,
-			githubSwitch: settingRow.githubSwitch,
 			googleClientId: settingRow.googleClientId,
 			googleSwitch: settingRow.googleSwitch,
 			minEmailPrefix: settingRow.minEmailPrefix,

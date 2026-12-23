@@ -828,3 +828,22 @@ Jeremy 决定保持 Cloudflare 现状（不做 Docker/NAS 迁移），附件保�
   全部 200、双 cron 在、websiteConfig 正常、未登录 webdav 接口业务码 401、
   远程 D1 已确认 storage_backend/storage_path 列存在。未配置真实 WebDAV，
   真实写入需 Jeremy 填配置后用测试连接 + 发一封带附件邮件验收。
+
+## OAuth 调整：去除 LinuxDo / GitHub 登录（2026-12-23）
+
+Jeremy 决定去除 LinuxDo 与 GitHub 登录（Apple 登录评估后决定不做），保留 Google。
+
+- 登录页：OAuth 入口只剩 Google（未启用时不显示）；授权跳转与回调处理
+  删除 linuxdo/github 分支，旧 state=linuxdo/github 回调不再处理。
+- 邮箱设置 → 安全登录：OAuth 配置项只剩 Google。
+- 后端：`POST /oauth/linuxDo/login`、`POST /oauth/github/login` 路由与
+  对应 service 方法删除（访问返回 404）；`websiteConfig` 与
+  `setting/query` 不再下发 linuxdo/github 配置，`setting/set` 剥离
+  相关字段防整包回写。forkDB 清空已存 linuxdo/github Client ID/Secret
+  并置开关为禁用（SETTING_VERSION 310；setting 表列保留不删，避免迁移风险）。
+- 已绑定 LinuxDo/GitHub 的用户：oauth 绑定记录保留，用户列表仍显示历史
+  平台标签；账号密码登录不受影响，仅不能再用 LinuxDo/GitHub 快捷登录。
+- Google 登录保留原逻辑（当前未启用，接口返回未启用提示）。
+- 验证（2026-12-23 已部署，Worker Version `46ba0770`）：9 个 mail.* 入口
+  /login 全部 200、双 cron 在；websiteConfig 只含 googleClientId/
+  googleSwitch；linuxDo/github 登录接口 404；google 接口返回未启用。

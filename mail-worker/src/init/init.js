@@ -372,6 +372,12 @@ const dbInit = {
 			`ALTER TABLE attachments ADD COLUMN storage_backend TEXT NOT NULL DEFAULT '';`,
 			`ALTER TABLE attachments ADD COLUMN storage_path TEXT NOT NULL DEFAULT '';`,
 			`CREATE TABLE IF NOT EXISTS fork_setting (key TEXT PRIMARY KEY, value TEXT NOT NULL DEFAULT '');`,
+			// OAuth 调整（2026-12-23）：LinuxDo/GitHub 登录移除，清空已存密钥并禁用
+			// （列保留不删，避免迁移风险；已绑定用户账号密码登录不受影响）
+			`UPDATE setting SET linuxdo_client_id='', linuxdo_client_secret='', linuxdo_switch=1,
+				github_client_id='', github_client_secret='', github_switch=1
+				WHERE linuxdo_client_id<>'' OR linuxdo_client_secret<>'' OR linuxdo_switch<>1
+				OR github_client_id<>'' OR github_client_secret<>'' OR github_switch<>1;`,
 		]) {
 			try {
 				await c.env.db.prepare(ddl).run();
