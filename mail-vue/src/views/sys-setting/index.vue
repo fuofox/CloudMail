@@ -314,6 +314,26 @@
                   </div>
                 </div>
               </div>
+              <div class="setting-item">
+                <div>
+                  <span>{{ $t('webdavConfiguration') }}</span>
+                </div>
+                <div class="r2domain">
+                  <el-button class="opt-button" size="small" type="primary" @click="openWebdav">
+                    <Icon icon="lucide:settings" width="16" height="16"/>
+                  </el-button>
+                </div>
+              </div>
+              <div class="setting-item">
+                <div>
+                  <span>{{ $t('attStorageType') }}</span>
+                </div>
+                <div class="r2domain">
+                  <div class="storage-type">
+                    <el-tag>{{ setting.attStorageType || setting.storageType }}</el-tag>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
 
@@ -913,6 +933,49 @@ Authorization: &lt;secret&gt;</pre>
           </div>
         </form>
       </el-dialog>
+      <el-dialog v-model="webdavShow" :title="t('webdavConfiguration')" width="420">
+        <form @submit.prevent>
+          <div style="margin-bottom:12px;color:var(--el-text-color-secondary);font-size:13px">{{ t('webdavDesc') }}</div>
+          <div class="force-path-style" style="margin-bottom:10px">
+            <div class="force-path-style-left"><span>{{ t('webdavEnabled') }}</span></div>
+            <el-switch :active-value="1" :inactive-value="0" v-model="webdav.enabled"/>
+          </div>
+          <div class="force-path-style" style="margin-bottom:10px">
+            <div class="force-path-style-left"><span>{{ t('webdavBackend') }}</span></div>
+            <el-select v-model="webdav.backend" style="width:190px">
+              <el-option value="default" :label="t('webdavBackendDefault')"/>
+              <el-option value="webdav" label="WebDAV"/>
+            </el-select>
+          </div>
+          <el-input class="dialog-input" type="text" :placeholder="t('webdavUrl') + ' https://dav.example.com/remote.php/dav/files/user'" v-model="webdav.url"/>
+          <el-input class="dialog-input" type="text" :placeholder="t('webdavUsername')" v-model="webdav.username"/>
+          <el-input class="dialog-input" type="password" show-password
+                    :placeholder="webdav.passwordMask || t('webdavPassword')" v-model="webdav.password"/>
+          <el-input class="dialog-input" type="text" :placeholder="t('webdavRoot')" v-model="webdav.root"/>
+          <div class="force-path-style" style="margin-bottom:6px">
+            <div class="force-path-style-left">
+              <span>{{ t('webdavAllowPrivate') }}</span>
+              <el-tooltip effect="dark" :content="t('webdavAllowPrivateWarn')">
+                <Icon class="warning" icon="fe:warning" width="18" height="18"/>
+              </el-tooltip>
+            </div>
+            <el-switch :active-value="1" :inactive-value="0" v-model="webdav.allowPrivate"/>
+          </div>
+          <div v-if="webdav.allowPrivate === 1" style="margin-bottom:10px;color:var(--el-color-warning);font-size:12px">
+            {{ t('webdavAllowPrivateWarn') }}
+          </div>
+          <div style="margin-bottom:12px;color:var(--el-text-color-secondary);font-size:12px">{{ t('webdavLimitNote') }}</div>
+          <div v-if="webdavSteps.length" style="margin-bottom:12px;font-size:13px">
+            <div v-for="(s, i) in webdavSteps" :key="i" :style="{color: s.ok ? 'var(--el-color-success)' : 'var(--el-color-danger)'}">
+              {{ s.ok ? '✓' : '✗' }} {{ s.step }}：{{ s.message }}
+            </div>
+          </div>
+          <div class="s3-button">
+            <el-button :loading="webdavTesting" @click="testWebdav">{{ t('webdavTest') }}</el-button>
+            <el-button type="primary" :loading="webdavSaving" @click="saveWebdav">{{ t('save') }}</el-button>
+          </div>
+        </form>
+      </el-dialog>
       <el-dialog v-model="emailPrefixShow" :title="t('emailPrefix')"  @closed="resetEmailPrefix"  >
         <div class="email-prefix">
           <div>{{ t('atLeast') }}</div>
@@ -1040,7 +1103,7 @@ import {hasPerm} from "@/perm/perm.js";
 import UserList from "@/views/user/index.vue";
 import RoleList from "@/views/role/index.vue";
 import RegKeyList from "@/views/reg-key/index.vue";
-import {deleteBackground, setBackground, setBlackList, settingQuery, settingSet, tgStatus, tgDetectChatId, tgTest, tgBroadcast, tgInstallWebhook, tgUninstallWebhook, imapGateway as imapGatewayQuery} from "@/request/setting.js";
+import {deleteBackground, setBackground, setBlackList, settingQuery, settingSet, tgStatus, tgDetectChatId, tgTest, tgBroadcast, tgInstallWebhook, tgUninstallWebhook, imapGateway as imapGatewayQuery, webdavQuery, webdavSave, webdavTest} from "@/request/setting.js";
 import {useSettingStore} from "@/store/setting.js";
 import {useUiStore} from "@/store/ui.js";
 import {useUserStore} from "@/store/user.js";
@@ -1094,7 +1157,7 @@ const settingSearchIndex = [
   {group: 'appearance', keys: ['customization','websiteTitle','themeStyle','loginBoxOpacity','loginBackground']},
   {group: 'mail', keys: ['receiveEmail','autoRefresh','sendEmail','noRecipientTitle','sendProviders','aggregation','resendToken','cloudflareEmailSending','blackList','autoClean','recycleBin','recycleDays','imapGatewaySetting','imapGatewayDomain','thirdPartyClient']},
   {group: 'push', keys: ['emailPush','tgBot','otherEmail','webhook','forwardingRules']},
-  {group: 'oss', keys: ['oss','s3Configuration','storageType']},
+  {group: 'oss', keys: ['oss','s3Configuration','storageType','webdavConfiguration','attStorageType']},
   {group: 'security', keys: ['securityLogin','turnstileSetting','signUpVerification','loginVerification','addEmailVerification','codeRecognition','oauthLogin']},
   {group: 'users', keys: ['allUsers']},
   {group: 'permissions', keys: ['permissions']},
@@ -1105,7 +1168,7 @@ let searchHighlightTimer = null
 function onSettingSearch(value) {
   const q = (value || '').trim().toLowerCase()
   if (!q) return
-  const extra = {token: 'mail', resend: 'mail', plunk: 'mail', ahasend: 'mail', '发信渠道': 'mail', '聚合': 'mail', '主题': 'appearance', theme: 'appearance', oauth: 'security', turnstile: 'security', ai: 'security', s3: 'oss', r2: 'oss', telegram: 'push', tg: 'push', '用户': 'users', user: 'users', '权限': 'permissions', role: 'permissions', '注册密钥': 'regkey', '密钥': 'regkey', invite: 'regkey', imap: 'mail', smtp: 'mail', '网关': 'mail', gateway: 'mail'}
+  const extra = {token: 'mail', resend: 'mail', plunk: 'mail', ahasend: 'mail', '发信渠道': 'mail', '聚合': 'mail', '主题': 'appearance', theme: 'appearance', oauth: 'security', turnstile: 'security', ai: 'security', s3: 'oss', r2: 'oss', webdav: 'oss', '附件存储': 'oss', telegram: 'push', tg: 'push', '用户': 'users', user: 'users', '权限': 'permissions', role: 'permissions', '注册密钥': 'regkey', '密钥': 'regkey', invite: 'regkey', imap: 'mail', smtp: 'mail', '网关': 'mail', gateway: 'mail'}
   let group = extra[q]
   if (!group) {
     for (const entry of settingSearchIndex) {
@@ -1212,6 +1275,48 @@ const loginVerifyCount = ref(1)
 let addVerifyCount = ref(1)
 let backup = '{}'
 const addS3Show = ref(false)
+const webdavShow = ref(false)
+const webdavSaving = ref(false)
+const webdavTesting = ref(false)
+const webdavSteps = ref([])
+const webdav = reactive({
+  enabled: 0, backend: 'default', url: '', username: '', password: '',
+  passwordMask: '', root: 'cloud-mail-attachments', allowPrivate: 0
+})
+
+function openWebdav() {
+  webdavSteps.value = []
+  webdavQuery().then(data => {
+    Object.assign(webdav, data, {password: ''})
+    webdavShow.value = true
+  }).catch(() => {})
+}
+
+function webdavForm() {
+  return {
+    enabled: webdav.enabled, backend: webdav.backend, url: webdav.url,
+    username: webdav.username, password: webdav.password,
+    root: webdav.root, allowPrivate: webdav.allowPrivate
+  }
+}
+
+function testWebdav() {
+  webdavTesting.value = true
+  webdavTest(webdavForm()).then(data => {
+    webdavSteps.value = data.steps || []
+    ElMessage({message: data.ok ? t('webdavTestOk') : t('webdavTestFail'),
+      type: data.ok ? 'success' : 'warning', plain: true})
+  }).catch(() => {}).finally(() => { webdavTesting.value = false })
+}
+
+function saveWebdav() {
+  webdavSaving.value = true
+  webdavSave(webdavForm()).then(data => {
+    Object.assign(webdav, data, {password: ''})
+    ElMessage({message: t('webdavSaved'), type: 'success', plain: true})
+    getSettings()
+  }).catch(() => {}).finally(() => { webdavSaving.value = false })
+}
 const addVerifyCountShow = ref(false)
 const regVerifyCountShow = ref(false)
 const loginVerifyCountShow = ref(false)

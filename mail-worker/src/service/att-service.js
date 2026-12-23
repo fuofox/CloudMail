@@ -2,6 +2,7 @@ import orm from '../entity/orm';
 import { att } from '../entity/att';
 import { and, eq, isNull, inArray, desc } from 'drizzle-orm';
 import r2Service from './r2-service';
+import webdavService, { WEBDAV_MAX_BYTES } from './webdav-service';
 import constant from '../const/constant';
 import fileUtils from '../utils/file-utils';
 import { attConst } from '../const/entity-const';
@@ -13,6 +14,51 @@ import proxyService from './proxy-service';
 import { ATT_CACHE_CONTROL, isDangerousAttType, isSafeInlineAtt } from '../utils/att-headers';
 
 const attService = {
+
+	// WebDAV 附件存储：启用并选中时新附件写 WebDAV（按域名/日期/邮件ID 组织），
+	// 失败或超限降级默认后端并在记录标记 webdav-fallback，避免丢附件。
+	async domainOfAccount(c, accountId) {
+		if (!accountId) return 'unknown';
+		try {
+			const row = await c.env.db.prepare(
+				`SELECT email FROM account WHERE account_id=?`).bind(accountId).first();
+			return String(row?.email || '').split('@')[1] || 'unknown';
+		} catch { return 'unknown'; }
+	},
+
+	toBytes(content) {
+		if (content instanceof Uint8Array) return content;
+		if (content instanceof ArrayBuffer) return new Uint8Array(content);
+		if (ArrayBuffer.isView(content)) return new Uint8Array(content.buffer, content.byteOffset, content.byteLength);
+		if (typeof content === 'string') return new TextEncoder().encode(content);
+		return null;
+	},
+
+	// 返回 {storageBackend, storagePath} 写入 attachments 记录
+	async putAttContent(c, meta, content, metadata) {
+		const bytes = this.toBytes(content);
+		const size = meta.size ?? bytes?.byteLength ?? 0;
+		if (await webdavService.active(c).catch(() => false)) {
+			if (bytes && size <= WEBDAV_MAX_BYTES) {
+				try {
+					const domain = await this.domainOfAccount(c, meta.accountId);
+					const path = await webdavService.putAtt(c,
+						{ domain, emailId: meta.emailId, key: meta.key, filename: meta.filename },
+						bytes, metadata?.contentType);
+					return { storageBackend: 'webdav', storagePath: path };
+				} catch (e) {
+					console.error('WebDAV 附件写入失败，降级默认后端：', e.message);
+					await r2Service.putObj(c, meta.key, content, metadata);
+					return { storageBackend: 'webdav-fallback', storagePath: '' };
+				}
+			}
+			console.warn(`附件超过 WebDAV 上限或内容不可转换，降级默认后端：${meta.filename} ${size}`);
+			await r2Service.putObj(c, meta.key, content, metadata);
+			return { storageBackend: 'webdav-fallback', storagePath: '' };
+		}
+		await r2Service.putObj(c, meta.key, content, metadata);
+		return { storageBackend: 'default', storagePath: '' };
+	},
 
 	async addAtt(c, attachments) {
 
@@ -33,11 +79,20 @@ const attService = {
 				metadate.contentDisposition = `attachment;filename=${attachment.filename}`
 			}
 
-			await r2Service.putObj(c, attachment.key, attachment.content, metadate);
+			const stored = await this.putAttContent(c, attachment, attachment.content, metadate);
+			attachment.storageBackend = stored.storageBackend;
+			attachment.storagePath = stored.storagePath;
 
 		}
 
-		await orm(c).insert(att).values(attachments).run();
+		// drizzle insert 只取表字段，content 等多余属性忽略
+		await orm(c).insert(att).values(attachments.map(a => ({
+			userId: a.userId, emailId: a.emailId, accountId: a.accountId, key: a.key,
+			filename: a.filename, mimeType: a.mimeType, size: a.size,
+			disposition: a.disposition, related: a.related, contentId: a.contentId,
+			encoding: a.encoding, type: a.type ?? 0,
+			storageBackend: a.storageBackend || 'default', storagePath: a.storagePath || '',
+		}))).run();
 	},
 
 	list(c, params, userId) {
@@ -149,7 +204,7 @@ const attService = {
 			image.mimeType = dbImage.mimeType;
 			image.contentType = dbImage.mimeType;
 
-			const obj = await r2Service.getObj(c, image.key);
+			const obj = await r2Service.getObj(c, image.key, dbImage);
 			if (!obj) {
 				return;
 			}
@@ -178,14 +233,17 @@ const attService = {
 			attDataList.push(attData);
 		}
 
-		await orm(c).insert(att).values(attDataList).run();
-
-		for (let att of attList) {
-			await r2Service.putObj(c, att.key, att.buff, {
-				contentType: att.type,
-				contentDisposition: `attachment;filename=${att.filename}`
-			});
+		for (let i = 0; i < attList.length; i++) {
+			const stored = await this.putAttContent(c,
+				{ ...attDataList[i], size: attList[i].buff.length }, attList[i].buff, {
+					contentType: attList[i].type,
+					contentDisposition: `attachment;filename=${attList[i].filename}`
+				});
+			attDataList[i].storageBackend = stored.storageBackend;
+			attDataList[i].storagePath = stored.storagePath;
 		}
+
+		await orm(c).insert(att).values(attDataList).run();
 
 	},
 
@@ -197,17 +255,24 @@ const attService = {
 			attData.accountId = accountId;
 			attData.type = attConst.type.EMBED;
 			if (!attData.buff) {
+				// 复用已有对象（站内图片转 cid）：继承原记录后端/路径
+				const exist = await r2Service.attBackendByKey(c, attData.key).catch(() => null);
+				attData.storageBackend = exist ? 'webdav' : 'default';
+				attData.storagePath = exist?.storage_path || '';
 				continue;
 			}
-			await r2Service.putObj(c, attData.key, attData.buff, {
-				contentType: isDangerousAttType(attData.mimeType)
-					? 'application/octet-stream'
-					: attData.mimeType,
-				cacheControl: ATT_CACHE_CONTROL,
-				contentDisposition: isSafeInlineAtt(attData.mimeType)
-					? `inline;filename=${attData.filename}`
-					: `attachment;filename=${attData.filename}`
-			});
+			const stored = await this.putAttContent(c,
+				{ ...attData, size: attData.size ?? attData.buff.byteLength }, attData.buff, {
+					contentType: isDangerousAttType(attData.mimeType)
+						? 'application/octet-stream'
+						: attData.mimeType,
+					cacheControl: ATT_CACHE_CONTROL,
+					contentDisposition: isSafeInlineAtt(attData.mimeType)
+						? `inline;filename=${attData.filename}`
+						: `attachment;filename=${attData.filename}`
+				});
+			attData.storageBackend = stored.storageBackend;
+			attData.storagePath = stored.storagePath;
 			delete attData.buff;
 		}
 
@@ -241,7 +306,7 @@ const attService = {
 			sqlList.push(
 
 				c.env.db.prepare(
-					`SELECT a.key, a.att_id
+					`SELECT a.key, a.att_id, a.storage_backend, a.storage_path
 						FROM attachments a
 							   JOIN (SELECT key
 									 FROM attachments
@@ -258,13 +323,24 @@ const attService = {
 
 		const attListResult = await c.env.db.batch(sqlList);
 
-		const delKeyList = attListResult.flatMap(r => r.results ? r.results.map(row => row.key) : []);
+		const delRows = attListResult.flatMap(r => r.results || []);
+		const delKeyList = delRows.filter(r => r.storage_backend !== 'webdav').map(r => r.key);
+		const delWebdavPaths = delRows
+			.filter(r => r.storage_backend === 'webdav' && r.storage_path)
+			.map(r => r.storage_path);
 
 		if (delKeyList.length > 0) {
 			try {
 				await this.batchDelete(c, delKeyList);
 			} catch (e) {
 				console.error('删除附件文件失败：', e);
+			}
+		}
+		for (const path of delWebdavPaths) {
+			try {
+				await webdavService.deleteAtt(c, path);
+			} catch (e) {
+				console.error('删除 WebDAV 附件失败：', e.message);
 			}
 		}
 

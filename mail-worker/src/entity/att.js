@@ -20,5 +20,10 @@ export const  att = sqliteTable('attachments', {
 	// AI/借鉴第二批：附件文本提取缓存
 	extractedText: text('extracted_text'),
 	extractedAt: text('extracted_at'),
+	// WebDAV 附件存储：storage_backend 空/default=默认后端(R2/S3/KV)，
+	// webdav=WebDAV，webdav-fallback=原拟 WebDAV 失败降级默认后端；
+	// storage_path 为 WebDAV 相对路径（默认后端为空，用 key）。
+	storageBackend: text('storage_backend').default('').notNull(),
+	storagePath: text('storage_path').default('').notNull(),
 });
 

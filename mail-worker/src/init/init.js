@@ -368,6 +368,10 @@ const dbInit = {
 			// AI/借鉴第二批：附件提取缓存列（setting 表 100 列触顶，临时邮箱设置存 fork_setting）
 			`ALTER TABLE attachments ADD COLUMN extracted_text TEXT;`,
 			`ALTER TABLE attachments ADD COLUMN extracted_at TEXT;`,
+			// WebDAV 附件存储：记录后端与 WebDAV 路径（配置存 fork_setting，不加 setting 列）
+			`ALTER TABLE attachments ADD COLUMN storage_backend TEXT NOT NULL DEFAULT '';`,
+			`ALTER TABLE attachments ADD COLUMN storage_path TEXT NOT NULL DEFAULT '';`,
+			`CREATE TABLE IF NOT EXISTS fork_setting (key TEXT PRIMARY KEY, value TEXT NOT NULL DEFAULT '');`,
 		]) {
 			try {
 				await c.env.db.prepare(ddl).run();

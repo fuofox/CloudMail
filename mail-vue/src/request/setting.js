@@ -34,6 +34,11 @@ export function tgUninstallWebhook() { return http.post('/setting/tgUninstallWeb
 // 批次 A：管理员网关状态（含心跳密钥，生成 install.sh 命令用）
 export function imapGateway() { return http.get('/setting/imapGateway') }
 
+// WebDAV 附件存储
+export function webdavQuery() { return http.get('/setting/webdav') }
+export function webdavSave(params) { return http.put('/setting/webdavSave', params) }
+export function webdavTest(params) { return http.post('/setting/webdavTest', params) }
+
 // 批次 C：发信渠道聚合（Resend/Plunk/AhaSend）
 export function providersQuery() { return http.get('/setting/providers') }
 export function providersSave(params) { return http.put('/setting/providerSave', params) }

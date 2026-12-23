@@ -33,6 +33,21 @@ app.get('/setting/imapGateway', async (c) => {
 	return c.json(result.ok(await settingService.imapGatewayAdmin(c)));
 });
 
+// WebDAV 附件存储配置（密码加密入库只回掩码；security.js 走 setting 权限）
+import webdavService from '../service/webdav-service';
+
+app.get('/setting/webdav', async (c) => {
+	return c.json(result.ok(await webdavService.adminView(c)));
+});
+
+app.put('/setting/webdavSave', async (c) => {
+	return c.json(result.ok(await webdavService.save(c, await c.req.json())));
+});
+
+app.post('/setting/webdavTest', async (c) => {
+	return c.json(result.ok(await webdavService.test(c, await c.req.json().catch(() => ({})))));
+});
+
 app.put('/setting/setBlacklist', async (c) => {
 	const setting = await settingService.setBlacklist(c, await c.req.json());
 	return c.json(result.ok(setting));

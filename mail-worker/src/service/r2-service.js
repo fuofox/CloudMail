@@ -1,8 +1,12 @@
 import s3Service from './s3-service';
 import settingService from './setting-service';
 import kvObjService from './kv-obj-service';
-import { publicFileHeaders } from '../utils/att-headers';
+import webdavService from './webdav-service';
+import { publicFileHeaders, isDangerousAttType, isSafeInlineAtt } from '../utils/att-headers';
 
+// 对象存储路由：默认后端为 S3（已配置时）/ R2 / KV（原有逻辑不变）；
+// WebDAV 仅用于附件（attachments.storage_backend='webdav' 的记录），
+// 按记录走对应后端，旧附件与背景图等非附件对象不受影响。
 const r2Service = {
 
 	async storageType(c) {
@@ -19,6 +23,12 @@ const r2Service = {
 		}
 
 		return 'KV';
+	},
+
+	// 附件实际后端展示：WebDAV 启用并选中时新附件走 WebDAV，否则默认后端
+	async attStorageType(c) {
+		if (await webdavService.active(c).catch(() => false)) return 'WebDAV';
+		return this.storageType(c);
 	},
 
 	async putObj(c, key, content, metadata) {
@@ -41,7 +51,32 @@ const r2Service = {
 
 	},
 
-	async getObj(c, key) {
+	// 按 key 查附件记录的存储后端（同 key 内容哈希相同，任一 WebDAV 记录可读）
+	async attBackendByKey(c, key) {
+		try {
+			return await c.env.db.prepare(
+				`SELECT storage_backend, storage_path FROM attachments
+				 WHERE key=? AND storage_backend='webdav' AND storage_path<>''
+				 ORDER BY att_id DESC LIMIT 1`
+			).bind(key).first();
+		} catch { return null; }
+	},
+
+	async getObj(c, key, attRow) {
+		// attRow 可为 attachments 行（snake_case）或 {storageBackend, storagePath}
+		const backend = attRow?.storage_backend ?? attRow?.storageBackend;
+		const path = attRow?.storage_path ?? attRow?.storagePath;
+		if (backend === 'webdav' && path) {
+			const resp = await webdavService.getAtt(c, path);
+			return resp ? await resp.arrayBuffer() : null;
+		}
+		if (!attRow) {
+			const row = await this.attBackendByKey(c, key);
+			if (row) {
+				const resp = await webdavService.getAtt(c, row.storage_path);
+				if (resp) return await resp.arrayBuffer();
+			}
+		}
 		const storageType = await this.storageType(c);
 
 		if (storageType === 'KV') {
@@ -59,10 +94,31 @@ const r2Service = {
 
 	/**
 	 * Always returns a Response (or null if missing) so HTTP handlers
-	 * can serve KV / R2 / S3 the same way.
+	 * can serve KV / R2 / S3 / WebDAV the same way.
 	 */
 	async toObjResp(c, key) {
 		try {
+			const row = await this.attBackendByKey(c, key);
+			if (row) {
+				const resp = await webdavService.getAtt(c, row.storage_path);
+				if (resp) {
+					// 附件元信息取记录，避免 WebDAV 服务端回的 content-type 不可信
+					const attRow = await c.env.db.prepare(
+						`SELECT filename, mime_type, content_id FROM attachments
+						 WHERE key=? AND storage_backend='webdav' ORDER BY att_id DESC LIMIT 1`
+					).bind(key).first().catch(() => null);
+					const mime = attRow?.mime_type;
+					return new Response(resp.body, {
+						headers: publicFileHeaders({
+							contentType: isDangerousAttType(mime) ? 'application/octet-stream' : mime,
+							contentDisposition: attRow?.content_id && isSafeInlineAtt(mime)
+								? `inline;filename=${attRow.filename}`
+								: `attachment;filename=${attRow?.filename || 'attachment'}`
+						})
+					});
+				}
+				// WebDAV 读不到再试默认后端（降级副本/迁移期）
+			}
 			const storageType = await this.storageType(c);
 
 			if (storageType === 'KV') {

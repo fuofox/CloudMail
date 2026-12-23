@@ -180,6 +180,7 @@ const settingService = {
 		settingRow.loginVerifyOpen = loginVerifyOpen
 
 		settingRow.storageType = await r2Service.storageType(c);
+		settingRow.attStorageType = await r2Service.attStorageType(c).catch(() => settingRow.storageType);
 
 		return settingRow;
 	},

@@ -85,7 +85,7 @@ const attTextService = {
 		if (!isText && !isPdf && !isImage) {
 			throw new BizError('暂不支持该类型附件提取（支持 txt/md/csv/json/log 等文本、PDF、图片 OCR）', 400);
 		}
-		const obj = await r2Service.getObj(c, row.key);
+		const obj = await r2Service.getObj(c, row.key, row);
 		if (!obj) throw new BizError('附件文件不存在（可能已被清理）', 404);
 		const buf = obj instanceof ArrayBuffer ? obj : await obj.arrayBuffer();
 		if (buf.byteLength > MAX_BYTES) throw new BizError(`附件超过 ${MAX_BYTES / 1048576}MB 提取上限`, 400);

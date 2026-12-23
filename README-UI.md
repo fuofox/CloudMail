@@ -789,3 +789,42 @@ hover tooltip；跨文件夹来源（全部邮件/搜索/星标/标签）移动�
 9 个 mail.* 入口全部 200、双 cron 在、未登录接口 401、websiteConfig 正常；
 管理员 API 登录返回 403（未重试凭据），动作接口沿用既有归属校验实现，
 未在 Jeremy 浏览器实测视觉与点击。
+
+## WebDAV 附件存储后端（2026-12-23）
+
+Jeremy 决定保持 Cloudflare 现状（不做 Docker/NAS 迁移），附件保存新增 WebDAV
+后端，与现有 R2/S3/KV 默认后端并列可选。**默认关闭、未配置零影响**，旧附件
+不受影响；Jeremy 自行在邮箱设置填 WebDAV 地址/账号（坚果云用应用密码）。
+
+- 配置：邮箱设置 → 对象存储 →「WebDAV 附件存储」：启用开关、附件后端选择
+  （默认 R2/S3/KV / WebDAV）、服务器 URL、用户名、密码、根目录路径、
+  允许内网地址开关（默认关）、测试连接（PROPFIND → MKCOL 根目录 →
+  PUT 临时文件 → DELETE，逐步显示结果，可先测后存）。对象存储卡新增
+  「附件存储后端」展示当前实际后端。
+- 存储：配置存 `fork_setting` 键值表（setting 表 100 列触顶，不再加列）；
+  密码 AES-GCM 加密入库（jwt_secret 派生），接口只回掩码、不进日志，
+  jwt_secret 变更后需重新填写。`attachments` 新增
+  `storage_backend`/`storage_path` 列（forkDB 幂等迁移，SETTING_VERSION 309，
+  部署前已备份 D1 到 `backups/d1-before-webdav-20261223.sql` 本地不提交）。
+- 写入：启用且选中 WebDAV 后，新附件（收信/发信/内嵌图）PUT 到 WebDAV，
+  路径 `<根目录>/<域名>/<yyyy>/<mm>/<dd>/<邮件ID>/<hash>-<文件名>` 防冲突；
+  写入失败或单附件超过约 95MB（Workers 请求体限制，不做分片）自动降级
+  默认后端并标记 `webdav-fallback`，不丢附件。
+- 读取/删除：下载/预览（/oss/*）、附件文本提取、内嵌图复用、物理删除
+  均按记录后端路由；WebDAV 删除逐个 DELETE，默认后端保持批量删除；
+  WebDAV 读不到时回退试默认后端。背景图等非附件对象仍走默认后端。
+- 兼容：标准 WebDAV Basic Auth + MKCOL/PROPFIND，Nextcloud/群晖/Alist/
+  坚果云均可（Nextcloud 填 `.../remote.php/dav/files/<用户>`，
+  群晖填 WebDAV Server 端口地址，Alist 填 `.../dav/<挂载路径>`）。
+- 安全：SSRF 防护拦截内网/保留/元数据地址与非 http(s) 协议，重定向只允许
+  同主机；NAS 内网 WebDAV 需显式开启「允许内网地址」（有警告文案）。
+  Workers 无法做 DNS 二次校验，域名指向内网无法完全防住，配置入口仅
+  管理员（setting:query/set 权限）。
+- 接口：`GET /setting/webdav`、`PUT /setting/webdavSave`、
+  `POST /setting/webdavTest`。模拟测试 `mail-worker/test/webdav-check.mjs`
+  （mock WebDAV 服务器）覆盖 SSRF、加密掩码、测试连接、路径组织、
+  PUT/GET/DELETE、密码留空不覆盖，全部通过。
+- 验证（2026-12-23 已部署，Worker Version `ba4ff4d5`）：9 个 mail.* 入口
+  全部 200、双 cron 在、websiteConfig 正常、未登录 webdav 接口业务码 401、
+  远程 D1 已确认 storage_backend/storage_path 列存在。未配置真实 WebDAV，
+  真实写入需 Jeremy 填配置后用测试连接 + 发一封带附件邮件验收。
