@@ -292,20 +292,14 @@ onBeforeUnmount(() => {
 <style lang="scss" scoped>
 .email-search {
   position: absolute;
-  left: -1;
+  left: 50%;
   top: 50%;
-  transform: translateY(-50%);
+  transform: translate(-50%, -50%);
   z-index: 10;
-  width: min(450px, calc(100% - 20px));
+  width: min(600px, calc(100% - 280px));
   height: 36px;
   @media (max-width: 1080px) {
-    width: min(400px, calc(100% - 20px));
-  }
-}
-
-@media (min-width: 768px) {
-  .email-search.account-show {
-    left: 259px;
+    width: min(480px, calc(100% - 240px));
   }
 }
 

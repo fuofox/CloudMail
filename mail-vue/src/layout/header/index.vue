@@ -542,7 +542,7 @@ onBeforeUnmount(() => {
 
 .cm-top-contact-search {
   position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
-  z-index: 10; width: min(450px, calc(100% - 20px)); height: 36px;
+  z-index: 10; width: min(600px, calc(100% - 280px)); height: 36px;
   display: flex; align-items: center; gap: 8px; padding: 0 14px;
   border-radius: 999px; background: var(--el-fill-color-light); color: var(--el-text-color-secondary);
   input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--el-text-color-primary); font-family: inherit; font-size: 14px; }

@@ -294,35 +294,12 @@ function handleReset() {
   closeSearch()
 }
 
-function subjectAnchor() {
-  return document.querySelector('.email-row.all-email .email-subject')
-    || document.querySelector('.email-row.all-email .email-text-skeleton')
-}
-
 function alignSearch() {
   const el = searchRef.value
   if (!el) return
-  if (window.matchMedia('(max-width: 767px)').matches) {
-    el.style.left = ''
-    el.style.marginLeft = ''
-    el.style.width = ''
-    return
-  }
-
-  const anchor = subjectAnchor()
-  const header = el.offsetParent
-  if (!anchor || !header || typeof header.getBoundingClientRect !== 'function') return
-
-  const paddingLeft = parseFloat(getComputedStyle(anchor).paddingLeft) || 0
-  const skeletonOffset = anchor.classList.contains('email-text-skeleton') && window.innerWidth >= 1367 ? 5 : 0
-  const left = Math.round(
-    anchor.getBoundingClientRect().left + paddingLeft + skeletonOffset - header.getBoundingClientRect().left
-  ) - 5
-  const preferred = window.innerWidth <= 1080 ? 400 : 450
-  const width = Math.max(220, Math.min(preferred, header.clientWidth - left - 80))
-  el.style.marginLeft = '0'
-  el.style.left = `${left}px`
-  el.style.width = `${width}px`
+  el.style.left = ''
+  el.style.marginLeft = ''
+  el.style.width = ''
 }
 
 function scheduleAlign() {
@@ -369,20 +346,14 @@ onBeforeUnmount(() => {
 <style lang="scss" scoped>
 .all-email-search {
   position: absolute;
-  left: -1;
+  left: 50%;
   top: 50%;
-  transform: translateY(-50%);
+  transform: translate(-50%, -50%);
   z-index: 10;
-  width: min(450px, calc(100% - 20px));
+  width: min(600px, calc(100% - 280px));
   height: 36px;
   @media (max-width: 1080px) {
-    width: min(400px, calc(100% - 20px));
-  }
-}
-
-@media (min-width: 768px) {
-  .all-email-search.account-show {
-    left: 259px;
+    width: min(480px, calc(100% - 240px));
   }
 }
 
