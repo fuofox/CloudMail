@@ -67,7 +67,7 @@
                       <div>{{$t('tabThirdPartyBind')}}</div>
                       <div>
                         <template v-if="userStore.user.googleBind?.bound">
-                          <span>Google · {{ userStore.user.googleBind.email }}</span>
+                          <span class="cm-google-bound"><Icon icon="devicon:google" width="16" height="16"/> {{$t('googleBound')}} · {{ userStore.user.googleBind.email }}</span>
                           <el-button style="margin-left: 8px" @click="unbindGoogle">{{$t('unbindGoogle')}}</el-button>
                         </template>
                         <el-button v-else type="primary" @click="bindGoogle">{{$t('bindGoogle')}}</el-button>

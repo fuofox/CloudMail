@@ -93,7 +93,7 @@
           </el-table-column>
           <el-table-column :label="$t('tabThirdPartyBind')" min-width="170">
             <template #default="props">
-              <span v-if="props.row.googleBound">Google · {{ props.row.googleEmail }}</span>
+              <span v-if="props.row.googleBound" class="cm-google-bound"><Icon icon="devicon:google" width="16" height="16"/> {{ props.row.googleEmail }}</span>
               <span v-else style="opacity: .55">{{ $t('googleUnbound') }}</span>
             </template>
           </el-table-column>

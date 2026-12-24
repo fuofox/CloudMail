@@ -200,3 +200,5 @@
   .cm-reading .header-actions { gap: 11px; padding-inline: 12px; }
   .cm-sender-avatar { display: none; }
 }
+
+.cm-google-bound{display:inline-flex;align-items:center;gap:6px;vertical-align:middle}

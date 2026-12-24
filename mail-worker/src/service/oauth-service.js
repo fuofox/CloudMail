@@ -71,7 +71,7 @@ function assertSiteRedirectUri(c, redirectUri) {
 export function maskEmail(email) {
 	const [name, domain] = String(email || '').split('@');
 	if (!domain) return '';
-	return `${name.slice(0, 1)}***@${domain}`;
+	return `${name.slice(0, 3)}***@${domain}`;
 }
 
 const oauthService = {
