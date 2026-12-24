@@ -1,0 +1,16 @@
+name: Security regression checks
+on:
+  pull_request:
+    paths: ['mail-worker/**', '.github/workflows/security-regression.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  offline-regression:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node --test mail-worker/test/security-regression.test.mjs

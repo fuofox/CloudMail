@@ -2,7 +2,7 @@ import orm from '../entity/orm';
 import imapPassword from '../entity/imap-password';
 import account from '../entity/account';
 import user from '../entity/user';
-import { and, eq, isNull, count } from 'drizzle-orm';
+import { and, eq, isNull, count, sql } from 'drizzle-orm';
 import BizError from '../error/biz-error';
 import { t } from '../i18n/i18n';
 import dayjs from 'dayjs';
@@ -187,7 +187,8 @@ const imapPasswordService = {
 	// 重新生成：旧密码立即作废，保留记录与备注；可同时改有效期（传 expireDays 时）
 	async reset(c, userId, id, params) {
 		const row = await this.ownedRow(c, userId, id);
-		const patch = { status: 0, resetTime: nowUtc() };
+		const patch = { status: 0, resetTime: nowUtc(),
+			credentialVersion: sql`${imapPassword.credentialVersion} + 1` };
 		if (params && params.expireDays !== undefined) {
 			patch.expireTime = expireTimeFromDays(normalizeExpireDays(params.expireDays));
 		}
@@ -211,7 +212,8 @@ const imapPasswordService = {
 	async setStatus(c, userId, id, status) {
 		const target = Number(status) === 1 ? 1 : 0;
 		const row = await this.ownedRow(c, userId, id);
-		await orm(c).update(imapPassword).set({ status: target })
+		await orm(c).update(imapPassword).set({ status: target,
+			credentialVersion: sql`${imapPassword.credentialVersion} + 1` })
 			.where(eq(imapPassword.imapPasswordId, row.imapPasswordId));
 	},
 
@@ -266,6 +268,7 @@ const imapPasswordService = {
 					accountId: accRow.accountId,
 					email: accRow.email,
 					imapPasswordId: row.imapPasswordId,
+					credentialVersion: row.credentialVersion,
 				};
 			}
 		}

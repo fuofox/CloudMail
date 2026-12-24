@@ -18,7 +18,7 @@ const dbInit = {
 			user: ['avatar_key'],
 			attachments: ['extracted_text', 'extracted_at', 'storage_backend', 'storage_path'],
 			notify_bind: ['token_fingerprint', 'chat_confirmed', 'chat_confirmed_at'],
-			imap_password: ['expire_time'],
+			imap_password: ['expire_time', 'credential_version'],
 		};
 		const expectedTables = ['mail_folder', 'mail_tag', 'email_tag', 'mail_rule', 'contact',
 			'temp_mailbox', 'fork_setting', 'imap_password', 'notify_bind', 'mcp_api_key',
@@ -265,6 +265,7 @@ const dbInit = {
 					account_id INTEGER NOT NULL,
 					name TEXT NOT NULL DEFAULT '',
 					hash TEXT NOT NULL,
+					credential_version INTEGER NOT NULL DEFAULT 1,
 					status INTEGER NOT NULL DEFAULT 0,
 					expire_time TEXT,
 					last_used TEXT,
@@ -279,6 +280,7 @@ const dbInit = {
 			console.warn(`sql skip:${e.message}`);
 		}
 		for (const ddl of [
+			`ALTER TABLE imap_password ADD COLUMN credential_version INTEGER NOT NULL DEFAULT 1;`,
 			`ALTER TABLE imap_password ADD COLUMN expire_time TEXT;`,
 			`ALTER TABLE setting ADD COLUMN imap_gateway_domain TEXT NOT NULL DEFAULT '';`,
 			`ALTER TABLE setting ADD COLUMN imap_hb_key TEXT NOT NULL DEFAULT '';`,
