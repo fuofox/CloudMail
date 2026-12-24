@@ -445,20 +445,6 @@
                 </div>
               </div>
               <div class="setting-item">
-                <div><span>{{ $t('tempMailSetting') }}</span></div>
-                <div>
-                  <el-switch @change="changeField('tempMailEnabled', $event)" :before-change="beforeChange" :active-value="1" :inactive-value="0"
-                             v-model="setting.tempMailEnabled"/>
-                </div>
-              </div>
-              <div class="setting-item">
-                <div><span>{{ $t('tempMailMaxSetting') }}</span></div>
-                <div>
-                  <el-input-number v-model="setting.tempMailMax" :min="1" :max="100" size="small"
-                                   @change="changeField('tempMailMax', $event)"/>
-                </div>
-              </div>
-              <div class="setting-item">
                 <div><span>{{ $t('codeRecognitionRules') }}</span></div>
                 <div class="forward">
                   <el-button class="opt-button" size="small" type="primary" @click="openAiCodeFilter">

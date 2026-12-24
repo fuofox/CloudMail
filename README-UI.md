@@ -1163,3 +1163,41 @@ TG webhook 无 secret 403。未做登录态实测（不冒用管理员密码）�
 - 旧 group 深链重定向：mail->basic、push/oss->pushstorage、permissions->security；设置搜索关键词同步（邮件设置/推送/存储/权限等跳转新位置）。
 - 权限简化为「管理 / 用户」两档：forkDB 一次性迁移（SETTING_VERSION 315，fork_setting 标记防重跑；部署前 D1 备份 backups/d1-before-settings-restructure-20261224.sql 本地不提交）。普通用户/原默认角色改名「用户」并保持注册默认；新建「管理」补齐全部权限；其余自定义角色含管理类权限者用户/注册密钥改挂管理、否则改挂用户后删除，不丢权限。env.admin 保持全权；后端精确匹配权限校验不变。角色新增/删除接口与前端入口关闭，管理不能设为注册默认。
 - 验证：前端构建成功，部署 Worker Version ae7f3a65，9 个 mail.* 入口全 200，双 cron 在；迁移逻辑本地 sqlite 模拟（自定义角色映射）通过。生产迁移由管理员下一次已鉴权请求触发（C9 设计）。
+
+## 默认邮箱显示 + 删除账户/临时邮箱移除（2026-12-24，Jeremy 批准）
+
+部署前已备份 D1 到 `backups/d1-before-default-email-delete-temp-20261224.sql`（本地不提交）；
+SETTING_VERSION 316。验证：构建成功，Worker Version `302b8b32`，9 个 mail.* 入口与
+/login 全部 200、双 cron（每小时 + 每 5 分钟）在；未登录 temp-mail 四接口与
+/my/delete 均业务码 401，websiteConfig 已无 tempMailEnabled 字段；远程 D1 确认
+my:delete 权限行与「个人设置」父节点已清理（0/0，forkDB 幂等迁移同 SQL 已先行执行，
+下一次已鉴权请求触发完整迁移时重复执行无副作用），temp_mailbox 现有 0 行。
+模拟测试 security-check/security-check3/webdav-check 全过；security-check2
+（附件签名断言）与 providers-check（掩码断言）在改动前 HEAD 上同样失败，属既有问题，
+与本次无关。未做登录态实测（不冒用管理员密码），需 Jeremy 登录后确认三项界面。
+
+- **个人设置邮箱行显示默认邮箱**：账户与密码「邮箱」行改显示
+  `loginUserInfo.defaultAccount.email`（如 admin@tot.li），无默认回落主邮箱
+  （后端 defaultAccount 本就回落主账号）。用户列表设默认时乐观更新
+  `userStore.user.defaultAccount` + `refreshUserInfo()`，个人设置即时同步；
+  设置搜索「邮箱/email」指向账户与密码。
+- **删除账户入口移除**：个人设置二级导航与页面删除，`userDelete` 前端请求与
+  deleteUser/delAccount* 文案删除，设置搜索不再出现删除账户。后端
+  `DELETE /my/delete` 移出 my:delete 权限映射、改挂 security
+  envAdminOnlyRoutes，非 env.admin（普通用户/管理角色）一律 403，
+  userService.delete 同步纵深校验；my:delete 权限键经 forkDB 迁移从全部角色
+  收回并删除（含空父节点「个人设置」，新装种子同步移除）。超级管理员自删
+  保护保留（env.admin 调自删仍被「超级管理员账号不可删除」拦截）；管理员在
+  用户列表删他人（user:delete + C2 保护）不受影响。
+- **临时邮箱功能删除**：个人设置「我的临时邮箱」分组/卡片、邮箱设置
+  （安全登录）临时邮箱开关与每用户上限、命令面板（原本无此入口）、设置搜索
+  关键词、tempMail* 文案全删。后端 temp-mail API 路由与 service 删除，
+  security 白名单同步移除（登录后调用走默认拒绝 403，未登录 401）；
+  setting 的 tempMailEnabled/tempMailMax 字段全链路移除（白名单/高危/缓存/
+  setting/query/websiteConfig，旧客户端整包回传会被剥离，fork_setting 旧键
+  不再读取）。入站去掉临时邮箱分支：无正式账号（含 plus 主地址匹配不变）
+  一律按无人收件/拒收处理，正常收信与 plus 地址不受影响；cron 临时邮箱
+  过期清理移除（双 cron 本身不变）。数据表 temp_mailbox 保留不展示，
+  已有临时地址的历史邮件不受影响；B1 防抢占保留只读校验（temp-mail-guard），
+  已有临时地址在有效/保留期内仍不可被抢占注册为正式邮箱，过期且保留期
+  已过后放行。

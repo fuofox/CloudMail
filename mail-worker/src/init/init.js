@@ -4,7 +4,7 @@ import providerService from '../service/provider-service';
 const dbInit = {
 	// C9：迁移后校验期望表/列，缺失时显式报错并列出清单（不再静默 sql skip 后
 	// 在业务查询时才以 no such column 形式爆出）。清单只含生产已确认存在的列
-	// 与本批新增表；setting 表触顶列（如 temp_mail_max 存 fork_setting）不列入。
+	// 与本批新增表；setting 表触顶列（如 webhook_full_payload 存 fork_setting）不列入。
 	async verifySchema(c) {
 		const expected = {
 			email: ['folder', 'custom_folder_id', 'snooze_until', 'auth_spf', 'auth_dkim',
@@ -408,7 +408,7 @@ const dbInit = {
 			`ALTER TABLE email ADD COLUMN ai_summary TEXT;`,
 			`ALTER TABLE email ADD COLUMN ai_summary_time TEXT;`,
 			`ALTER TABLE setting ADD COLUMN ai_summary_enabled INTEGER NOT NULL DEFAULT 1;`,
-			// AI/借鉴第二批：附件提取缓存列（setting 表 100 列触顶，临时邮箱设置存 fork_setting）
+			// AI/借鉴第二批：附件提取缓存列（setting 表 100 列触顶，fork 设置存 fork_setting）
 			`ALTER TABLE attachments ADD COLUMN extracted_text TEXT;`,
 			`ALTER TABLE attachments ADD COLUMN extracted_at TEXT;`,
 			// WebDAV 附件存储：记录后端与 WebDAV 路径（配置存 fork_setting，不加 setting 列）
@@ -430,7 +430,7 @@ const dbInit = {
 				console.warn(`sql skip:${e.message}`);
 			}
 		}
-	// AI/借鉴第二批：临时邮箱表（纯新增、幂等；email 全局唯一含历史保留期防抢注）
+	// 临时邮箱表（功能已于 2026-12-24 删除，表保留不展示：B1 只读防抢占仍查此表，历史邮件不受影响）
 		try {
 			await c.env.db.batch([
 				c.env.db.prepare(`CREATE TABLE IF NOT EXISTS temp_mailbox (
@@ -546,6 +546,23 @@ const dbInit = {
 			]);
 		} catch (e) {
 			console.warn(`sql skip:${e.message}`);
+		}
+
+		// 删除账户入口移除（2026-12-24，Jeremy 批准）：my:delete 权限键全角色收回并删除，
+		// 自删接口仅 env.admin 可达（security envAdminOnlyRoutes）；用户列表删他人不受影响。
+		// 幂等：无此权限行时各 DELETE 影响 0 行。父节点「个人设置」无子项时一并清理。
+		try {
+			await c.env.db.batch([
+				c.env.db.prepare(`DELETE FROM role_perm WHERE perm_id IN (SELECT perm_id FROM perm WHERE perm_key = 'my:delete')`),
+				c.env.db.prepare(`DELETE FROM perm WHERE perm_key = 'my:delete'`),
+				c.env.db.prepare(`DELETE FROM role_perm WHERE perm_id IN (
+					SELECT perm_id FROM perm WHERE name = '个人设置' AND pid = 0
+					  AND NOT EXISTS (SELECT 1 FROM perm child WHERE child.pid = perm.perm_id))`),
+				c.env.db.prepare(`DELETE FROM perm WHERE name = '个人设置' AND pid = 0
+					AND NOT EXISTS (SELECT 1 FROM perm child WHERE child.pid = perm.perm_id)`),
+			]);
+		} catch (e) {
+			console.warn(`my:delete perm cleanup skip:${e.message}`);
 		}
 	},
 
@@ -997,8 +1014,6 @@ const dbInit = {
 					(1, '邮件', NULL, 0, 0, 0),
 					(2, '邮件删除', 'email:delete', 1, 2, 1),
 					(3, '邮件发送', 'email:send', 1, 2, 0),
-					(4, '个人设置', '', 0, 1, 2),
-					(5, '用户注销', 'my:delete', 4, 2, 0),
 					(6, '用户信息', NULL, 0, 1, 3),
 					(7, '用户查看', 'user:query', 6, 2, 0),
 					(8, '密码修改', 'user:set-pwd', 6, 2, 2),
@@ -1033,7 +1048,7 @@ const dbInit = {
 				c.env.db.prepare(`
 					WITH default_permissions(id, perm_id) AS (
 						VALUES (100, 2), (101, 21), (102, 22), (103, 23), (104, 24),
-						       (105, 4), (106, 5), (107, 1), (108, 3)
+						       (107, 1), (108, 3)
 					)
 					INSERT INTO role_perm (id, role_id, perm_id)
 					SELECT id, 1, perm_id FROM default_permissions

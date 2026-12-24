@@ -6,7 +6,6 @@ import { isStrongMasterSecret, assertStrongMasterSecret } from '../src/utils/mas
 import { encryptSecret, decryptSecret } from '../src/utils/secret-crypto.js';
 import reqUtils from '../src/utils/req-utils.js';
 import { validateWebhookOrigin } from '../src/service/notify-bind-service.js';
-import { isSensitivePrefix } from '../src/service/temp-mail-service.js';
 import { validateWebdavUrl, isPrivateHost } from '../src/service/webdav-service.js';
 import { validateOutboundWebhookUrl } from '../src/service/webhook-service.js';
 import { frameField, safeCode, safeVerifyLink, cleanFilename } from '../src/utils/agent-sanitizer.js';
@@ -70,14 +69,7 @@ assert.equal(validateWebhookOrigin(cWd, 'https://cloud-mail.acct.workers.dev'),
 assert.throws(() => validateWebhookOrigin(cWd, 'https://other.acct.workers.dev'));
 console.log('ok C8 tg origin');
 
-// C7 敏感前缀
-for (const p of ['postmaster', 'abuse', 'support', 'admin', 'admin-ops', 'support.team', 'noreply']) {
-	assert.equal(isSensitivePrefix(p), true, p);
-}
-for (const p of ['tmp-abc123', 'jeremy', 'hello2026', 'ad']) {
-	assert.equal(isSensitivePrefix(p), false, p);
-}
-console.log('ok C7 sensitive prefixes');
+// C7 敏感前缀：临时邮箱功能已删除（2026-12-24），相关校验随服务一并移除
 
 // D7 IP 分类 + HTTPS 默认
 for (const h of ['127.0.0.1', '10.0.0.5', '172.16.1.1', '192.168.1.1', '169.254.169.254',
@@ -147,7 +139,7 @@ console.log('ok D11 headers');
 	const apiFiles = ['account-api', 'all-email-api', 'analysis-api', 'contact-api', 'email-api',
 		'imap-api', 'login-api', 'mcp-api', 'my-api', 'notify-api', 'oauth-api', 'organize-api',
 		'provider-api', 'public-api', 'r2-api', 'reg-key-api', 'resend-api', 'role-api',
-		'setting-api', 'star-api', 'telegram-api', 'temp-mail-api', 'user-api'];
+		'setting-api', 'star-api', 'telegram-api', 'user-api'];
 	const missing = [];
 	for (const f of apiFiles) {
 		const src = readFileSync(new URL(`../src/api/${f}.js`, import.meta.url), 'utf8');

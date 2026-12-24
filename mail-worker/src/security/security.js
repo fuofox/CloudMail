@@ -62,7 +62,6 @@ const permRoutes = {
 	'account:add': [['POST', '/account/add']],
 	'account:query': [['GET', '/account/list']],
 	'account:delete': [['DELETE', '/account/delete']],
-	'my:delete': [['DELETE', '/my/delete']],
 	'role:add': [['POST', '/role/add']],
 	'role:set': [['PUT', '/role/set'], ['PUT', '/role/setDefault']],
 	'role:query': [['GET', '/role/list'], ['GET', '/role/tree']],
@@ -103,12 +102,10 @@ for (const [key, routes] of Object.entries(permRoutes)) {
 
 // 安全修复第3批 C7：需多权限键同时具备的接口。
 // 建/重置 IMAP 应用密码等于发放「可发信+可删信」的长期凭据，
-// 须同时持有 email:send 与 email:delete；临时邮箱开通/续期挂 account:add。
+// 须同时持有 email:send 与 email:delete。
 const multiPermRoutes = [
 	['POST', '/imap/password', ['email:send', 'email:delete']],
 	['POST', '/imap/password/reset/:id', ['email:send', 'email:delete']],
-	['POST', '/temp-mail/add', ['account:add']],
-	['PUT', '/temp-mail/renew', ['account:add']],
 	['PUT', '/imap/password/status/:id', ['email:send', 'email:delete']],
 ];
 // C11：/role/selectUse 只给能用到角色下拉的管理权限（用户/注册密钥），
@@ -117,6 +114,10 @@ const multiPermRoutes = [
 // （发信渠道 Key/webhook secret、WebDAV 改投、TG 广播/装卸 webhook、
 // 心跳密钥明文）。普通 setting:set 仍可改一般设置（白名单内）。
 const envAdminOnlyRoutes = [
+	// 删除账户（2026-12-24）：自删接口仅超级管理员 env.admin 可达，
+	// 普通用户/管理角色无此权限（my:delete 权限键已移除，见 init 迁移）；
+	// 管理员在用户列表删他人走 user:delete + C2 保护，不受影响。
+	['DELETE', '/my/delete'],
 	['PUT', '/setting/providerSave'], ['POST', '/setting/providerTest'],
 	['PUT', '/setting/webdavSave'], ['POST', '/setting/webdavTest'],
 	['POST', '/setting/tgTest'], ['POST', '/setting/tgDetectChatId'],
@@ -160,7 +161,6 @@ const personalRoutes = [
 	['POST', '/notify/cmd/install'], ['POST', '/notify/cmd/uninstall'],
 	['POST', '/notify/delete'],
 	['GET', '/star/list'], ['POST', '/star/add'], ['DELETE', '/star/cancel'],
-	['GET', '/temp-mail/list'], ['PUT', '/temp-mail/disable'],
 ];
 
 function matchRouteList(list, method, path) {
@@ -287,12 +287,13 @@ app.use('*', async (c, next) => {
 	const multiPerm = matchRouteList(multiPermRoutes, method, path);
 	const anyPerm = matchRouteList(anyPermRoutes, method, path);
 	const isPersonal = !!matchRouteList(personalRoutes, method, path);
-	if (!isOssRead && !needPerm && !multiPerm && !anyPerm && !isPersonal) {
+	const isEnvAdminRoute = !!matchRouteList(envAdminOnlyRoutes, method, path);
+	if (!isOssRead && !needPerm && !multiPerm && !anyPerm && !isPersonal && !isEnvAdminRoute) {
 		throw new BizError(t('unauthorized'), 403);
 	}
 	const isEnvAdmin = !!c.env.admin
 		&& String(authInfo.user.email || '').toLowerCase() === String(c.env.admin).toLowerCase();
-	if (matchRouteList(envAdminOnlyRoutes, method, path) && !isEnvAdmin) {
+	if (isEnvAdminRoute && !isEnvAdmin) {
 		throw new BizError(t('unauthorized'), 403);
 	}
 	if ((needPerm || multiPerm || anyPerm) && !isEnvAdmin) {

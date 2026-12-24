@@ -152,6 +152,11 @@ const userService = {
 	},
 
 	async delete(c, userId) {
+		// 删除账户（2026-12-24）：自删仅超级管理员 env.admin 可达（security 同步拦截），
+		// 普通用户/管理角色一律 403；删他人走用户列表 physicsDelete（user:delete + C2）。
+		if (!actorOf(c).isEnvAdmin) {
+			throw new BizError('只有超级管理员可以删除账户', 403);
+		}
 		const me = await this.selectByIdIncludeDel(c, userId);
 		if (me && c.env.admin && me.email.toLowerCase() === String(c.env.admin).toLowerCase()) {
 			throw new BizError('超级管理员账号不可删除', 403);

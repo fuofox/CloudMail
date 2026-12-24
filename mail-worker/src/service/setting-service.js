@@ -102,7 +102,7 @@ const FIELD_SPEC = {
 	addEmailVerify: 'int012', registerVerify: 'int012', loginVerify: 'int012',
 	regVerifyCount: 'int', loginVerifyCount: 'int', addVerifyCount: 'int',
 	autoRefresh: 'int', minEmailPrefix: 'int', aiCode: 'int01', syncDelete: 'int01',
-	aiSummaryEnabled: 'int01', tempMailEnabled: 'int01', tempMailMax: 'int',
+	aiSummaryEnabled: 'int01',
 	forwardStatus: 'int01', ruleType: 'int01', tgBotStatus: 'int01',
 	tgPushNormal: 'int01', tgPushNoone: 'int01', tgPushSpam: 'int01',
 	webhookStatus: 'int01', webhookRetry: 'int', webhookFullPayload: 'int01', googleSwitch: 'int01',
@@ -140,7 +140,7 @@ const HIGH_RISK_FIELDS = new Set([
 	'cleanSentDays', 'cleanInboxDays', 'cleanSpamDays', 'cleanNooneDays',
 	'cleanSentExclude', 'cleanInboxExclude', 'cleanSpamExclude', 'cleanNooneExclude',
 	'recycleDays', 'autoCleanDays', 'autoCleanExclude',
-	'imapGatewayDomain', 'tempMailEnabled', 'tempMailMax', 'syncDelete'
+	'imapGatewayDomain', 'syncDelete'
 ]);
 
 const STRING_CAPS = {
@@ -231,16 +231,12 @@ const settingService = {
 		settingRow.providers = providerService.parseProviders(settingRow.providers);
 		settingRow.aggregationEnabled = Number(settingRow.aggregationEnabled) === 1 ? 1 : 0;
 		settingRow.r2Domain = '';
-		// setting 表 100 列触顶：临时邮箱设置存 fork_setting 键值表，合并进缓存对象
-		settingRow.tempMailEnabled = 1;
-		settingRow.tempMailMax = 10;
+		// setting 表 100 列触顶：webhook_full_payload 存 fork_setting 键值表，合并进缓存对象（临时邮箱功能已删除，temp_mail_* 旧键不再读取）
 		settingRow.webhookFullPayload = 0; // D8 默认最小正文，存 fork_setting
 		try {
 			const { results } = await c.env.db.prepare(
-				`SELECT key, value FROM fork_setting WHERE key IN ('temp_mail_enabled','temp_mail_max','webhook_full_payload')`).all();
+				`SELECT key, value FROM fork_setting WHERE key IN ('webhook_full_payload')`).all();
 			for (const r of results || []) {
-				if (r.key === 'temp_mail_enabled') settingRow.tempMailEnabled = Number(r.value) === 1 ? 1 : 0;
-				if (r.key === 'temp_mail_max') settingRow.tempMailMax = Math.min(100, Math.max(1, Math.floor(Number(r.value)) || 10));
 			if (r.key === 'webhook_full_payload') settingRow.webhookFullPayload = Number(r.value) === 1 ? 1 : 0;
 			}
 		} catch { /* 表未建时用默认值 */ }
@@ -346,7 +342,7 @@ const settingService = {
 			'cleanSpamEnabled', 'cleanSpamDays', 'cleanSpamExclude',
 			'cleanNooneEnabled', 'cleanNooneDays', 'cleanNooneExclude',
 			'recycleDays', 'imapGatewayDomain', 'aiSummaryEnabled',
-			'aggregationEnabled', 'tempMailEnabled', 'tempMailMax', 'webhookFullPayload',
+			'aggregationEnabled', 'webhookFullPayload',
 			'domainList', 'projectLink'
 		];
 		const out = {};
@@ -442,7 +438,6 @@ const settingService = {
 		}
 		if (clean.minEmailPrefix !== undefined) clean.minEmailPrefix = Math.max(0, Math.min(64, clean.minEmailPrefix));
 		if (clean.webhookRetry !== undefined) clean.webhookRetry = Math.max(0, Math.min(10, clean.webhookRetry));
-		if (clean.tempMailMax !== undefined) clean.tempMailMax = Math.max(1, Math.min(100, clean.tempMailMax));
 		if (clean.imapGatewayDomain !== undefined) {
 			clean.imapGatewayDomain = normalizeGatewayDomain(clean.imapGatewayDomain);
 		}
@@ -496,10 +491,8 @@ const settingService = {
 			}
 		}
 
-		// 临时邮箱设置写 fork_setting，不进 setting 表 update
+		// fork_setting 键值设置不进 setting 表 update（临时邮箱字段已不在白名单，整包回传会被剥离）
 		const forkParams = {};
-		if (clean.tempMailEnabled !== undefined) { forkParams.temp_mail_enabled = String(clean.tempMailEnabled); delete clean.tempMailEnabled; }
-		if (clean.tempMailMax !== undefined) { forkParams.temp_mail_max = String(clean.tempMailMax); delete clean.tempMailMax; }
 		if (clean.webhookFullPayload !== undefined) { forkParams.webhook_full_payload = String(clean.webhookFullPayload); delete clean.webhookFullPayload; }
 		for (const [k, v] of Object.entries(forkParams)) {
 			await c.env.db.prepare(`CREATE TABLE IF NOT EXISTS fork_setting (key TEXT PRIMARY KEY, value TEXT NOT NULL DEFAULT '')`).run();
@@ -668,7 +661,6 @@ const settingService = {
 			regKey: settingRow.regKey,
 			recycleDays: settingRow.recycleDays ?? 30,
 			aiSummaryEnabled: Number(settingRow.aiSummaryEnabled ?? 1) === 1 ? 1 : 0,
-			tempMailEnabled: Number(settingRow.tempMailEnabled ?? 1) === 1 ? 1 : 0,
 			regVerifyOpen: settingRow.regVerifyOpen,
 			addVerifyOpen: settingRow.addVerifyOpen,
 			loginVerifyOpen: settingRow.loginVerifyOpen,

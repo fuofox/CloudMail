@@ -53,7 +53,7 @@
                     </div>
                     <div class="item setting-row setting-item">
                       <div>{{$t('emailAccount')}}</div>
-                      <div>{{ userStore.user.email }}</div>
+                      <div>{{ displayEmail }}</div>
                     </div>
                     <div class="item setting-row setting-item">
                       <div>{{$t('password')}}</div>
@@ -89,10 +89,6 @@
               <!-- AI 与客户端：第三方客户端 -->
               <div v-show="activeGroup === 'client'" class="settings-card">
                 <div class="ps-panel"><ImapCard/></div>
-              </div>
-              <!-- 临时邮箱 -->
-              <div v-show="activeGroup === 'temp'" class="settings-card">
-                <div class="ps-panel"><TempMailCard/></div>
               </div>
               <!-- 外观与偏好：语言 -->
               <div v-show="activeGroup === 'language'" class="settings-card">
@@ -137,20 +133,6 @@
                   </div>
                 </div>
               </div>
-              <!-- 账号与安全：删除账户 -->
-              <div v-if="activeGroup === 'danger'" class="settings-card" v-perm="'my:delete'">
-                <div class="ps-panel">
-                  <div class="del-email setting-item">
-                    <div class="title">{{$t('deleteUser')}}</div>
-                    <div style="color: var(--regular-text-color);">
-                      {{$t('delAccountMsg')}}
-                    </div>
-                    <div>
-                      <el-button type="primary" @click="deleteConfirm">{{$t('deleteUserBtn')}}</el-button>
-                    </div>
-                  </div>
-                </div>
-              </div>
             </div>
           </div>
         </el-scrollbar>
@@ -169,9 +151,8 @@
 <script setup>
 import {computed, nextTick, reactive, ref, defineOptions, onMounted, watch} from 'vue'
 import {useRoute} from 'vue-router'
-import {resetPassword, userDelete} from "@/request/my.js";
+import {resetPassword} from "@/request/my.js";
 import {useUserStore} from "@/store/user.js";
-import router from "@/router/index.js";
 import {accountSetName} from "@/request/account.js";
 import {useAccountStore} from "@/store/account.js";
 import {useI18n} from "vue-i18n";
@@ -185,7 +166,6 @@ import {Icon} from "@iconify/vue";
 import ImapCard from "@/views/setting/imap-card.vue";
 import TgCard from "@/views/setting/tg-card.vue";
 import McpCard from "@/views/setting/mcp-card.vue";
-import TempMailCard from "@/views/setting/temp-mail-card.vue";
 import {uploadAvatar, deleteAvatar} from "@/request/my.js";
 
 const { t } = useI18n()
@@ -201,6 +181,9 @@ const storage = ref(null)
 const avatarInput = ref(null)
 const avatarLoading = ref(false)
 const avatarInitial = computed(() => (userStore.user.name || userStore.user.email || 'U').trim().charAt(0).toUpperCase())
+// 账户与密码「邮箱」行显示默认邮箱（loginUserInfo.defaultAccount），无默认回落主邮箱；
+// 设默认后 userStore 即时更新（用户列表乐观更新 + refreshUserInfo），此处随之同步
+const displayEmail = computed(() => userStore.user.defaultAccount?.email || userStore.user.email || '')
 
 async function onAvatarChange(e) {
   const file = e.target.files?.[0]
@@ -242,7 +225,6 @@ const allNavSections = [
   {key: 'account', labelKey: 'grpAccount', items: [
     {key: 'profile', labelKey: 'profile', icon: 'lucide:user-round'},
     {key: 'storage', labelKey: 'storageTitle', icon: 'lucide:hard-drive'},
-    {key: 'danger', labelKey: 'deleteUser', icon: 'lucide:trash-2', perm: 'my:delete'},
   ]},
   {key: 'notify', labelKey: 'grpNotify', items: [
     {key: 'tg', labelKey: 'tgBot', icon: 'lucide:bell'},
@@ -250,9 +232,6 @@ const allNavSections = [
   {key: 'ai', labelKey: 'grpAiClient', items: [
     {key: 'mcp', labelKey: 'aiMcpTitle', icon: 'lucide:bot'},
     {key: 'client', labelKey: 'thirdPartyClient', icon: 'lucide:monitor-smartphone'},
-  ]},
-  {key: 'temp', labelKey: 'tempMailTitle', items: [
-    {key: 'temp', labelKey: 'tempMailManage', icon: 'lucide:hourglass'},
   ]},
   {key: 'appearance', labelKey: 'grpAppearance', items: [
     {key: 'language', labelKey: 'language', icon: 'lucide:languages'},
@@ -274,11 +253,9 @@ const settingSearch = ref('')
 const settingSearchIndex = [
   {group: 'profile', keys: ['profile','username','emailAccount','password','changePassword']},
   {group: 'storage', keys: ['storageTitle','storageUsed']},
-  {group: 'danger', keys: ['deleteUser','delAccountMsg']},
   {group: 'tg', keys: ['tgBot','tgUserBind']},
   {group: 'mcp', keys: ['aiMcpTitle','aiMcpDesc']},
   {group: 'client', keys: ['thirdPartyClient','thirdPartyClientDesc']},
-  {group: 'temp', keys: ['tempMailTitle','tempMailDesc']},
   {group: 'language', keys: ['language','preferredLanguage']},
   {group: 'theme', keys: ['themeStyle','grpAppearance']},
   {group: 'notice', keys: ['noticeTitle','noticeInfo','viewNotice']},
@@ -287,7 +264,7 @@ let searchHighlightTimer = null
 function onSettingSearch(value) {
   const q = (value || '').trim().toLowerCase()
   if (!q) return
-  const extra = {tg: 'tg', telegram: 'tg', '机器人': 'tg', mcp: 'mcp', ai: 'mcp', imap: 'client', smtp: 'client', '应用密码': 'client', '客户端': 'client', '临时': 'temp', '主题': 'theme', theme: 'theme', '语言': 'language', language: 'language', '密码': 'profile', password: 'profile', '用户名': 'profile', '存储': 'storage', storage: 'storage', '公告': 'notice', notice: 'notice', '删除': 'danger', delete: 'danger', '头像': 'profile', avatar: 'profile'}
+  const extra = {tg: 'tg', telegram: 'tg', '机器人': 'tg', mcp: 'mcp', ai: 'mcp', imap: 'client', smtp: 'client', '应用密码': 'client', '客户端': 'client', '主题': 'theme', theme: 'theme', '语言': 'language', language: 'language', '密码': 'profile', password: 'profile', '用户名': 'profile', '存储': 'storage', storage: 'storage', '公告': 'notice', notice: 'notice', '邮箱': 'profile', email: 'profile', '头像': 'profile', avatar: 'profile'}
   let group = extra[q]
   if (!group) {
     for (const entry of settingSearchIndex) {
@@ -371,25 +348,6 @@ const form = reactive({
   password: '',
   newPwd: '',
 })
-
-const deleteConfirm = () => {
-  ElMessageBox.confirm(t('delAccountConfirm'), {
-    confirmButtonText: t('confirm'),
-    cancelButtonText: t('cancel'),
-    type: 'warning'
-  }).then(() => {
-    userDelete().then(() => {
-      localStorage.removeItem('token');
-      router.replace('/login');
-      ElMessage({
-        message: t('delSuccessMsg'),
-        type: 'success',
-        plain: true,
-      })
-    })
-  })
-}
-
 
 function submitPwd() {
 
@@ -599,13 +557,6 @@ function submitPwd() {
 .language-select {
   width: 110px;
   max-width: 100%;
-}
-
-.del-email {
-  font-size: 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
 }
 
 .cm-storage-used { font-size: 20px; font-weight: 600; margin: 6px 0; }

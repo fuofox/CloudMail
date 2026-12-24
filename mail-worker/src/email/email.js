@@ -16,7 +16,6 @@ import ruleService, { auditForward, forwardRateOk } from '../service/rule-servic
 import { parseAuthenticationResults, collectAuthHeader } from '../utils/auth-assess';
 import { notifyMailWs } from '../websocket/notify';
 import { extractVerifyLink } from '../utils/verify-link';
-import tempMailService from '../service/temp-mail-service';
 
 export async function email(message, env, ctx) {
 
@@ -77,14 +76,8 @@ export async function email(message, env, ctx) {
 			}
 		}
 
-		// AI/借鉴第二批：临时邮箱——有效地址归主人收件箱；过期/停用按无人收件/拒收处理
-		let tempMail = null;
-		if (!account) {
-			const lookup = await tempMailService.lookupForReceive({ env }, message.to);
-			if (lookup?.active) tempMail = lookup.row;
-		}
-
-		if (!account && !tempMail && noRecipient === settingConst.noRecipient.CLOSE) {
+		// 临时邮箱功能已删除（2026-12-24）：无正式账号（含 plus 主地址）一律按无人收件/拒收处理
+		if (!account && noRecipient === settingConst.noRecipient.CLOSE) {
 			message.setReject('Recipient not found');
 			return;
 		}
@@ -93,8 +86,6 @@ export async function email(message, env, ctx) {
 
 		if (account) {
 			 userRow = await userService.selectByIdIncludeDel({ env: env }, account.userId);
-		} else if (tempMail) {
-			 userRow = await userService.selectByIdIncludeDel({ env: env }, tempMail.user_id);
 		}
 
 		if (account && userRow.email !== env.admin) {
@@ -148,7 +139,7 @@ export async function email(message, env, ctx) {
 			inReplyTo: email.inReplyTo,
 			relation: email.references,
 			messageId: email.messageId,
-			userId: account ? account.userId : (tempMail ? tempMail.user_id : 0),
+			userId: account ? account.userId : 0,
 			accountId: account ? account.accountId : 0,
 			authSpf: auth.spf,
 			authDkim: auth.dkim,
@@ -187,13 +178,7 @@ export async function email(message, env, ctx) {
 			console.error(e);
 		}
 
-		emailRow = await emailService.completeReceive({ env }, (account || tempMail) ? emailConst.status.RECEIVE : emailConst.status.NOONE, emailRow.emailId);
-
-		// AI/借鉴第二批：临时地址收信计数 + 打「临时」标签（失败不阻断收信）
-		if (tempMail) {
-			try { await tempMailService.markReceived({ env }, tempMail, emailRow.emailId); }
-			catch (e) { console.warn('临时邮箱打标签失败: ', e.message); }
-		}
+		emailRow = await emailService.completeReceive({ env }, account ? emailConst.status.RECEIVE : emailConst.status.NOONE, emailRow.emailId);
 
 		// fork 新增（第二批）：收信规则（入库后、推送/转发通知前执行，不影响验证码识别）
 		const ruleResult = await ruleService.applyOnReceive({ env }, emailRow, message);
