@@ -10,12 +10,52 @@ import user from '../entity/user';
 import verifyUtils from '../utils/verify-utils';
 import { t } from '../i18n/i18n.js';
 import emailUtils from '../utils/email-utils';
+import { actorOf, assertPermSubset, assertRolePermSubset } from './perm-service';
+
+
+// C2：role 字段白名单（防 isDefault/userId 等 mass assignment）
+function roleFields(params) {
+	const num = (v, d = 0) => {
+		const n = Math.trunc(Number(v));
+		return Number.isFinite(n) ? Math.max(0, Math.min(1000000, n)) : d;
+	};
+	return {
+		name: String(params.name || '').slice(0, 64),
+		key: String(params.key || '').slice(0, 64),
+		description: params.description == null ? null : String(params.description).slice(0, 255),
+		banEmailType: Number(params.banEmailType) === 1 ? 1 : 0,
+		sort: num(params.sort),
+		sendCount: num(params.sendCount),
+		sendType: params.sendType === 'day' ? 'day' : 'count',
+		accountCount: num(params.accountCount),
+	};
+}
+
+async function assertCanManageRole(c, roleRow) {
+	const actor = actorOf(c);
+	if (actor.isEnvAdmin) return;
+	if (!roleRow) return;
+	// 不能改自己所属角色 / 默认角色（防自提权与改注册默认权限）
+	const me = await orm(c).select({ type: user.type }).from(user).where(eq(user.userId, actor.userId)).get();
+	if (me && Number(me.type) === Number(roleRow.roleId)) {
+		throw new BizError('不能修改自己所属的角色', 403);
+	}
+	if (roleRow.isDefault) {
+		throw new BizError('不能修改默认角色', 403);
+	}
+	await assertRolePermSubset(c, roleRow.roleId);
+}
 
 const roleService = {
 
 	async add(c, params, userId) {
 
 		let { name, permIds, banEmail, availDomain } = params;
+		permIds = Array.isArray(permIds) ? permIds : [];
+		banEmail = Array.isArray(banEmail) ? banEmail : [];
+		availDomain = Array.isArray(availDomain) ? availDomain : [];
+		// C2：赋权子集校验
+		await assertPermSubset(c, permIds);
 
 		if (!name) {
 			throw new BizError(t('emptyRoleName'));
@@ -33,7 +73,7 @@ const roleService = {
 
 		availDomain = availDomain.join(',');
 
-		roleRow = await orm(c).insert(role).values({...params, banEmail, availDomain, userId}).returning().get();
+		roleRow = await orm(c).insert(role).values({...roleFields(params), banEmail, availDomain, isDefault: 0, userId}).returning().get();
 
 		if (permIds.length === 0) {
 			return;
@@ -65,12 +105,19 @@ const roleService = {
 	async setRole(c, params) {
 
 		let { name, permIds, roleId, banEmail, availDomain } = params;
+		permIds = Array.isArray(permIds) ? permIds : [];
+		banEmail = Array.isArray(banEmail) ? banEmail : [];
+		availDomain = Array.isArray(availDomain) ? availDomain : [];
 
 		if (!name) {
 			throw new BizError(t('emptyRoleName'));
 		}
 
-		delete params.isDefault
+		// C2：不能改自己/默认角色，赋权子集校验（isDefault 白名单外不写入）
+		const existRole = await orm(c).select().from(role).where(eq(role.roleId, roleId)).get();
+		if (!existRole) throw new BizError(t('roleNotExist'));
+		await assertCanManageRole(c, existRole);
+		await assertPermSubset(c, permIds);
 
 		const notEmailIndex = banEmail.findIndex(item => (!verifyUtils.isEmail(item) && !verifyUtils.isDomain(item)) && item !== "*")
 
@@ -82,7 +129,7 @@ const roleService = {
 
 		availDomain = availDomain.join(',')
 
-		await orm(c).update(role).set({...params, banEmail, availDomain}).where(eq(role.roleId, roleId)).run();
+		await orm(c).update(role).set({...roleFields(params), banEmail, availDomain}).where(eq(role.roleId, roleId)).run();
 		await orm(c).delete(rolePerm).where(eq(rolePerm.roleId, roleId)).run();
 
 		if (permIds.length > 0) {
@@ -106,6 +153,8 @@ const roleService = {
 			throw new BizError(t('delDefRole'));
 		}
 
+		await assertCanManageRole(c, roleRow);
+
 		const defRoleRow = await orm(c).select().from(role).where(eq(role.isDefault, roleConst.isDefault.OPEN)).get();
 
 		await userService.updateAllUserType(c, defRoleRow.roleId, roleId);
@@ -124,6 +173,10 @@ const roleService = {
 	},
 
 	async setDefault(c, params) {
+		// C2：改默认角色仅 env.admin（默认角色决定新注册用户权限）
+		if (!actorOf(c).isEnvAdmin) {
+			throw new BizError('只有超级管理员可以修改默认角色', 403);
+		}
 		const roleRow = await orm(c).select().from(role).where(eq(role.roleId, params.roleId)).get();
 		if (!roleRow) {
 			throw new BizError(t('roleNotExist'));

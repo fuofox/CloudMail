@@ -1,4 +1,5 @@
 import { publicFileHeaders } from '../utils/att-headers';
+import { normalizeOssKey } from '../utils/oss-key';
 
 const kvObjService = {
 
@@ -19,7 +20,10 @@ const kvObjService = {
 		await Promise.all(keys.map( key => c.env.kv.delete(key)));
 	},
 
-	async getObj(c, key) {
+	async getObj(c, rawKey) {
+		// A1 纵深防御：KV 与会话/设置共用命名空间，保留键绝不经对象读出
+		const key = normalizeOssKey(rawKey);
+		if (!key) return null;
 		const obj = await c.env.kv.getWithMetadata(key, { type: "arrayBuffer"});
 		if (!obj.value) {
 			return null;

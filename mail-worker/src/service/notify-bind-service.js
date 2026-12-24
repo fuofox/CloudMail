@@ -480,7 +480,7 @@ const notifyBindService = {
 			}
 
 			const { customDomain, tgMsgTo, tgMsgFrom, tgMsgText } = setting;
-			const jwtToken = await jwtUtils.generateToken(c, { emailId: emailRow.emailId });
+			const jwtToken = await jwtUtils.generateToken(c, { scope: 'tg-view', emailId: emailRow.emailId, userId: emailRow.userId || 0, aud: 'user' }, 2 * 3600);
 			const webAppUrl = customDomain
 				? `${domainUtils.toOssDomain(customDomain)}/api/telegram/getEmail/${jwtToken}`
 				: 'https://www.cloudflare.com/404';

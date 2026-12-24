@@ -23,6 +23,9 @@ import settingService from './setting-service';
 import starService from './star-service';
 import userContext from '../security/user-context';
 import r2Service from './r2-service';
+import { assertTempAddressFree, assertNotEnvAdminEmail } from './temp-mail-guard';
+import { actorOf, assertNotEnvAdminTarget, assertRolePermSubset } from './perm-service';
+import { revokeUserCredentials, purgeUserSubsystems } from './user-revoke';
 
 const userService = {
 
@@ -98,18 +101,14 @@ const userService = {
 		const { salt, hash } = await cryptoUtils.hashPassword(password);
 		await orm(c).update(user).set({ password: hash, salt: salt }).where(eq(user.userId, userId)).run();
 
-		// 个人设置改密：会话列表只留当前 uuid，其它设备下线。管理员改别人密码不走这里。
-		if (userContext.getUserId(c) !== userId) {
-			return;
-		}
-
-		const sessionToken = await userContext.getToken(c);
-		const authInfo = await c.env.kv.get(KvConst.AUTH_INFO + userId, { type: 'json' });
-		if (!authInfo) {
-			return;
-		}
-		authInfo.tokens = sessionToken ? [sessionToken] : [];
-		await c.env.kv.put(KvConst.AUTH_INFO + userId, JSON.stringify(authInfo), { expirationTtl: constant.TOKEN_EXPIRE });
+		// B2：改密联动吊销 MCP Key / TG 绑定 / IMAP 应用密码与 token / KV 会话。
+		// 本人改密保留当前网页会话（其它设备下线）；管理员改他人密码全吊销。
+		const isSelf = userContext.getUserId(c) === userId;
+		const sessionToken = isSelf ? await userContext.getToken(c) : null;
+		await revokeUserCredentials(c, [userId], {
+			keepSessionUserId: isSelf ? userId : 0,
+			keepSessionToken: sessionToken
+		});
 	},
 
 	selectByEmail(c, email) {
@@ -142,22 +141,46 @@ const userService = {
 	},
 
 	async delete(c, userId) {
+		const me = await this.selectByIdIncludeDel(c, userId);
+		if (me && c.env.admin && me.email.toLowerCase() === String(c.env.admin).toLowerCase()) {
+			throw new BizError('超级管理员账号不可删除', 403);
+		}
 		const { syncDelete } = await settingService.query(c);
 		if (syncDelete === settingConst.syncDelete.OPEN) {
-			await this.physicsDelete(c, { userIds: String(userId) });
-			await c.env.kv.delete(kvConst.AUTH_INFO + userId)
+			await this.physicsDelete(c, { userIds: String(userId) }, { selfDelete: true });
 			return;
 		}
 		await orm(c).update(user).set({ isDel: isDel.DELETE }).where(eq(user.userId, userId)).run();
-		await c.env.kv.delete(kvConst.AUTH_INFO + userId)
+		// B2：软删同样吊销全部子系统凭据与会话
+		await revokeUserCredentials(c, [userId]);
 	},
 
-	async physicsDelete(c, params) {
+	async physicsDelete(c, params, opts = {}) {
 		let { userIds } = params;
-		userIds = userIds.split(',').map(Number);
+		userIds = String(userIds).split(',').map(Number).filter(Boolean);
+		if (!userIds.length) return;
+		// C2：委托管理员不能删 env.admin，也不能删自己
+		const targets = await orm(c).select({ userId: user.userId, email: user.email, avatarKey: user.avatarKey })
+			.from(user).where(inArray(user.userId, userIds)).all();
+		const actor = actorOf(c);
+		for (const tRow of targets) {
+			assertNotEnvAdminTarget(c, tRow.email);
+			if (!opts.selfDelete && actor.userId && tRow.userId === actor.userId) {
+				throw new BizError('不能删除自己的账号', 403);
+			}
+			if (c.env.admin && tRow.email.toLowerCase() === String(c.env.admin).toLowerCase()) {
+				throw new BizError('超级管理员账号不可删除', 403);
+			}
+		}
+		await revokeUserCredentials(c, userIds);
 		await starService.removeByUserIds(c, userIds);
 		await accountService.physicsDeleteByUserIds(c, userIds);
 		await oauthService.deleteByUserIds(c, userIds);
+		// B2：级联清理 mcp/notify/imap/temp/contact/rule/folder/tag/draft/reg-key
+		await purgeUserSubsystems(c, userIds);
+		for (const tRow of targets) {
+			if (tRow.avatarKey) await r2Service.delete(c, tRow.avatarKey).catch(() => {});
+		}
 		await orm(c).delete(user).where(inArray(user.userId, userIds)).run();
 	},
 
@@ -202,8 +225,22 @@ const userService = {
 		}
 
 
+		// C5：列白名单（原 ...user 展开含 password/salt，一并下发前端）
 		const query = orm(c).select({
-			...user,
+			userId: user.userId,
+			email: user.email,
+			type: user.type,
+			status: user.status,
+			createTime: user.createTime,
+			activeTime: user.activeTime,
+			createIp: user.createIp,
+			activeIp: user.activeIp,
+			os: user.os,
+			browser: user.browser,
+			device: user.device,
+			sendCount: user.sendCount,
+			regKeyId: user.regKeyId,
+			isDel: user.isDel,
 			username: oauth.username,
 			trustLevel: oauth.trustLevel,
 			avatar: oauth.avatar,
@@ -313,28 +350,48 @@ const userService = {
 	async setPwd(c, params) {
 
 		const { password, userId } = params;
+		const target = await this.selectByIdIncludeDel(c, userId);
+		if (!target) throw new BizError(t('notExistUser'));
+		assertNotEnvAdminTarget(c, target.email);
 		await this.resetPassword(c, { password }, userId);
-		await c.env.kv.delete(KvConst.AUTH_INFO + userId);
 	},
 
 	async setStatus(c, params) {
 
 		const { status, userId } = params;
+		const target = await this.selectByIdIncludeDel(c, userId);
+		if (!target) throw new BizError(t('notExistUser'));
+		assertNotEnvAdminTarget(c, target.email);
+		if (Number(status) === userConst.status.BAN
+			&& c.env.admin && target.email.toLowerCase() === String(c.env.admin).toLowerCase()) {
+			throw new BizError('超级管理员账号不可禁用', 403);
+		}
+		const nextStatus = Number(status) === userConst.status.BAN ? userConst.status.BAN : userConst.status.NORMAL;
 
 		await orm(c)
 			.update(user)
-			.set({ status })
+			.set({ status: nextStatus })
 			.where(eq(user.userId, userId))
 			.run();
 
-		if (status === userConst.status.BAN) {
-			await c.env.kv.delete(KvConst.AUTH_INFO + userId);
+		if (nextStatus === userConst.status.BAN) {
+			// B2：禁用联动吊销 MCP/TG/IMAP/KV 会话（解禁后需重新生成/绑定）
+			await revokeUserCredentials(c, [userId]);
 		}
 	},
 
 	async setType(c, params) {
 
 		const { type, userId } = params;
+		const target = await this.selectByIdIncludeDel(c, userId);
+		if (!target) throw new BizError(t('notExistUser'));
+		assertNotEnvAdminTarget(c, target.email);
+		// C2：委托管理员不能改自己的角色，赋予角色权限须为自身子集
+		const actor = actorOf(c);
+		if (!actor.isEnvAdmin && actor.userId === Number(userId)) {
+			throw new BizError('不能修改自己的角色', 403);
+		}
+		await assertRolePermSubset(c, type);
 
 		const roleRow = await roleService.selectById(c, type);
 
@@ -426,6 +483,9 @@ const userService = {
 			throw new BizError(t('pwdMinLength'));
 		}
 
+		assertNotEnvAdminEmail(c, email);
+		await assertTempAddressFree(c, email);
+
 		const accountRow = await accountService.selectByEmailIncludeDel(c, email);
 
 		if (accountRow && accountRow.isDel === isDel.DELETE) {
@@ -448,6 +508,9 @@ const userService = {
 			throw new BizError(t('roleNotExist'));
 		}
 
+		// C2：建号赋予角色权限须为操作者自身子集（默认角色同样校验）
+		await assertRolePermSubset(c, type);
+
 		const { salt, hash } = await saltHashUtils.hashPassword(password);
 
 		const userId = await userService.insert(c, { email, password: hash, salt, type });
@@ -468,11 +531,15 @@ const userService = {
 	},
 
 	async resetSendCount(c, params) {
+		const target = await this.selectByIdIncludeDel(c, params.userId);
+		if (target) assertNotEnvAdminTarget(c, target.email);
 		await orm(c).update(user).set({ sendCount: 0 }).where(eq(user.userId, params.userId)).run();
 	},
 
 	async restore(c, params) {
 		const { userId, type } = params
+		const target = await this.selectByIdIncludeDel(c, userId);
+		if (target) assertNotEnvAdminTarget(c, target.email);
 		await orm(c)
 			.update(user)
 			.set({ isDel: isDel.NORMAL })

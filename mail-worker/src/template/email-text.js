@@ -1,4 +1,4 @@
-export default function emailTextTemplate(text) {
+export default function emailTextTemplate(text, nonce = '') {
 	const escapedText = text
 		.replaceAll('&', '&amp;')
 		.replaceAll('<', '&lt;')
@@ -8,7 +8,7 @@ export default function emailTextTemplate(text) {
 <head>
     <meta charset='UTF-8'>
     <meta name='viewport' content='width=device-width, initial-scale=1.0'>
-    <style>
+    <style${nonce ? ` nonce="${nonce}"` : ''}>
         html {
             margin: 0;
             padding: 0;

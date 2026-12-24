@@ -2,7 +2,7 @@ import orm from '../entity/orm';
 import email from '../entity/email';
 import account from '../entity/account';
 import { star } from '../entity/star';
-import settingService from './setting-service';
+import settingService, { isMaskedValue } from './setting-service';
 import userService from './user-service';
 import notifyBindService, { USER_TG_COMMANDS, decryptToken, userWebhookSecret, validateWebhookOrigin } from './notify-bind-service';
 import dayjs from 'dayjs';
@@ -79,32 +79,41 @@ const telegramService = {
 		return setting.tgPushNormal === 1;
 	},
 
-	async getEmailContent(c, params) {
+	async getEmailContent(c, params, nonce = '') {
 
 		const { token } = params
 
+		// D4：查看链接短期 exp + scope 校验（旧无 scope/无 exp 链接一律失效）
 		const result = await jwtUtils.verifyToken(c, token);
 
-		if (!result) {
-			return emailTextTemplate('Access denied')
+		if (!result || result.scope !== 'tg-view' || !result.exp || !result.emailId) {
+			return emailTextTemplate('Access denied', nonce)
 		}
 
 		const emailRow = await orm(c).select().from(email).where(eq(email.emailId, result.emailId)).get();
 
-		if (emailRow) {
-
-			if (emailRow.content) {
-				// Telegram 网页预览：外链图改成 /proxy?url=，避免暴露打开者 IP。
-				const html = await proxyService.rewriteHtml(c, emailRow.content, emailRow.emailId);
-				return emailHtmlTemplate(html || '')
-			} else {
-				return emailTextTemplate(emailRow.text || '')
-			}
-
-		} else {
-			return emailTextTemplate('The email does not exist')
+		// D4：归属校验——用户 bot 链接只看本人邮件；管理员 bot 链接 scope=admin
+		// 可看全站（含无人收件）；已删除（回收站）邮件不经链接查看。
+		if (!emailRow || emailRow.isDel === isDel.DELETE
+			|| (result.aud !== 'admin' && Number(emailRow.userId) !== Number(result.userId))) {
+			return emailTextTemplate('The email does not exist', nonce)
 		}
 
+		if (emailRow.content) {
+			// Telegram 网页预览：外链图改成 /proxy?url=，避免暴露打开者 IP。
+			const html = await proxyService.rewriteHtml(c, emailRow.content, emailRow.emailId);
+			return emailHtmlTemplate(html || '', nonce)
+		}
+		return emailTextTemplate(emailRow.text || '', nonce)
+
+	},
+
+	// D4：签发 TG 查看链接 token（2 小时有效，带 scope 与归属）
+	async viewToken(c, emailRow, aud) {
+		return jwtUtils.generateToken(c, {
+			scope: 'tg-view', emailId: emailRow.emailId,
+			userId: emailRow.userId || 0, aud: aud || 'user'
+		}, 2 * 3600);
 	},
 
 	// 推送编排（触发点不变：收信规则执行后）：管理员推送与用户推送按各自开关独立判断；
@@ -117,7 +126,7 @@ const telegramService = {
 		if (this.shouldPush(setting, emailRow)) {
 			const { tgBotToken, customDomain, tgMsgTo, tgMsgFrom, tgMsgText } = setting;
 
-			const jwtToken = await jwtUtils.generateToken(c, { emailId: emailRow.emailId })
+			const jwtToken = await this.viewToken(c, emailRow, 'admin')
 
 			const webAppUrl = customDomain ? `${domainUtils.toOssDomain(customDomain)}/api/telegram/getEmail/${jwtToken}` : 'https://www.cloudflare.com/404'
 			const inlineKeyboard = [
@@ -238,7 +247,11 @@ const telegramService = {
 		if (!setting.tgBotToken) throw new BizError('请先保存 Bot Token');
 		const origin = validateWebhookOrigin(c, params?.origin);
 
-		const secret = setting.tgWebhookSecret || [...crypto.getRandomValues(new Uint8Array(24))].map(b => b.toString(16).padStart(2, '0')).join('');
+		// D2：存量 secret 若为掩码形态（曾被整包回写覆盖）或弱值（<32 位），强制重生成
+		const existing = String(setting.tgWebhookSecret || '');
+		const secret = (existing && !isMaskedValue(existing) && existing.length >= 32)
+			? existing
+			: [...crypto.getRandomValues(new Uint8Array(24))].map(b => b.toString(16).padStart(2, '0')).join('');
 		const url = `${origin}/api/telegram/webhook`;
 		await this.tgApi(setting.tgBotToken, 'setWebhook', {
 			url,
@@ -252,7 +265,7 @@ const telegramService = {
 				...USER_TG_COMMANDS.slice(5)
 			]
 		});
-		await settingService.set(c, { tgWebhookSecret: secret, tgWebhookUrl: url });
+		await settingService.set(c, { tgWebhookSecret: secret, tgWebhookUrl: url }, { internal: true });
 		return { webhookUrl: url };
 	},
 
@@ -260,7 +273,7 @@ const telegramService = {
 		const setting = await settingService.query(c);
 		if (!setting.tgBotToken) throw new BizError('请先保存 Bot Token');
 		await this.tgApi(setting.tgBotToken, 'deleteWebhook');
-		await settingService.set(c, { tgWebhookUrl: '' });
+		await settingService.set(c, { tgWebhookUrl: '' }, { internal: true });
 		return { webhookUrl: '' };
 	},
 
@@ -308,7 +321,7 @@ const telegramService = {
 	// 无/错 secret、绑定不存在、未安装命令一律 403；非绑定 chat 静默忽略。
 	async handleUserWebhook(c, bindId) {
 		const bind = await notifyBindService.getRowById(c, bindId).catch(() => null);
-		if (!bind || bind.cmdInstalled !== 1) return { ok: false, status: 403 };
+		if (!bind || bind.cmdInstalled !== 1 || bind.enabled !== 1) return { ok: false, status: 403 }; // B2：禁用/改密吊销后 enabled=0
 		const token = await decryptToken(c, bind.botTokenEnc).catch(() => null);
 		if (!token) return { ok: false, status: 403 };
 		const expected = await userWebhookSecret(c, bind.bindId, token);

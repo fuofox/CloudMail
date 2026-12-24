@@ -19,6 +19,7 @@ import dayjs from 'dayjs';
 import { toUtc } from '../utils/date-uitil';
 import { t } from '../i18n/i18n.js';
 import verifyRecordService from './verify-record-service';
+import { assertTempAddressFree, assertNotEnvAdminEmail } from './temp-mail-guard';
 
 const loginService = {
 
@@ -79,6 +80,10 @@ const loginService = {
 			type = result?.type
 			regKeyId = result?.regKeyId
 		}
+
+		// B1/C2：临时邮箱有效/保留期防抢占 + 禁建 env.admin 邮箱
+		assertNotEnvAdminEmail(c, email);
+		await assertTempAddressFree(c, email);
 
 		const accountRow = await accountService.selectByEmailIncludeDel(c, email);
 
@@ -258,6 +263,10 @@ const loginService = {
 		const uuid = uuidv4();
 		const jwt = await JwtUtils.generateToken(c,{ userId: userRow.userId, token: uuid, gen: constant.AUTH_GEN });
 
+		// A1 纵深：会话 KV 只存非敏感用户信息，密码哈希/盐不入 KV
+		const sessionUser = { ...userRow };
+		delete sessionUser.password;
+		delete sessionUser.salt;
 		let authInfo = await c.env.kv.get(KvConst.AUTH_INFO + userRow.userId, { type: 'json' });
 
 		if (authInfo && (authInfo.user.email === userRow.email)) {
@@ -272,7 +281,7 @@ const loginService = {
 
 			authInfo = {
 				tokens: [],
-				user: userRow,
+				user: sessionUser,
 				refreshTime: dayjs().toISOString()
 			};
 
@@ -280,6 +289,7 @@ const loginService = {
 
 		}
 
+		authInfo.user = sessionUser;
 		await userService.updateUserInfo(c, userRow.userId);
 
 		await c.env.kv.put(KvConst.AUTH_INFO + userRow.userId, JSON.stringify(authInfo), { expirationTtl: constant.TOKEN_EXPIRE });

@@ -924,3 +924,73 @@ Jeremy 截图：左侧头像「萧」与下拉卡「A」（账号名 admin 首�
   （PNG/JPEG 尺寸、非法文件拒绝）通过；构建成功；9 个 mail.* 入口全部
   200、双 cron 在；未登录上传接口业务码 401；远程 D1 已确认
   avatar_key 列存在。未在 Jeremy 浏览器实测上传。
+
+## 安全审计第 1 批修复（Critical/High，2026-12-24）
+
+部署前已备份 D1 到 `backups/d1-before-security-batch1-20261224.sql`（本地不提交）；
+SETTING_VERSION 312（触发 setting 缓存刷新与 secret 加密迁移）；无 D1 表结构变更。
+模拟测试 `mail-worker/test/security-check.mjs`（打包方式同 providers-check）全过，
+providers/webdav 既有模拟测试全过。
+
+- **A1 /oss 匿名读保留键**：对象读 key 白名单（`attachments/`、`static/`、`avatar/`
+  前缀，拒冒号/反斜杠/`..`/编码绕过），r2/kv 两层强制；现有附件/背景/头像 URL 不变。
+  纵深：登录会话 KV 不再存密码哈希/盐。
+- **A2 OAuth 绑定票据**：`googleLogin` 未绑定时返回 10 分钟签名票据
+  （sub+platform+exp），`bindUser` 验票且只认 `platform='google'` 记录，
+  不再信任客户端自报 oauthUserId；前端登录页同步传票据。
+- **A3 TG 预览注入**：本地验证原注入成立（body style 可 `</style><img onerror>`
+  突破，CSP 含 unsafe-inline）。修复：清洗补 iframe/object/embed/form/meta/base/
+  style/link 等元素、data:/javascript: 链接剥离（img data:image 保留）、
+  body style 白名单后经 CSSOM 应用不拼样式文本、CSP 改 nonce
+  （script/style-elem 无 unsafe-inline；邮件内联 style 属性保留 style-src-attr）。
+  取舍：邮件 `<style>` 样式块被移除，靠样式块排版的邮件在 TG 预览中降级，
+  行内样式不受影响。
+- **B1 临时邮箱防抢占**：注册/加账号/管理员建号/公开批量建号统一校验
+  temp_mailbox 有效期+30 天保留期，占用一律拒绝（含主人本人，注册接口无法证归属）。
+- **B2 禁用/删除/改密联动吊销**：MCP Key 停用、TG 绑定 enabled=0、IMAP 应用密码
+  停用（已签发 token 逐请求校验即失效）、KV 会话删除；本人改密保留当前网页会话，
+  其余全吊销（解禁/改密后 MCP/TG/IMAP 需重新生成或绑定）。物理删除级联清理
+  mcp/notify/imap/temp/contact/rule/folder/tag/email_tag/draft/reg-key/头像对象。
+  MCP 鉴权与 TG 用户 webhook 另加用户状态/enabled 纵深校验。
+  超级管理员账号不可删除/禁用（含本人误操作防护）。
+- **C1 权限精确匹配**：security 全部改方法+路径精确匹配（匿名放行逐条列明，
+  参数段单段匹配），消除前缀碰撞；WebDAV 读（query）/写（set）分离，
+  setting:query 不能再调 webdavSave/webdavTest。
+- **C2 委托权限保护**：委托管理员不能以 env.admin 为目标（改密/禁用/删除/改角色/
+  重置/删账号）、赋权子集校验（建角色/改角色/建号选角色/注册密钥绑角色）、
+  不能改自己所属角色与默认角色、改默认角色仅 env.admin、role 字段白名单
+  （isDefault 不可 mass assignment）、禁建 env.admin 邮箱（注册/加账号/建号/公开批量）。
+- **C3 setting:set 白名单**：逐字段类型/范围/格式校验，未列字段剥离；
+  高危字段（密钥/S3/OAuth/TG/转发/注册开关/清理/网关/临时邮箱等）仅 env.admin
+  可变更（整包回传未变更值放行）；自动清理与回收站保留下限 7 天。
+- **C4/D1 setting/query 白名单**：secret 只回掩码（机器密钥末 4 位、人类密码类
+  不露片段）+ `*Configured` 标记；`/setting/imapGateway`（含心跳密钥）改挂
+  setting:set；前端整包保存不再回写掩码/派生字段，OAuth/Webhook 密钥表单
+  聚焦清掩码、未改不发送、清空可清除。
+- **C5 用户列表列白名单**：原 `...user` 展开含 password/salt 下发前端，
+  改为显式列清单。
+- **C6 all-email 强制 noone**：list/latest/delete/batchDelete 后端强制无人收件
+  范围，持 all-email:query 不再能读/删全站邮件；无人收件入口不受影响。
+- **D2 掩码回写剥离**：setting:set 对一切掩码形态 secret 剥离保留原值；
+  TG install 检测存量 webhook secret 为掩码/弱值（<32 位）强制重生成。
+- **D3 Resend webhook fail-closed**：无 secret/解密失败一律 401（原未填不验签
+  的兼容行为取消——**需在邮箱设置「发信渠道 → Webhook」填 Resend whsec_
+  后状态回调才恢复**）；终态防覆盖（中间态不覆盖终态、终态互不覆盖，
+  投诉可覆盖已送达）；svix-id KV 防重放 10 分钟。
+- **D4 TG 查看链接**：2 小时 exp + scope=tg-view + 归属校验
+  （用户 bot 只看本人、管理员 bot aud=admin、回收站不看）；
+  Cache-Control private,no-store。旧无 scope 链接全部失效。
+- **D5 系统 secret 逐字段加密**：Turnstile/TG token/TG webhook secret/
+  Google secret/S3 access+secret/出站 webhook secret/IMAP 心跳密钥在 D1 与
+  KV 中只存 AES-GCM 密文（enc1: 前缀，jwt_secret 派生），存量明文 refresh 时
+  自动迁移、双读兼容；解密失败视未配置且不覆盖密文。已实测存量心跳密钥
+  迁移为密文。jwt_secret 变更后这些 secret 需重新填写。
+
+验证（2026-12-24 已部署，Worker Version `495e1d9e`）：9 个 mail.* 入口
+/login 全部 200；websiteConfig 正常；/oss 保留键与不存在附件 404；
+未登录 setting/query、user/list、webdav 读写、imapGateway、allEmail/list、
+email/list 业务码 401；MCP 未授权 401；TG webhook 未配置 403；
+Resend webhook 无 secret 401（fail-closed 生效）；bindUser 无票据 401；
+Google 未启用提示不变；TG 查看页 CSP nonce + private,no-store 头实测。
+未做登录态实测（无可用凭据不冒用管理员密码）：登录/列表/设置保存/MCP 只读
+需 Jeremy 登录后确认一遍，尤其系统设置任意开关保存一次（整包回写路径）。

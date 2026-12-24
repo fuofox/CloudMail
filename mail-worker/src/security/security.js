@@ -9,112 +9,97 @@ import settingService from '../service/setting-service';
 import { t } from '../i18n/i18n'
 import app from '../hono/hono';
 
-// 批次 A：网关专用入口精确放行（应用密码换 token / 心跳自校验），
-///imap/password 等管理接口不在此列，仍需网页登录 token
-const exactExclude = [
-	'/imap/auth',
-	'/imap/heartbeat',
-	// AI 批次：MCP 端点精确放行（Bearer API Key 鉴权在 mcp-api 内完成）；
-	// /mcp/keys 等管理接口不在此列，仍需网页登录 token
-	'/mcp'
+// 安全修复 C1：全部鉴权判定改为「方法 + 路径」精确匹配，消除前缀碰撞
+// （如 setting:query 的 /setting/webdav 曾是 /setting/webdavSave 的前缀，
+// 只读权限可写 WebDAV 配置；/oauth、/telegram 等前缀放行同理收紧为
+// 逐条精确路由，带参数段用单段通配 :param 匹配）。
+
+// 匿名放行（各自在 handler 内完成鉴权/校验）：精确方法+路径
+const publicRoutes = [
+	['POST', '/login'],
+	['POST', '/register'],
+	['GET', '/setting/websiteConfig'],
+	['POST', '/public/genToken'],
+	['POST', '/oauth/google/login'],
+	['PUT', '/oauth/bindUser'],
+	['POST', '/webhooks'],
+	['POST', '/webhooks/:provider'],
+	['POST', '/telegram/webhook'],
+	['POST', '/telegram/userWebhook/:bindId'],
+	['GET', '/telegram/getEmail/:token'],
+	// 网关专用入口（应用密码换 token / 心跳自校验）
+	['POST', '/imap/auth'],
+	['POST', '/imap/heartbeat'],
+	// MCP 端点（Bearer Key 鉴权在 mcp-api 内完成）；/mcp/keys 管理接口不在此列
+	['POST', '/mcp'],
+	['GET', '/mcp'],
+	['DELETE', '/mcp'],
 ];
 
-const exclude = [
-	'/login',
-	'/register',
-	'/oss',
-	'/setting/websiteConfig',
-	'/webhooks',
-	'/public/genToken',
-	'/telegram',
-	'/test',
-	'/oauth'
-];
+// /oss/* 对象读匿名（key 白名单在 r2-service/kv-obj-service 内强制，见 A1）
+function isPublicRoute(method, path) {
+	if (method === 'GET' && path.startsWith('/oss/')) return true;
+	return publicRoutes.some(([m, p]) => m === method && matchPath(p, path));
+}
 
-const requirePerms = [
-	'/email/send',
-	'/email/delete',
-	'/account/list',
-	'/account/delete',
-	'/account/add',
-	'/my/delete',
-	'/analysis/echarts',
-	'/role/add',
-	'/role/list',
-	'/role/delete',
-	'/role/tree',
-	'/role/set',
-	'/role/setDefault',
-	'/allEmail/list',
-	'/allEmail/delete',
-	'/allEmail/batchDelete',
-	'/allEmail/latest',
-	'/setting/setBackground',
-	'/setting/deleteBackground',
-	'/setting/set',
-	'/setting/query',
-	'/setting/imapGateway',
-	'/setting/setBlacklist',
-	'/setting/tgStatus',
-	'/setting/tgDetectChatId',
-	'/setting/tgTest',
-	'/setting/tgBroadcast',
-	'/setting/tgInstallWebhook',
-	'/setting/tgUninstallWebhook',
-	'/setting/providers',
-	'/setting/providerSave',
-	'/setting/providerTest',
-	'/setting/webdav',
-	'/setting/webdavSave',
-	'/setting/webdavTest',
-	'/user/delete',
-	'/user/setPwd',
-	'/user/setStatus',
-	'/user/setType',
-	'/user/list',
-	'/user/restore',
-	'/user/resetSendCount',
-	'/user/add',
-	'/user/deleteAccount',
-	'/user/allAccount',
-	'/regKey/add',
-	'/regKey/list',
-	'/regKey/delete',
-	'/regKey/clearNotUse',
-	'/regKey/history'
-];
+function matchPath(pattern, path) {
+	const pSegs = pattern.split('/');
+	const aSegs = path.split('/');
+	if (pSegs.length !== aSegs.length) return false;
+	return pSegs.every((seg, i) => seg.startsWith(':') ? aSegs[i].length > 0 : seg === aSegs[i]);
+}
 
-const premKey = {
-	'email:delete': ['/email/delete'],
-	'email:send': ['/email/send'],
-	'account:add': ['/account/add'],
-	'account:query': ['/account/list'],
-	'account:delete': ['/account/delete'],
-	'my:delete': ['/my/delete'],
-	'role:add': ['/role/add'],
-	'role:set': ['/role/set','/role/setDefault'],
-	'role:query': ['/role/list', '/role/tree'],
-	'role:delete': ['/role/delete'],
-	'user:query': ['/user/list','/user/allAccount'],
-	'user:add': ['/user/add'],
-	'user:reset-send': ['/user/resetSendCount'],
-	'user:set-pwd': ['/user/setPwd'],
-	'user:set-status': ['/user/setStatus', '/user/restore'],
-	'user:set-type': ['/user/setType'],
-	'user:delete': ['/user/delete','/user/deleteAccount'],
-	'all-email:query': ['/allEmail/list','/allEmail/latest'],
-	'all-email:delete': ['/allEmail/delete','/allEmail/batchDelete'],
-	'setting:query': ['/setting/query', '/setting/tgStatus', '/setting/imapGateway', '/setting/providers', '/setting/webdav'],
-	'setting:set': ['/setting/set', '/setting/setBackground','/setting/deleteBackground','/setting/setBlacklist','/setting/tgDetectChatId','/setting/tgTest','/setting/tgBroadcast','/setting/tgInstallWebhook','/setting/tgUninstallWebhook','/setting/providerSave','/setting/providerTest','/setting/webdavSave','/setting/webdavTest'],
-	'analysis:query': ['/analysis/echarts'],
-	'reg-key:add': ['/regKey/add'],
-	'reg-key:query': ['/regKey/list','/regKey/history'],
-	'reg-key:delete': ['/regKey/delete','/regKey/clearNotUse'],
+// 权限键 → 精确方法+路径。未列出的登录后接口为本人作用域接口
+// （handler 内校验归属），不走角色权限。
+// WebDAV 读写分离：GET /setting/webdav=setting:query（只回掩码），
+// PUT webdavSave / POST webdavTest=setting:set。
+// C4：/setting/imapGateway 含心跳密钥明文，改挂 setting:set（原 setting:query）。
+const permRoutes = {
+	'email:delete': [['DELETE', '/email/delete']],
+	'email:send': [['POST', '/email/send']],
+	'account:add': [['POST', '/account/add']],
+	'account:query': [['GET', '/account/list']],
+	'account:delete': [['DELETE', '/account/delete']],
+	'my:delete': [['DELETE', '/my/delete']],
+	'role:add': [['POST', '/role/add']],
+	'role:set': [['PUT', '/role/set'], ['PUT', '/role/setDefault']],
+	'role:query': [['GET', '/role/list'], ['GET', '/role/tree']],
+	'role:delete': [['DELETE', '/role/delete']],
+	'user:query': [['GET', '/user/list'], ['GET', '/user/allAccount']],
+	'user:add': [['POST', '/user/add']],
+	'user:reset-send': [['PUT', '/user/resetSendCount']],
+	'user:set-pwd': [['PUT', '/user/setPwd']],
+	'user:set-status': [['PUT', '/user/setStatus'], ['PUT', '/user/restore']],
+	'user:set-type': [['PUT', '/user/setType']],
+	'user:delete': [['DELETE', '/user/delete'], ['DELETE', '/user/deleteAccount']],
+	'all-email:query': [['GET', '/allEmail/list'], ['GET', '/allEmail/latest']],
+	'all-email:delete': [['DELETE', '/allEmail/delete'], ['DELETE', '/allEmail/batchDelete']],
+	'setting:query': [
+		['GET', '/setting/query'], ['GET', '/setting/tgStatus'],
+		['GET', '/setting/providers'], ['GET', '/setting/webdav']
+	],
+	'setting:set': [
+		['PUT', '/setting/set'], ['PUT', '/setting/setBackground'],
+		['DELETE', '/setting/deleteBackground'], ['PUT', '/setting/setBlacklist'],
+		['GET', '/setting/imapGateway'],
+		['POST', '/setting/tgDetectChatId'], ['POST', '/setting/tgTest'],
+		['POST', '/setting/tgBroadcast'], ['POST', '/setting/tgInstallWebhook'],
+		['POST', '/setting/tgUninstallWebhook'],
+		['PUT', '/setting/providerSave'], ['POST', '/setting/providerTest'],
+		['PUT', '/setting/webdavSave'], ['POST', '/setting/webdavTest']
+	],
+	'analysis:query': [['GET', '/analysis/echarts']],
+	'reg-key:add': [['POST', '/regKey/add']],
+	'reg-key:query': [['GET', '/regKey/list'], ['GET', '/regKey/history']],
+	'reg-key:delete': [['DELETE', '/regKey/delete'], ['DELETE', '/regKey/clearNotUse']],
 };
 
+const routePermKey = new Map();
+for (const [key, routes] of Object.entries(permRoutes)) {
+	for (const [m, p] of routes) routePermKey.set(`${m} ${p}`, key);
+}
+
 // 批次 A：imap token（应用密码换出）的方法+路径最小集白名单。
-// 只含网关（kxx4988/cloud-mail-imap worker-client/smtp）实际调用的接口；
-// 账号/设置/用户管理/应用密码管理等一律不在内，越权返回 403。
 const imapAllowlist = [
 	['GET', '/email/list'],
 	['GET', '/email/detail'],
@@ -137,29 +122,21 @@ app.use('*', async (c, next) => {
 	await settingService.query(c);
 
 	const path = c.req.path;
+	const method = c.req.method;
 
-	if (exactExclude.includes(path)) {
+	if (isPublicRoute(method, path)) {
 		return await next();
 	}
 
-	const index = exclude.findIndex(item => {
-		return path.startsWith(item);
-	});
-
-	if (index > -1) {
-		return await next();
-	}
-
-	if (path.startsWith('/public')) {
-
+	if (path === '/public/emailList' || path === '/public/addUser') {
+		if (method !== 'POST') throw new BizError(t('unauthorized'), 403);
 		const userPublicToken = await c.env.kv.get(KvConst.PUBLIC_KEY);
 		const publicToken = c.req.header(constant.TOKEN_HEADER);
-		if (publicToken !== userPublicToken) {
+		if (!userPublicToken || publicToken !== userPublicToken) {
 			throw new BizError(t('publicTokenFail'), 401);
 		}
 		return await next();
 	}
-
 
 	const jwt = c.req.header(constant.TOKEN_HEADER);
 
@@ -170,13 +147,11 @@ app.use('*', async (c, next) => {
 	}
 
 	// 批次 A：imap token 不走网页 KV 会话校验，改走路径白名单 + 应用密码状态逐请求校验。
-	// 吊销（停用/删除）或过期后，已签发 token 立即失效，不等 1 小时到期。
 	if (result.scope === 'imap') {
-		if (!imapPathAllowed(c.req.method, path)) {
+		if (!imapPathAllowed(method, path)) {
 			throw new BizError(t('imapScopeForbidden'), 403);
 		}
 		const accountId = Number(result.accountId);
-		// 列表只能拉本应用密码绑定账号（网关固定传 accountId）
 		if (path === '/email/list') {
 			const qAccountId = Number(c.req.query('accountId'));
 			if (qAccountId && qAccountId !== accountId) {
@@ -218,24 +193,12 @@ app.use('*', async (c, next) => {
 		throw new BizError(t('authExpired'), 401);
 	}
 
-	const permIndex = requirePerms.findIndex(item => {
-		return path.startsWith(item);
-	});
-
-	if (permIndex > -1) {
-
+	const needPerm = routePermKey.get(`${method} ${path}`);
+	if (needPerm && authInfo.user.email !== c.env.admin) {
 		const permKeys = await permService.userPermKeys(c, authInfo.user.userId);
-
-		const userPaths = permKeyToPaths(permKeys);
-
-		const userPermIndex = userPaths.findIndex(item => {
-			return path.startsWith(item);
-		});
-
-		if (userPermIndex === -1 && authInfo.user.email !== c.env.admin) {
+		if (!permKeys.includes(needPerm)) {
 			throw new BizError(t('unauthorized'), 403);
 		}
-
 	}
 
 	const refreshTime = dayjs(authInfo.refreshTime).startOf('day');
@@ -244,23 +207,13 @@ app.use('*', async (c, next) => {
 	if (!nowTime.isSame(refreshTime)) {
 		authInfo.refreshTime = dayjs().toISOString();
 		await userService.updateUserInfo(c, authInfo.user.userId);
+		// A1 纵深：会话 KV 不存密码哈希/盐
+		delete authInfo.user.password;
+		delete authInfo.user.salt;
 		await c.env.kv.put(KvConst.AUTH_INFO + userId, JSON.stringify(authInfo), { expirationTtl: constant.TOKEN_EXPIRE });
 	}
 
-	c.set('user',authInfo.user)
+	c.set('user', authInfo.user)
 
 	return await next();
 });
-
-function permKeyToPaths(permKeys) {
-
-	const paths = [];
-
-	for (const key of permKeys) {
-		const routeList = premKey[key];
-		if (routeList && Array.isArray(routeList)) {
-			paths.push(...routeList);
-		}
-	}
-	return paths;
-}

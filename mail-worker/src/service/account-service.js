@@ -12,6 +12,7 @@ import turnstileService from './turnstile-service';
 import roleService from './role-service';
 import { t } from '../i18n/i18n';
 import verifyRecordService from './verify-record-service';
+import { assertTempAddressFree, assertNotEnvAdminEmail } from './temp-mail-guard';
 
 const accountService = {
 
@@ -46,6 +47,11 @@ const accountService = {
 		if (emailPrefixFilter.some(content => emailUtils.getName(email).includes(content))) {
 			throw new BizError(t('banEmailPrefix'));
 		}
+
+		// B1/C2：临时邮箱防抢占 + 禁加 env.admin 邮箱（管理员本人主邮箱已存在，
+		// 此处拦截他人抢注/冒加）
+		assertNotEnvAdminEmail(c, email);
+		await assertTempAddressFree(c, email);
 
 		let accountRow = await this.selectByEmailIncludeDel(c, email);
 
@@ -305,6 +311,19 @@ const accountService = {
 	async physicsDelete(c, params) {
 		const { accountId } = params
 		const accountRow = await orm(c).select().from(account).where(eq(account.accountId, accountId)).get();
+		// C2：env.admin 主邮箱账号不可物理删除；委托管理员不能删 env.admin 的账号
+		if (accountRow && c.env.admin) {
+			const adminEmail = String(c.env.admin).toLowerCase();
+			if (accountRow.email.toLowerCase() === adminEmail) {
+				throw new BizError('超级管理员主邮箱不可删除', 403);
+			}
+			const owner = await userService.selectByIdIncludeDel(c, accountRow.userId);
+			const actor = c.get?.('user');
+			if (owner && owner.email.toLowerCase() === adminEmail
+				&& String(actor?.email || '').toLowerCase() !== adminEmail) {
+				throw new BizError('不能对超级管理员执行此操作', 403);
+			}
+		}
 		await emailService.physicsDeleteByAccountId(c, accountId)
 		await orm(c).delete(account).where(eq(account.accountId, accountId)).run();
 		if (accountRow?.isDefault) await this.ensureDefault(c, accountRow.userId);

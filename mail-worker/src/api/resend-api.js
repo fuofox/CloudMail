@@ -26,7 +26,7 @@ async function handleWebhook(c, provider) {
 		return c.text('success', 200);
 	}
 	try {
-		await aggWebhookService.handle(c, provider, body);
+		await aggWebhookService.handle(c, provider, body, headers.id);
 	} catch (e) {
 		console.warn(`[agg-webhook] ${provider}: ${e.message}`);
 	}

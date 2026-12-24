@@ -161,6 +161,12 @@ const mcpService = {
 		).get();
 		if (!row || Number(row.status) !== 0) return null;
 		if (row.expireTime && row.expireTime <= nowUtc()) return null;
+		// B2 纵深：用户被禁用/删除后 MCP Key 立即失效（不只靠吊销动作）
+		try {
+			const owner = await c.env.db.prepare(
+				`SELECT status, is_del FROM user WHERE user_id=?`).bind(row.userId).first();
+			if (!owner || Number(owner.status) !== 0 || Number(owner.is_del) !== 0) return null;
+		} catch { return null; }
 		if (!(await verifySecret(match[2], row.keyHash))) return null;
 		// 限流：每 Key 每分钟 120 次（KV 计数，失败不阻断）
 		try {

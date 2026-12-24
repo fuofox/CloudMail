@@ -149,7 +149,7 @@ console.log('ok aggregation fallback + logs');
 
 // Webhook 验签：AhaSend HMAC（完整 secret 作密钥）、Resend Svix、Plunk secret 头
 const secrets = { ahasend: 'aha-whsec-testsecret', resend: 'whsec_' + Buffer.from('resend-key-material').toString('base64'), plunk: 'plunk-shared-secret' };
-providerService.getWebhookSecret = async (ctx, provider) => secrets[provider] || null;
+providerService.getWebhookSecret = async (ctx, provider) => secrets[provider] ? { secret: secrets[provider] } : { unconfigured: true };
 async function sign(keyBytes, id, ts, body) {
 	const key = await crypto.subtle.importKey('raw', keyBytes, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
 	const sig = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(`${id}.${ts}.${body}`));
@@ -172,6 +172,13 @@ assert.ok(!(await aggWebhookService.verify(c, 'plunk', { authorization: 'Bearer 
 assert.equal(aggWebhookService.parseEvent('ahasend', JSON.parse(ahaBody)).status, 2);
 assert.equal(aggWebhookService.parseEvent('plunk',
 	{ event: { emailId: 'p1', bounceType: 'Transient' } }).status, 5);
+// D3 fail-closed：未配置 secret / 解密失败一律拒绝（含 Resend）
+providerService.getWebhookSecret = async () => ({ unconfigured: true });
+assert.ok(!(await aggWebhookService.verify(c, 'resend',
+	{ id: 'msg_2', timestamp: ts, signature: resendSig }, resendBody)).ok);
+providerService.getWebhookSecret = async () => ({ decryptFailed: true });
+assert.ok(!(await aggWebhookService.verify(c, 'resend',
+	{ id: 'msg_2', timestamp: ts, signature: resendSig }, resendBody)).ok);
 console.log('ok webhook verify + parse');
 
 console.log('ALL PROVIDER CHECKS PASSED');

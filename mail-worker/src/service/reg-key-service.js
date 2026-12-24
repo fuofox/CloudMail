@@ -6,6 +6,7 @@ import BizError from '../error/biz-error';
 import { toUtc } from '../utils/date-uitil';
 import userService from './user-service';
 import { t } from '../i18n/i18n.js';
+import { assertRolePermSubset } from './perm-service';
 
 const regKeyService = {
 
@@ -35,6 +36,8 @@ const regKeyService = {
 		if (!roleRow) {
 			throw new BizError(t('roleNotExist'));
 		}
+		// C2：注册密钥绑定角色权限须为创建者自身子集
+		await assertRolePermSubset(c, roleId);
 
 		const expireUtc = toUtc(expireTime)
 		if (!expireUtc.isValid()) {

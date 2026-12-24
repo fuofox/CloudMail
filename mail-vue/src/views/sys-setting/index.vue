@@ -582,7 +582,7 @@
                  @closed="oauthForm.clientId = ''; oauthForm.clientSecret = ''; oauthForm.switch = 1">
         <div class="dialog-content">
           <el-input type="text" :placeholder="$t('clientId')" v-model="oauthForm.clientId"/>
-          <el-input type="text" style="margin-top: 15px" :placeholder="$t('clientSecret')" v-model="oauthForm.clientSecret"/>
+          <el-input type="text" style="margin-top: 15px" :placeholder="$t('clientSecret')" v-model="oauthForm.clientSecret" @focus="clearMaskedSecret('oauth')"/>
         </div>
         <template #footer>
           <div class="dialog-footer">
@@ -759,7 +759,7 @@
         </template>
         <div class="forward-set-body">
           <el-input :placeholder="$t('webhookUrl')" v-model="webhookUrl" @keyup.enter="webhookSave"></el-input>
-          <el-input :placeholder="$t('webhookSecret')" v-model="webhookSecret" @keyup.enter="webhookSave"></el-input>
+          <el-input :placeholder="$t('webhookSecret')" v-model="webhookSecret" @keyup.enter="webhookSave" @focus="clearMaskedSecret('webhook')"></el-input>
           <div class="tg-msg-label">
             <span>{{ t('webhookRetry') }}</span>
             <el-input-number v-model="webhookRetry" :min="0" :max="5" controls-position="right"/>
@@ -1023,7 +1023,7 @@ Authorization: &lt;secret&gt;</pre>
             </div>
             <div class="clean-scope-fields">
               <el-form-item :label="t('autoCleanDays')" label-position="top">
-                <el-input-number v-model="cleanForm[scope.days]" :min="1" :max="3650" :disabled="!cleanForm[scope.enabled]" style="width: 100%"/>
+                <el-input-number v-model="cleanForm[scope.days]" :min="7" :max="3650" :disabled="!cleanForm[scope.enabled]" style="width: 100%"/>
               </el-form-item>
               <el-form-item :label="t('autoCleanExclude')" label-position="top">
                 <el-input-tag
@@ -1039,7 +1039,7 @@ Authorization: &lt;secret&gt;</pre>
           <div class="clean-scope">
             <div class="clean-scope-head"><span>{{ t('recycleBin') }}</span></div>
             <el-form-item :label="t('recycleDays')" label-position="top">
-              <el-input-number v-model="cleanForm.recycleDays" :min="1" :max="3650" style="width: 100%"/>
+              <el-input-number v-model="cleanForm.recycleDays" :min="7" :max="3650" style="width: 100%"/>
               <div style="font-size: 12px; opacity: .7; margin-top: 4px">{{ t('recycleDaysDesc') }}</div>
             </el-form-item>
           </div>
@@ -1745,8 +1745,11 @@ function webhookSave() {
   const form = {
     webhookStatus: webhookStatus.value,
     webhookUrl: url,
-    webhookRetry: retry,
-    webhookSecret: webhookSecret.value.trim()
+    webhookRetry: retry
+  }
+  // 掩码不回写：仍为掩码时不发送，保留原密钥；清空发送空值清除
+  if (!webhookSecret.value.includes('******')) {
+    form.webhookSecret = webhookSecret.value.trim()
   }
   editSetting(form)
 }
@@ -1910,6 +1913,12 @@ function delBackground() {
   })
 }
 
+function clearMaskedSecret(which) {
+  // 聚焦时清掉掩码，避免新密钥拼在掩码后面被后端当掩码剥离
+  if (which === 'oauth' && oauthForm.clientSecret.includes('******')) oauthForm.clientSecret = ''
+  if (which === 'webhook' && webhookSecret.value.includes('******')) webhookSecret.value = ''
+}
+
 function openOauthSetting(p) {
   oauthForm.key = p.key
   oauthForm.label = p.label
@@ -1922,7 +1931,10 @@ function openOauthSetting(p) {
 function saveOauth() {
   const form = {}
   form[oauthForm.key + 'ClientId'] = oauthForm.clientId
-  form[oauthForm.key + 'ClientSecret'] = oauthForm.clientSecret
+  // 掩码不回写：未改动（仍为掩码）时不发送该字段，保留原密钥；清空则发送空值清除
+  if (!oauthForm.clientSecret.includes('******')) {
+    form[oauthForm.key + 'ClientSecret'] = oauthForm.clientSecret
+  }
   form[oauthForm.key + 'Switch'] = oauthForm.switch
   editSetting(form)
 }
@@ -2025,6 +2037,15 @@ function change(e) {
   delete settingForm.imapHbCertDays
   delete settingForm.imapHbDomain
   delete settingForm.imapGatewayOnline
+  // 安全修复：一切 secret 掩码与派生字段不整包回写
+  for (const k of ['tgWebhookSecret', 'googleClientSecret', 'webhookSecret',
+    'secretKeyConfigured', 'tgBotTokenConfigured', 'tgWebhookSecretConfigured',
+    'googleClientSecretConfigured', 's3AccessKeyConfigured', 's3SecretKeyConfigured',
+    'webhookSecretConfigured', 'imapHbKeyConfigured', 'domainList', 'projectLink',
+    'hasR2', 'hasCfEmail', 'storageType', 'attStorageType', 'aggregationEnabled',
+    'regVerifyOpen', 'addVerifyOpen', 'loginVerifyOpen', 'r2Domain', 'tgWebhookUrl']) {
+    delete settingForm[k]
+  }
   editSetting(settingForm, false)
 }
 

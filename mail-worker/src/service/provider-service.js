@@ -177,14 +177,16 @@ const providerService = {
 		}
 	},
 
+	// D3：返回 {secret} / {unconfigured:true} / {decryptFailed:true}，
+	// 调用方 fail-closed（解密失败与未配置都拒绝，不再降级不验签）
 	async getWebhookSecret(c, provider) {
 		const row = await readSettingRow(c);
 		const stored = parseProviders(row.providers).webhooks?.[provider];
-		if (!stored?.secretEnc) return null;
+		if (!stored?.secretEnc) return { unconfigured: true };
 		try {
-			return await decryptSecret(c, stored.secretEnc);
+			return { secret: await decryptSecret(c, stored.secretEnc) };
 		} catch {
-			return null;
+			return { decryptFailed: true };
 		}
 	},
 

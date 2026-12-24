@@ -14,6 +14,7 @@ import { isDel, roleConst } from '../const/entity-const';
 import email from '../entity/email';
 import userService from './user-service';
 import KvConst from '../const/kv-const';
+import { assertTempAddressFree, assertNotEnvAdminEmail } from './temp-mail-guard';
 
 const publicService = {
 
@@ -108,6 +109,9 @@ const publicService = {
 			if (!c.env.domain.includes(emailUtils.getDomain(emailRow.email))) {
 				throw new BizError(t('notEmailDomain'));
 			}
+
+			assertNotEnvAdminEmail(c, emailRow.email);
+			await assertTempAddressFree(c, emailRow.email);
 
 			const { salt, hash } = await saltHashUtils.hashPassword(
 				emailRow.password || cryptoUtils.genRandomPwd()

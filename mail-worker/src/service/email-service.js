@@ -1492,6 +1492,18 @@ const emailService = {
 		await orm(c).delete(email).where(inArray(email.emailId, emailIds)).run();
 	},
 
+	// C6：all-email 删除入口只删无人收件邮件（内部 physicsDelete 不受限，
+	// 供自动清理/用户删除等服务端流程使用）
+	async physicsDeleteNoone(c, params) {
+		let { emailIds } = params;
+		const ids = String(emailIds || '').split(',').map(Number).filter(Boolean);
+		if (!ids.length) return;
+		const rows = await orm(c).select({ emailId: email.emailId }).from(email)
+			.where(and(inArray(email.emailId, ids), eq(email.status, emailConst.status.NOONE))).all();
+		if (!rows.length) return;
+		await this.physicsDelete(c, { emailIds: rows.map(r => r.emailId).join(',') });
+	},
+
 	async physicsDeleteUserIds(c, userIds) {
 		await attService.removeByUserIds(c, userIds);
 		await orm(c).delete(email).where(inArray(email.userId, userIds)).run();
@@ -1507,11 +1519,19 @@ const emailService = {
 		} else if (provider) {
 			conditions.push(eq(email.sendProvider, provider));
 		}
-		if ([emailConst.status.SENT, emailConst.status.DELAYED].includes(status)) {
-			conditions.push(notInArray(email.status, [
-				emailConst.status.DELIVERED, emailConst.status.BOUNCED,
-				emailConst.status.COMPLAINED, emailConst.status.FAILED
-			]));
+		// D3 终态防覆盖：中间态（sent/delayed）不覆盖终态；终态互不覆盖，
+		// 唯一例外投诉可覆盖已送达（真实时序：送达后被举报垃圾邮件）。
+		const st = emailConst.status;
+		const blockedCurrent = {
+			[st.SENT]: [st.DELIVERED, st.BOUNCED, st.COMPLAINED, st.FAILED, st.DELAYED],
+			[st.DELAYED]: [st.DELIVERED, st.BOUNCED, st.COMPLAINED, st.FAILED],
+			[st.DELIVERED]: [st.BOUNCED, st.COMPLAINED, st.FAILED],
+			[st.BOUNCED]: [st.DELIVERED, st.COMPLAINED, st.FAILED],
+			[st.FAILED]: [st.DELIVERED, st.BOUNCED, st.COMPLAINED],
+			[st.COMPLAINED]: [st.BOUNCED, st.FAILED],
+		}[status];
+		if (blockedCurrent?.length) {
+			conditions.push(notInArray(email.status, blockedCurrent));
 		}
 		return orm(c).update(email).set({
 			status: status,
@@ -1562,9 +1582,9 @@ const emailService = {
 		else if (order === 'desc') timeSort = 0;
 		full = Number(full);
 
-		if (type === undefined) {
-			type = 'receive';
-		}
+		// C6：全部邮件前端入口已删，后端强制只查无人收件（noone），
+		// 持 all-email:query 不再能读全站邮件；无人收件功能不受影响。
+		type = 'noone';
 
 		if (isNaN(size)) {
 			size = 10;
@@ -1614,7 +1634,7 @@ const emailService = {
 			accountId: email.accountId,
 			userId: email.userId,
 		}).from(email)
-			.where(eq(email.type, emailConst.type.RECEIVE))
+			.where(and(eq(email.type, emailConst.type.RECEIVE), eq(email.status, emailConst.status.NOONE)))
 			.orderBy(desc(email.emailId)).limit(1).get();
 
 		let [list, totalRow, latestEmail] = await Promise.all([listQuery, totalQuery, latestEmailQuery]);
@@ -1648,8 +1668,8 @@ const emailService = {
 				and(
 					gt(email.emailId, emailId),
 					eq(email.type, emailConst.type.RECEIVE),
-					eq(email.isDel, isDel.NORMAL),
-					ne(email.status, emailConst.status.SAVING)
+					eq(email.status, emailConst.status.NOONE),
+					eq(email.isDel, isDel.NORMAL)
 				))
 			.orderBy(desc(email.emailId))
 			.limit(50);
@@ -1744,7 +1764,8 @@ const emailService = {
 		let right = type === 'left' || type === 'include'
 		let left = type === 'include'
 
-		const conditions = []
+		// C6：批量删除同样强制无人收件范围
+		const conditions = [eq(email.status, emailConst.status.NOONE)]
 
 		if (sendName) {
 			conditions.push(like(email.name,`${left ? '%' : ''}${sendName}${right ? '%' : ''}`))
@@ -1767,11 +1788,11 @@ const emailService = {
 			conditions.push(lte(email.createTime,`${endTime}`))
 		}
 
-		if (conditions.length === 0) {
+		if (conditions.length <= 1) {
 			return;
 		}
 
-		const emailIdsRow = await orm(c).select({emailId: email.emailId}).from(email).where(conditions.length > 1 ? and(...conditions) : conditions[0]).all();
+		const emailIdsRow = await orm(c).select({emailId: email.emailId}).from(email).where(and(...conditions)).all();
 
 		const emailIds = emailIdsRow.map(row => row.emailId);
 
@@ -1781,7 +1802,7 @@ const emailService = {
 
 		await attService.removeByEmailIds(c, emailIds);
 
-		await orm(c).delete(email).where(conditions.length > 1 ? and(...conditions) : conditions[0]).run();
+		await orm(c).delete(email).where(and(...conditions)).run();
 	},
 
 	async physicsDeleteByAccountId(c, accountId) {

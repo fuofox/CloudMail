@@ -27,7 +27,8 @@ export function parseCleanExclude(value) {
 export function normalizeCleanDays(value, fallback) {
 	const days = Number(value);
 	if (!Number.isFinite(days) || days <= 0) return fallback;
-	return Math.min(3650, Math.max(1, Math.floor(days)));
+	// C3：自动清理/回收站保留下限 7 天，防误设小天数批量删信
+	return Math.min(3650, Math.max(7, Math.floor(days)));
 }
 
 export function buildCleanCandidateQuery(scope, cutoff, excludeValue, limit = 95) {

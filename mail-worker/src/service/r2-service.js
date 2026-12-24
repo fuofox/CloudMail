@@ -3,6 +3,7 @@ import settingService from './setting-service';
 import kvObjService from './kv-obj-service';
 import webdavService from './webdav-service';
 import { publicFileHeaders, isDangerousAttType, isSafeInlineAtt } from '../utils/att-headers';
+import { normalizeOssKey } from '../utils/oss-key';
 
 // 对象存储路由：默认后端为 S3（已配置时）/ R2 / KV（原有逻辑不变）；
 // WebDAV 仅用于附件（attachments.storage_backend='webdav' 的记录），
@@ -62,7 +63,10 @@ const r2Service = {
 		} catch { return null; }
 	},
 
-	async getObj(c, key, attRow) {
+	async getObj(c, rawKey, attRow) {
+		// A1：对象读一律走 key 白名单（附件/静态/头像前缀），保留键拒绝
+		const key = normalizeOssKey(rawKey);
+		if (!key) return null;
 		// attRow 可为 attachments 行（snake_case）或 {storageBackend, storagePath}
 		const backend = attRow?.storage_backend ?? attRow?.storageBackend;
 		const path = attRow?.storage_path ?? attRow?.storagePath;
@@ -96,7 +100,9 @@ const r2Service = {
 	 * Always returns a Response (or null if missing) so HTTP handlers
 	 * can serve KV / R2 / S3 / WebDAV the same way.
 	 */
-	async toObjResp(c, key) {
+	async toObjResp(c, rawKey) {
+		const key = normalizeOssKey(rawKey);
+		if (!key) return null;
 		try {
 			const row = await this.attBackendByKey(c, key);
 			if (row) {

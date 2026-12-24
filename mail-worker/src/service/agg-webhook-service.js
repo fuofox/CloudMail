@@ -6,8 +6,9 @@ import { safeEqual } from '../utils/secret-crypto';
 // 批次 C：发信渠道状态 webhook（参考红尘 agg-webhook 适配重写，验签按各渠道官方方式）：
 // - Resend：Svix 签名（svix-id/timestamp/signature，whsec_ secret 去前缀 base64 解码
 //   作 HMAC-SHA256 密钥，签 id.timestamp.rawBody，5 分钟容差）。secret 在邮箱设置
-//   「发信渠道 → Webhook」填写（多账号可填多个，逗号/换行分隔）；未填时保持旧行为
-//   不验签（兼容现有已配置的 Resend webhook），填了即强制验签。
+//   「发信渠道 → Webhook」填写（多账号可填多个，逗号/换行分隔）。
+//   D3 fail-closed：未填 secret / 解密失败一律 401（不再降级不验签）；
+//   未配置时 Resend 状态回调会被拒，需在设置里填 whsec_ 后恢复。
 // - Plunk：官方无签名，webhook 是工作流 Webhook 步骤；用自设 secret 头校验
 //   （Authorization: Bearer <secret> 或 x-webhook-secret 或 ?secret=）。
 //   未配置 secret 时一律拒绝（fail closed）。默认 payload 无事件名，按 event 字段推断。
@@ -46,9 +47,13 @@ const aggWebhookService = {
 
 	// 返回 {ok} 或 {ok:false, status, message}
 	async verify(c, provider, headers, rawBody, querySecret) {
-		const secret = await providerService.getWebhookSecret(c, provider);
+		const got = await providerService.getWebhookSecret(c, provider);
+		if (got.decryptFailed) {
+			return { ok: false, status: 401, message: 'webhook secret decrypt failed' };
+		}
+		const secret = got.secret || null;
 		if (provider === 'resend') {
-			if (!secret) return { ok: true, unverified: true };
+			if (!secret) return { ok: false, status: 401, message: 'webhook secret not configured' };
 			const secrets = secret.split(/[\s,]+/).filter(Boolean);
 			for (const item of secrets) {
 				let keyBytes;
@@ -120,7 +125,22 @@ const aggWebhookService = {
 		return null;
 	},
 
-	async handle(c, provider, body) {
+	// D3 防重放：svix/webhook id 在 KV 记 10 分钟，重复投递直接忽略
+	// （签名时间戳已有 5 分钟容差，窗口覆盖即可；KV 失败不阻断，靠终态防覆盖兜底）
+	async seenEvent(c, provider, eventId) {
+		if (!eventId) return false;
+		const key = `wh_evt:${provider}:${eventId}`;
+		try {
+			if (await c.env.kv.get(key)) return true;
+			await c.env.kv.put(key, '1', { expirationTtl: 600 });
+		} catch { /* KV 不可用时放行 */ }
+		return false;
+	},
+
+	async handle(c, provider, body, eventId = '') {
+		if (await this.seenEvent(c, provider, eventId)) {
+			return { handled: false, replay: true };
+		}
 		const event = this.parseEvent(provider, body);
 		if (!event) return { handled: false };
 		const row = await emailService.updateEmailStatus(c, {

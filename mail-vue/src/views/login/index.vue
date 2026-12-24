@@ -258,6 +258,7 @@ const oauthProviders = computed(() => {
 const bindForm = reactive({
   email: '',
   oauthUserId: '',
+  bindTicket: '',
   code: ''
 })
 
@@ -418,6 +419,7 @@ async function oauthGetUser() {
   loginFns[provider](code, window.location.origin + '/login').then(data => {
 
     bindForm.oauthUserId = data.userInfo.oauthUserId;
+    bindForm.bindTicket = data.bindTicket || '';
 
     if (!data.token) {
       showBindForm.value = true
@@ -486,7 +488,7 @@ function bind() {
 
   }
 
-  const form = {email, oauthUserId: bindForm.oauthUserId, code: bindForm.code}
+  const form = {email, bindTicket: bindForm.bindTicket, code: bindForm.code}
 
   bindLoading.value = true
   oauthBindUser(form).then(data => {

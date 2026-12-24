@@ -1,20 +1,32 @@
 import BizError from "../error/biz-error";
 import orm from "../entity/orm";
 import {oauth} from "../entity/oauth";
-import { eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import userService from "./user-service";
 import loginService from "./login-service";
 import cryptoUtils from "../utils/crypto-utils";
 import settingService from "./setting-service";
 import {t} from '../i18n/i18n';
+import jwtUtils from '../utils/jwt-utils';
 
 const oauthService = {
 
 	async bindUser(c, params) {
 
-		const { email, oauthUserId, code } = params;
+		const { email, code, bindTicket } = params;
+
+		// A2：绑定必须凭 googleLogin 返回的短期签名票据（sub+platform+过期），
+		// 不再信任客户端自报 oauthUserId（曾可冒绑任意未绑定 Google 账号）。
+		const ticket = await jwtUtils.verifyToken(c, bindTicket || '');
+		if (!ticket || ticket.scope !== 'oauth-bind' || ticket.platform !== 'google' || !ticket.sub) {
+			throw new BizError('绑定票据无效或已过期，请重新使用 Google 登录', 401);
+		}
+		const oauthUserId = String(ticket.sub);
 
 		const oauthRow = await this.getById(c, oauthUserId);
+		if (!oauthRow) {
+			throw new BizError('绑定票据无效或已过期，请重新使用 Google 登录', 401);
+		}
 
 		let userRow = await userService.selectByIdIncludeDel(c, oauthRow.userId);
 
@@ -26,7 +38,7 @@ const oauthService = {
 
 		userRow = await userService.selectByEmail(c, email);
 
-		orm(c).update(oauth).set({ userId: userRow.userId }).where(eq(oauth.oauthUserId, oauthUserId)).run();
+		await orm(c).update(oauth).set({ userId: userRow.userId }).where(and(eq(oauth.oauthUserId, oauthUserId), eq(oauth.platform, 'google'))).run();
 		const jwtToken = await loginService.login(c, { email, password: null }, true);
 
 		return { userInfo: oauthRow, token: jwtToken}
@@ -85,7 +97,11 @@ const oauthService = {
 		const userRow = await userService.selectByIdIncludeDel(c, oauthRow.userId);
 
 		if (!userRow) {
-			return { userInfo: oauthRow, token: null };
+			// A2：未绑定时发短期签名绑定票据（10 分钟），bindUser 验票后才可绑
+			const bindTicket = await jwtUtils.generateToken(c, {
+				scope: 'oauth-bind', sub: String(oauthRow.oauthUserId), platform: 'google'
+			}, 600);
+			return { userInfo: oauthRow, token: null, bindTicket };
 		}
 
 		const JwtToken = await loginService.login(c, { email: userRow.email, password: null }, true);
@@ -99,7 +115,7 @@ const oauthService = {
 		if (!userInfoRow) {
 			return await orm(c).insert(oauth).values(userInfo).returning().get();
 		} else {
-			return await orm(c).update(oauth).set(userInfo).where(eq(oauth.oauthUserId, userInfo.oauthUserId)).returning().get();
+			return await orm(c).update(oauth).set(userInfo).where(and(eq(oauth.oauthUserId, userInfo.oauthUserId), eq(oauth.platform, 'google'))).returning().get();
 		}
 
 	},
@@ -111,7 +127,9 @@ const oauthService = {
 	},
 
 	async getById(c, oauthUserId) {
-		return await orm(c).select().from(oauth).where(eq(oauth.oauthUserId, oauthUserId)).get();
+		// A2：只认 Google 平台记录，历史 LinuxDo/GitHub 同 id 记录不可冒用
+		return await orm(c).select().from(oauth)
+			.where(and(eq(oauth.oauthUserId, oauthUserId), eq(oauth.platform, 'google'))).get();
 	},
 
 	async deleteByUserId(c, userId) {
