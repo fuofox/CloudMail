@@ -140,6 +140,31 @@ const userService = {
 		return orm(c).select().from(user).where(sql`${user.email} COLLATE NOCASE = ${email}`).get();
 	},
 
+	// 登录标识通用：主邮箱 / 任一同名域名邮箱（account）/ 用户名（account.name 或邮箱前缀）
+	// 用户名命中多个不同用户时返回 null（只认邮箱），防串号；统一由 loginFail 文案拒绝。
+	async selectByLoginIdentifier(c, identifier) {
+		const id = String(identifier || '').trim();
+		if (!id) return null;
+		if (id.includes('@')) {
+			const main = await this.selectByEmailIncludeDel(c, id);
+			if (main) return main;
+			const row = await orm(c).select({ u: user }).from(account)
+				.innerJoin(user, eq(account.userId, user.userId))
+				.where(and(sql`${account.email} COLLATE NOCASE = ${id}`, eq(account.isDel, isDel.NORMAL)))
+				.get();
+			if (row) return row.u;
+			// 前端带域名后缀时用户名会被拼成「用户名@域名」，回落按用户名解析
+			return this.selectByLoginIdentifier(c, id.split('@')[0]);
+		}
+		const rows = await orm(c).select({ u: user }).from(account)
+			.innerJoin(user, eq(account.userId, user.userId))
+			.where(and(eq(account.isDel, isDel.NORMAL),
+				sql`(${account.name} COLLATE NOCASE = ${id} OR substr(${account.email}, 1, instr(${account.email}, '@') - 1) COLLATE NOCASE = ${id})`))
+			.all();
+		const byUser = new Map(rows.map(r => [r.u.userId, r.u]));
+		return byUser.size === 1 ? [...byUser.values()][0] : null;
+	},
+
 	selectByIdIncludeDel(c, userId) {
 		return orm(c).select().from(user).where(eq(user.userId, userId)).get();
 	},

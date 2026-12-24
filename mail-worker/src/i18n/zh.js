@@ -1,6 +1,6 @@
 const zh = {
 	IncorrectPwd: '密码输入错误',
-	loginFail: '邮箱或密码错误',
+	loginFail: '账号或密码错误',
 	regUnavailable: '该邮箱不可用，请更换邮箱或直接登录',
 	regKeyInvalid: '注册码无效或已失效',
 	plusMainAccount: '主账号不能使用 + 别名地址，请使用不带 + 的邮箱注册',

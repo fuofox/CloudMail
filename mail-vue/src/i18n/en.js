@@ -17,6 +17,7 @@ const en = {
     noMessagesFound: 'No messages found',
     addAccount: 'Add email address',
     emailAccount: 'Email',
+    loginAccount: 'Email / Username',
     account: 'Address',
     userAccount: 'User email address',
     changePassword: 'Change password',

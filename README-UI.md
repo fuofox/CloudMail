@@ -1381,3 +1381,8 @@ SETTING_VERSION 317，新表 `notify_channel` / `webpush_subscription`（forkDB 
 - 邮箱设置→用户权限列表加「第三方绑定」列（Google 掩码邮箱/未绑定）；操作菜单管理员可解绑（确认，`DELETE /oauth/google/bind/:userId`，user:set-status 权限，超级管理员目标受 C2 保护）。
 - 安全：sub 唯一、一 Google 只能绑一用户、一用户一 Google（换绑先解绑）、解绑后 OAuth 登录失效；绑定/解绑接口登记 personalRoutes，未登录 401。
 - 验证：前端构建成功，剥离临时配置部署 Worker Version `8473c95b`，9 入口 /login 全 200、双 cron 在、/api/health ok、未登录绑定/解绑 401。Jeremy 需在个人设置绑定自己的 Google 后测试 OAuth 登录。
+
+## 登录标识通用（2026-12-24，Jeremy 截图）
+- 根因：登录只按 user 主邮箱查询，默认邮箱 admin@tot.li 等同名域名邮箱无法登录。
+- 修复：`selectByLoginIdentifier` 三路解析——主邮箱、任一 account 域名邮箱、用户名（account.name 或邮箱前缀）；用户名命中多个不同用户时拒绝（只认邮箱）；前端登录框改「邮箱 / 用户名」，含 @ 按完整邮箱、中文用户名原样提交；失败文案统一「账号或密码错误」，限速/人机验证不变。
+- 验证：剥离临时配置部署 Worker Version `5ee53555`，主邮箱/默认邮箱/用户名/前缀四路登录实测均返回 token，9 入口 /login 全 200、双 cron 在。

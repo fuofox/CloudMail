@@ -17,6 +17,7 @@ const zh = {
     noMessagesFound: '没有任何邮件',
     addAccount: '添加邮箱',
     emailAccount: '邮箱',
+    loginAccount: '邮箱 / 用户名',
     account: '邮箱',
     userAccount: '用户邮箱',
     changePassword: '修改密码',

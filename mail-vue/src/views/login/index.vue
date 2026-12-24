@@ -43,9 +43,9 @@
           <p class="form-desc" v-else>{{ $t('regTitle') }}</p>
         </div>
         <div v-show="show === 'login'">
-          <label class="field"><span class="field-label">{{ $t('emailAccount') }}</span>
+          <label class="field"><span class="field-label">{{ $t('loginAccount') }}</span>
           <el-input :class="!hideLoginDomain ? 'email-input' : ''" v-model="form.email"
-                    type="text" :placeholder="$t('emailAccount')" autocomplete="off" @keyup.enter="submit">
+                    type="text" :placeholder="$t('loginAccount')" autocomplete="off" @keyup.enter="submit">
             <template #append v-if="!hideLoginDomain">
               <div @click.stop="openSelect">
                 <el-select
@@ -431,9 +431,12 @@ const submit = () => {
     return
   }
 
-  let email = getFullEmail(form.email);
+  const identifier = form.email.trim();
+  // 含 @ 按完整邮箱；纯 ASCII 前缀拼所选域名；其余（中文用户名等）原样按用户名登录
+  let email = identifier.includes('@') || !/^[A-Za-z0-9._%+-]+$/.test(identifier)
+    ? identifier : getFullEmail(identifier);
 
-  if (!isEmail(email)) {
+  if (!isEmail(email) && email.includes('@')) {
     ElMessage({
       message: t('notEmailMsg'),
       type: 'error',

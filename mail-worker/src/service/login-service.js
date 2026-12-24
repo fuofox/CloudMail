@@ -258,7 +258,7 @@ const loginService = {
 			}
 		}
 
-		const userRow = await userService.selectByEmailIncludeDel(c, email);
+		const userRow = await userService.selectByLoginIdentifier(c, email);
 
 		if (!noVerifyPwd) {
 			// A6：不存在/已注销/已禁用/密码错误统一文案 + 同等成本校验，防用户枚举
