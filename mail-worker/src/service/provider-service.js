@@ -60,7 +60,7 @@ function domainConfig(providers, domain) {
 			accountId: String(ch.accountId || ''),
 			configured: !!ch.apiKeyEnc && (key !== 'ahasend' || !!String(ch.accountId || '').trim()),
 			hasKey: !!ch.apiKeyEnc,
-			mask: String(ch.apiKeyMask || '').replace(/^(.{3}).*(\*\*\*\*\*\*)$/, '$1$2')
+			mask: ch.apiKeyMask ? String(ch.apiKeyMask).slice(0, 3) + '******' : ''
 		};
 	}
 	return { order, channels };
@@ -283,7 +283,7 @@ const providerService = {
 		const webhooks = {};
 		for (const key of PROVIDER_KEYS) {
 			const stored = providers.webhooks?.[key] || {};
-			webhooks[key] = { configured: !!stored.secretEnc, mask: String(stored.secretMask || '').replace(/^(.{3}).*(\*\*\*\*\*\*)$/, '$1$2') };
+			webhooks[key] = { configured: !!stored.secretEnc, mask: stored.secretMask ? String(stored.secretMask).slice(0, 3) + '******' : '' };
 		}
 		let logs = [];
 		try {

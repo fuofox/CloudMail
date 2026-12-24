@@ -17,10 +17,11 @@ export function stripDangerousCss(css) {
         .replace(/\\([0-9a-fA-F]{1,6})\s?/g, (m, hex) => String.fromCodePoint(parseInt(hex, 16)))
         .replace(/\\(.)/g, '$1')
         .replace(/position\s*:\s*var\([^;}]*;?/gi, '')
-        .replace(/z-index\s*:\s*(?:var|calc)\([^;}]*;?/gi, '')
         .replace(/position\s*:\s*(fixed|sticky|absolute)\b[^;}]*;?/gi, '')
-        .replace(/z-index\s*:\s*([+-]?\d+)\b[^;}]*;?/gi, (match, value) =>
-            Math.abs(Number(value)) > 999 ? '' : match)
+        .replace(/z-index\s*:\s*([^;}]+);?/gi, (match, value) => {
+            const v = value.trim().replace(/!important$/i, '').trim()
+            return /^[+-]?\d+$/.test(v) && Math.abs(Number(v)) <= 999 ? match : ''
+        })
 }
 
 export function sanitizeEmailHtml(html) {
@@ -39,11 +40,7 @@ export function sanitizeEmailHtml(html) {
             element.style.removeProperty('position')
         }
         const zIndexRaw = element.style.getPropertyValue('z-index').trim().toLowerCase()
-        if (zIndexRaw.includes('var(') || zIndexRaw.includes('calc(')) {
-            element.style.removeProperty('z-index')
-        }
-        const zIndex = Number(zIndexRaw)
-        if (Number.isFinite(zIndex) && Math.abs(zIndex) > 999) {
+        if (zIndexRaw && !(/^[+-]?\d+$/.test(zIndexRaw) && Math.abs(Number(zIndexRaw)) <= 999)) {
             element.style.removeProperty('z-index')
         }
     })
