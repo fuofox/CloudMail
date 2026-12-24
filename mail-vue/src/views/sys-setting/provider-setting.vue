@@ -154,7 +154,7 @@ function applyData(data) {
 async function load() {
   loading.value = true
   try {
-    const {data} = await providersQuery()
+    const data = await providersQuery()
     applyData(data)
   } finally {
     loading.value = false
@@ -214,7 +214,7 @@ async function save() {
     const webhooks = Object.fromEntries(providerKeys.map(k => [k, {
       secret: clearedWebhooks[k] ? '__CLEAR__' : (webhookInputs[k] || undefined)
     }]))
-    const {data} = await providersSave({
+    const data = await providersSave({
       aggregationEnabled: form.aggregationEnabled, domains, webhooks
     })
     applyData(data)
