@@ -62,7 +62,18 @@ export default {
 			return resp || new Response('Not Found', { status: 404 });
 		}
 
-		return env.assets.fetch(req);
+		// 安全补做：主站 HTML 安全头（防点击劫持/MIME 嗅探/Referer 泄露）。
+		// 仅给 text/html 响应加 CSP frame-ancestors，不影响静态资源与远程图代理。
+		const assetResp = await env.assets.fetch(req);
+		if ((assetResp.headers.get('content-type') || '').includes('text/html')) {
+			const headers = new Headers(assetResp.headers);
+			headers.set('Content-Security-Policy', "frame-ancestors 'none'");
+			headers.set('X-Frame-Options', 'DENY');
+			headers.set('X-Content-Type-Options', 'nosniff');
+			headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+			return new Response(assetResp.body, { status: assetResp.status, headers });
+		}
+		return assetResp;
 	},
 	email: email,
 	async scheduled(c, env, ctx) {
