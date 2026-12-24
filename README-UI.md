@@ -1201,3 +1201,35 @@ my:delete 权限行与「个人设置」父节点已清理（0/0，forkDB 幂等
   已有临时地址的历史邮件不受影响；B1 防抢占保留只读校验（temp-mail-guard），
   已有临时地址在有效/保留期内仍不可被抢占注册为正式邮箱，过期且保留期
   已过后放行。
+
+## 通知集成：TG 改名 + Web Push/Bark/ntfy/企业微信/飞书/钉钉（2026-12-24，Jeremy 批准）
+
+部署前已备份 D1 到 `backups/d1-before-notify-channels-20261224.sql`（本地不提交）；
+SETTING_VERSION 317，新表 `notify_channel` / `webpush_subscription`（forkDB 幂等迁移，
+同 SQL 已先行在远程 D1 执行，下一次已鉴权请求触发完整迁移时重复执行无副作用）。
+
+- **改名**：个人设置「Telegram 机器人」改「TG 机器人」，相关文案同步 TG；
+  设置搜索 telegram/tg/机器人 均可达，另 bark/ntfy/webpush/推送/企业微信/飞书/钉钉 直达推送渠道。
+- **入口**：个人设置 → 通知 →「推送渠道」。统一开关：新邮件 / 验证码 / 无人收件（管理员账号渠道）
+  + 验证码脱敏（只露末 2 位），偏好存 fork_setting `notify_pref:<userId>`；
+  垃圾邮件不推新渠道（TG 有独立垃圾开关），规则删除/判垃圾阻断外发与既有 D8 一致。
+- **Web Push**：VAPID 密钥对首次使用生成，公钥存 fork_setting 明文、私钥
+  encryptSecret('vapid-private') 加密存 fork_setting（不进 wrangler.toml/代码库，
+  jwt_secret 变更后需重新订阅）。RFC 8291 aes128gcm 载荷加密 + RFC 8292 VAPID JWT
+  自实现于 `service/notify-channel-service.js`（本地模拟订阅解密往返 + ES256 验签通过）。
+  多设备订阅（上限 10 台/用户）、设备列表可删、404/410 自动清理失效订阅；
+  SW 由 Workbox importScripts 引入 `mail-vue/public/push-sw.js`，点击聚焦窗口并跳
+  `/inbox/messages?emailId=`（无人收件 `/noone/...`）。iOS 需添加到主屏幕后从图标打开开启。
+- **Bark/ntfy**：填 Key/主题（服务器可自建，SSRF 校验 HTTPS+非内网，复用 D8 validateOutboundWebhookUrl）。
+  **企业微信/飞书/钉钉**：填群机器人 Webhook（限官方域名 qyapi.weixin.qq.com /
+  open.feishu.cn / open.larksuite.com / oapi.dingtalk.com，钉钉支持加签 Secret）。
+  配置整包 AES-GCM 加密存 notify_channel，接口只回 configured+掩码，编辑留空不改；
+  各渠道独立启用/测试/删除，测试 10 秒冷却，未配置测试优雅报错。
+- **编排**：入站规则执行后与 TG 同触发点推送，失败只记 last_error 不影响收信；
+  每用户每小时 120 条限速防刷；禁用/删除联动停用渠道并删订阅（user-revoke），
+  禁用/已删用户不推送。
+- 验证：前端构建成功，sw.js 已引入 push-sw.js；Worker Version `88e47ade`，
+  9 个 mail.* 入口 /login 全 200、双 cron 在、push-sw.js 200；
+  未登录 /notify/channels 与 /notify/webpush/test 业务码 401。
+  未做登录态实测（不冒用管理员密码）：Jeremy 需登录后在推送渠道页开启 Web Push
+  并发测试推送确认，Bark/ntfy/企业微信/飞书/钉钉填各自 Key/Webhook 后测试。

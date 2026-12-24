@@ -34,3 +34,14 @@ export function notifyCmdUninstall() {
 export function notifyDelete() {
     return http.post('/notify/delete')
 }
+
+// 通知集成：Web Push + Bark/ntfy + 企业微信/飞书/钉钉
+export function notifyChannels() { return http.get('/notify/channels') }
+export function notifyPref(data) { return http.post('/notify/pref', data) }
+export function notifyChannelSave(data) { return http.post('/notify/channel/save', data) }
+export function notifyChannelToggle(data) { return http.post('/notify/channel/toggle', data) }
+export function notifyChannelDelete(channel) { return http.post('/notify/channel/delete', {channel}) }
+export function notifyChannelTest(channel, config) { return http.post('/notify/channel/test', {channel, config: config || {}}) }
+export function webpushSubscribe(subscription, ua) { return http.post('/notify/webpush/subscribe', {subscription, ua}) }
+export function webpushUnsubscribe(data) { return http.post('/notify/webpush/unsubscribe', data) }
+export function webpushTest() { return http.post('/notify/webpush/test', {}) }

@@ -22,7 +22,7 @@ const dbInit = {
 		};
 		const expectedTables = ['mail_folder', 'mail_tag', 'email_tag', 'mail_rule', 'contact',
 			'temp_mailbox', 'fork_setting', 'imap_password', 'notify_bind', 'mcp_api_key',
-			'mail_draft', 'provider_send_log', 'forward_audit'];
+			'mail_draft', 'provider_send_log', 'forward_audit', 'notify_channel', 'webpush_subscription'];
 		const missing = [];
 		const { results: tables } = await c.env.db.prepare(
 			`SELECT name FROM sqlite_master WHERE type='table'`).all();
@@ -563,6 +563,40 @@ const dbInit = {
 			]);
 		} catch (e) {
 			console.warn(`my:delete perm cleanup skip:${e.message}`);
+		}
+
+		// 通知集成（2026-12-24）：Bark/ntfy/企业微信/飞书/钉钉渠道（配置加密）+ Web Push 订阅。
+		// 统一偏好与 VAPID 密钥存 fork_setting（私钥加密），不加 setting 列。
+		try {
+			await c.env.db.batch([
+				c.env.db.prepare(`CREATE TABLE IF NOT EXISTS notify_channel (
+					channel_id INTEGER PRIMARY KEY AUTOINCREMENT,
+					user_id INTEGER NOT NULL,
+					channel TEXT NOT NULL,
+					config_enc TEXT NOT NULL,
+					mask TEXT NOT NULL DEFAULT '',
+					enabled INTEGER NOT NULL DEFAULT 1,
+					last_error TEXT NOT NULL DEFAULT '',
+					create_time DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL,
+					update_time TEXT
+				)`),
+				c.env.db.prepare(`CREATE UNIQUE INDEX IF NOT EXISTS uniq_notify_channel_user_channel ON notify_channel(user_id, channel)`),
+				c.env.db.prepare(`CREATE TABLE IF NOT EXISTS webpush_subscription (
+					sub_id INTEGER PRIMARY KEY AUTOINCREMENT,
+					user_id INTEGER NOT NULL,
+					endpoint TEXT NOT NULL,
+					p256dh TEXT NOT NULL,
+					auth TEXT NOT NULL,
+					ua TEXT NOT NULL DEFAULT '',
+					fail_count INTEGER NOT NULL DEFAULT 0,
+					create_time DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL,
+					update_time TEXT
+				)`),
+				c.env.db.prepare(`CREATE UNIQUE INDEX IF NOT EXISTS uniq_webpush_endpoint ON webpush_subscription(endpoint)`),
+				c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_webpush_user ON webpush_subscription(user_id)`),
+			]);
+		} catch (e) {
+			console.warn(`notify channel tables skip:${e.message}`);
 		}
 	},
 

@@ -10,6 +10,7 @@ import emailUtils from '../utils/email-utils';
 import roleService from '../service/role-service';
 import userService from '../service/user-service';
 import telegramService from '../service/telegram-service';
+import notifyChannelService from '../service/notify-channel-service';
 import aiService from '../service/ai-service';
 import webhookService from '../service/webhook-service';
 import ruleService, { auditForward, forwardRateOk } from '../service/rule-service';
@@ -201,6 +202,8 @@ export async function email(message, env, ctx) {
 		//转发到TG（红尘第 4 批：分类开关/规则删除不推在 sendEmailToBot 内判断）
 		if (!blockExternal) {
 			await telegramService.sendEmailToBot({ env }, emailRow)
+			// 通知集成：Web Push/Bark/ntfy/企业微信/飞书/钉钉（规则执行后，失败不影响收信）
+			await notifyChannelService.pushEmail({ env }, emailRow)
 		}
 
 		//转发到其他邮箱（D8：审计 + 限速；所有权由 CF 已验证目的地兜底）

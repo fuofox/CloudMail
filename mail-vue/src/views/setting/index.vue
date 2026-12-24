@@ -78,9 +78,13 @@
                   </div>
                 </div>
               </div>
-              <!-- 通知：Telegram 机器人 -->
+              <!-- 通知：TG 机器人 -->
               <div v-show="activeGroup === 'tg'" class="settings-card">
                 <div class="ps-panel"><TgCard/></div>
+              </div>
+              <!-- 通知：推送渠道（Web Push/Bark/ntfy/企业微信/飞书/钉钉） -->
+              <div v-show="activeGroup === 'channels'" class="settings-card">
+                <div class="ps-panel"><NotifyCard/></div>
               </div>
               <!-- AI 与客户端：AI 与 MCP -->
               <div v-show="activeGroup === 'mcp'" class="settings-card">
@@ -165,6 +169,7 @@ import {hasPerm} from "@/perm/perm.js";
 import {Icon} from "@iconify/vue";
 import ImapCard from "@/views/setting/imap-card.vue";
 import TgCard from "@/views/setting/tg-card.vue";
+import NotifyCard from "@/views/setting/notify-card.vue";
 import McpCard from "@/views/setting/mcp-card.vue";
 import {uploadAvatar, deleteAvatar} from "@/request/my.js";
 
@@ -228,6 +233,7 @@ const allNavSections = [
   ]},
   {key: 'notify', labelKey: 'grpNotify', items: [
     {key: 'tg', labelKey: 'tgBot', icon: 'lucide:bell'},
+    {key: 'channels', labelKey: 'notifyChannels', icon: 'lucide:bell-ring'},
   ]},
   {key: 'ai', labelKey: 'grpAiClient', items: [
     {key: 'mcp', labelKey: 'aiMcpTitle', icon: 'lucide:bot'},
@@ -254,6 +260,7 @@ const settingSearchIndex = [
   {group: 'profile', keys: ['profile','username','emailAccount','password','changePassword']},
   {group: 'storage', keys: ['storageTitle','storageUsed']},
   {group: 'tg', keys: ['tgBot','tgUserBind']},
+  {group: 'channels', keys: ['notifyChannels','webPushTitle','notifyChannelsDesc']},
   {group: 'mcp', keys: ['aiMcpTitle','aiMcpDesc']},
   {group: 'client', keys: ['thirdPartyClient','thirdPartyClientDesc']},
   {group: 'language', keys: ['language','preferredLanguage']},
@@ -264,7 +271,7 @@ let searchHighlightTimer = null
 function onSettingSearch(value) {
   const q = (value || '').trim().toLowerCase()
   if (!q) return
-  const extra = {tg: 'tg', telegram: 'tg', '机器人': 'tg', mcp: 'mcp', ai: 'mcp', imap: 'client', smtp: 'client', '应用密码': 'client', '客户端': 'client', '主题': 'theme', theme: 'theme', '语言': 'language', language: 'language', '密码': 'profile', password: 'profile', '用户名': 'profile', '存储': 'storage', storage: 'storage', '公告': 'notice', notice: 'notice', '邮箱': 'profile', email: 'profile', '头像': 'profile', avatar: 'profile'}
+  const extra = {tg: 'tg', telegram: 'tg', '机器人': 'tg', bark: 'channels', ntfy: 'channels', webpush: 'channels', 'web push': 'channels', '推送': 'channels', '通知': 'channels', '企业微信': 'channels', '飞书': 'channels', '钉钉': 'channels', mcp: 'mcp', ai: 'mcp', imap: 'client', smtp: 'client', '应用密码': 'client', '客户端': 'client', '主题': 'theme', theme: 'theme', '语言': 'language', language: 'language', '密码': 'profile', password: 'profile', '用户名': 'profile', '存储': 'storage', storage: 'storage', '公告': 'notice', notice: 'notice', '邮箱': 'profile', email: 'profile', '头像': 'profile', avatar: 'profile'}
   let group = extra[q]
   if (!group) {
     for (const entry of settingSearchIndex) {

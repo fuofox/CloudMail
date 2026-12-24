@@ -160,6 +160,11 @@ const personalRoutes = [
 	['POST', '/notify/detect'], ['POST', '/notify/test'],
 	['POST', '/notify/cmd/install'], ['POST', '/notify/cmd/uninstall'],
 	['POST', '/notify/delete'],
+	['GET', '/notify/channels'], ['POST', '/notify/pref'],
+	['POST', '/notify/channel/save'], ['POST', '/notify/channel/toggle'],
+	['POST', '/notify/channel/delete'], ['POST', '/notify/channel/test'],
+	['POST', '/notify/webpush/subscribe'], ['POST', '/notify/webpush/unsubscribe'],
+	['POST', '/notify/webpush/test'],
 	['GET', '/star/list'], ['POST', '/star/add'], ['DELETE', '/star/cancel'],
 ];
 

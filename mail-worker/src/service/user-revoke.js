@@ -14,6 +14,8 @@ export async function revokeUserCredentials(c, userIds, { keepSessionUserId = 0,
 		`UPDATE mcp_api_key SET status=1 WHERE user_id IN (${ph}) AND status=0`,
 		`UPDATE notify_bind SET enabled=0 WHERE user_id IN (${ph}) AND enabled=1`,
 		`UPDATE imap_password SET status=1 WHERE user_id IN (${ph}) AND status=0`,
+		`UPDATE notify_channel SET enabled=0 WHERE user_id IN (${ph}) AND enabled=1`,
+		`DELETE FROM webpush_subscription WHERE user_id IN (${ph})`,
 	];
 	for (const sql of stmts) {
 		try {
@@ -47,7 +49,7 @@ export async function purgeUserSubsystems(c, userIds) {
 	if (!ids.length) return;
 	const ph = ids.map(() => '?').join(',');
 	const tables = [
-		'mcp_api_key', 'notify_bind', 'imap_password', 'temp_mailbox',
+		'mcp_api_key', 'notify_bind', 'notify_channel', 'webpush_subscription', 'imap_password', 'temp_mailbox',
 		'contact', 'mail_rule', 'mail_folder', 'mail_tag', 'email_tag',
 		'mail_draft', 'reg_key'
 	];

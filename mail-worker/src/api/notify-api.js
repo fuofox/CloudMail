@@ -37,3 +37,34 @@ app.post('/notify/cmd/uninstall', async (c) => {
 app.post('/notify/delete', async (c) => {
 	return c.json(result.ok(await notifyBindService.unbind(c, userContext.getUserId(c))));
 });
+
+// 通知集成（2026-12-24）：Web Push + Bark/ntfy + 企业微信/飞书/钉钉，登录即可、本人作用域
+import notifyChannelService from '../service/notify-channel-service';
+
+app.get('/notify/channels', async (c) => {
+	return c.json(result.ok(await notifyChannelService.list(c, userContext.getUserId(c))));
+});
+app.post('/notify/pref', async (c) => {
+	return c.json(result.ok(await notifyChannelService.savePref(c, await c.req.json(), userContext.getUserId(c))));
+});
+app.post('/notify/channel/save', async (c) => {
+	return c.json(result.ok(await notifyChannelService.saveChannel(c, await c.req.json(), userContext.getUserId(c))));
+});
+app.post('/notify/channel/toggle', async (c) => {
+	return c.json(result.ok(await notifyChannelService.toggleChannel(c, await c.req.json(), userContext.getUserId(c))));
+});
+app.post('/notify/channel/delete', async (c) => {
+	return c.json(result.ok(await notifyChannelService.deleteChannel(c, await c.req.json(), userContext.getUserId(c))));
+});
+app.post('/notify/channel/test', async (c) => {
+	return c.json(result.ok(await notifyChannelService.testChannel(c, await c.req.json().catch(() => ({})), userContext.getUserId(c))));
+});
+app.post('/notify/webpush/subscribe', async (c) => {
+	return c.json(result.ok(await notifyChannelService.subscribe(c, await c.req.json(), userContext.getUserId(c))));
+});
+app.post('/notify/webpush/unsubscribe', async (c) => {
+	return c.json(result.ok(await notifyChannelService.unsubscribe(c, await c.req.json(), userContext.getUserId(c))));
+});
+app.post('/notify/webpush/test', async (c) => {
+	return c.json(result.ok(await notifyChannelService.testWebPush(c, userContext.getUserId(c))));
+});
