@@ -1,30 +1,27 @@
-// Cloud Mail 主题系统：10 套可切换主题（纸面/Obsidian 参考 prism-mail 设计手法，MIT）
+// Cloud Mail 主题系统：8 套可切换主题（纸面/Obsidian 参考 prism-mail 设计手法，MIT）
 // 纸面 Editorial、Obsidian、Notion 暖纸各有浅/深双版本；原 id 保持不变，升级不重置已选主题。
 // 主题通过 <html data-theme="..."> + CSS 变量生效，见 themes.css。
 // 选择持久化在 localStorage（key: cloud-mail-theme），刷新/重新登录后保持。
 
 export const THEME_STORAGE_KEY = 'cloud-mail-theme'
-export const DEFAULT_THEME = 'linear'
+export const DEFAULT_THEME = 'notion'
 
 export const SYSTEM_THEME_ID = 'system'
-// 跟随系统：浅色用 linear、深色用 dark
-export const SYSTEM_LIGHT_THEME = 'linear'
-export const SYSTEM_DARK_THEME = 'dark'
+// 跟随系统：浅色用 Notion 暖纸浅色、深色用 Notion 暖纸深色（同家族成对，2026-12-24 删 Linear/深色 Pro 后改映射）
+export const SYSTEM_LIGHT_THEME = 'notion'
+export const SYSTEM_DARK_THEME = 'notion-dark'
+
+// 已删除主题迁移：Linear 极简 → Notion 暖纸浅色，深色 Pro → Notion 暖纸深色
+const LEGACY_THEME_MAP = { linear: 'notion', dark: 'notion-dark' }
+export function migrateThemeId(id) { return LEGACY_THEME_MAP[id] || id }
 
 export const THEMES = [
   {
     id: SYSTEM_THEME_ID,
     labelKey: 'themeSystem',
     dark: false,
-    metaColor: '#f7f7f8',
-    preview: { bg: 'linear-gradient(105deg,#f7f7f8 50%,#0b0b0f 50%)', sidebar: 'linear-gradient(105deg,#f0f0f2 50%,#101016 50%)', surface: 'linear-gradient(105deg,#ffffff 50%,#17171f 50%)', accent: '#5e6ad2', line: '#d4d4d8', bar: '#a1a1aa' },
-  },
-  {
-    id: 'linear',
-    labelKey: 'themeLinear',
-    dark: false,
-    metaColor: '#f7f7f8',
-    preview: { bg: '#f7f7f8', sidebar: '#f0f0f2', surface: '#ffffff', accent: '#5e6ad2', line: '#e4e4e7', bar: '#d4d4d8' },
+    metaColor: '#fbfaf8',
+    preview: { bg: 'linear-gradient(105deg,#fbfaf8 50%,#191919 50%)', sidebar: 'linear-gradient(105deg,#f7f6f3 50%,#202020 50%)', surface: 'linear-gradient(105deg,#ffffff 50%,#2a2a2a 50%)', accent: '#d9730d', line: '#d8d5cd', bar: '#a8a5a0' },
   },
   {
     id: 'gmail',
@@ -32,13 +29,6 @@ export const THEMES = [
     dark: false,
     metaColor: '#eef3fb',
     preview: { bg: '#eef3fb', sidebar: '#e3ecfa', surface: '#ffffff', accent: '#1a73e8', line: '#d3e3fd', bar: '#c2d7f5' },
-  },
-  {
-    id: 'dark',
-    labelKey: 'themeDarkPro',
-    dark: true,
-    metaColor: '#0b0b0f',
-    preview: { bg: '#0b0b0f', sidebar: '#101016', surface: '#17171f', accent: '#7c6cff', line: '#262633', bar: '#33334a' },
   },
   {
     id: 'icloud',
@@ -104,6 +94,7 @@ export function systemPrefersDark() {
 
 // 把选择（含 system）解析为实际生效主题
 export function resolveTheme(id) {
+  id = migrateThemeId(id)
   if (id === SYSTEM_THEME_ID) {
     return THEMES.find(t => t.id === (systemPrefersDark() ? SYSTEM_DARK_THEME : SYSTEM_LIGHT_THEME))
   }
@@ -116,11 +107,11 @@ export function getTheme(id) {
 
 export function storedThemeId() {
   try {
-    const id = localStorage.getItem(THEME_STORAGE_KEY)
+    const id = migrateThemeId(localStorage.getItem(THEME_STORAGE_KEY))
     if (id && THEMES.some(t => t.id === id)) return id
     // 兼容旧版明/暗设置（pinia persistedstate 的 ui store）
     const ui = JSON.parse(localStorage.getItem('ui') || '{}')
-    if (ui && ui.dark === true) return 'dark'
+    if (ui && ui.dark === true) return 'notion-dark'
   } catch { /* ignore */ }
   return DEFAULT_THEME
 }
@@ -131,6 +122,7 @@ let currentSelection = DEFAULT_THEME
 // 应用主题到 DOM（不写 store，store 同步在 useUiStore.setTheme 里做）
 // 返回实际生效主题并带 selectedId（选择为 system 时 selectedId='system'）
 export function applyThemeToDom(id) {
+  id = migrateThemeId(id)
   currentSelection = THEMES.some(t => t.id === id) ? id : DEFAULT_THEME
   if (!systemListenerBound && typeof window !== 'undefined' && window.matchMedia) {
     systemListenerBound = true

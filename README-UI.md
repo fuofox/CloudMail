@@ -1271,3 +1271,29 @@ SETTING_VERSION 317，新表 `notify_channel` / `webpush_subscription`（forkDB 
 - 设置搜索区分：邮箱设置搜 tg/telegram/管理员机器人跳推送存储管理员卡
   并高亮；个人设置搜 tg/telegram/机器人跳推送渠道 TG 用户级绑定
   （索引不再含管理员机器人）。
+
+## 主题精简 + 纸面字体统一（2026-12-24，Jeremy 截图）
+
+- 删除 Linear 极简（`linear`）与深色 Pro（`dark`）两套主题：个人设置、
+  邮箱设置外观、登录页下拉、命令面板同步只剩 9 卡
+  （跟随系统 + Gmail 清新 / iCloud 毛玻璃 / 纸面 Editorial 浅·深 /
+  Obsidian 浅·深 / Notion 暖纸浅·深，共 8 套实际主题）。
+- 跟随系统映射改 Notion 暖纸成对：浅色 `notion`、深色 `notion-dark`
+  （默认主题同步改 `notion`）；已选 Linear/深色 Pro 的浏览器自动迁移到
+  Notion 暖纸浅/深（`migrateThemeId`，含 pinia 持久化旧值），不白屏。
+- 导航深色快捷切换：纸面/Obsidian/Notion 同家族互切不变；
+  无配对浅色（Gmail/iCloud）切 Notion 暖纸深色、再切回上次浅色。
+- 纸面浅/深字体不一致根因：themes.css 选择器分组写法
+  `html[data-theme="editorial"], html[data-theme="editorial-dark"] .x`
+  使浅色衬线字体套到整页、深色只套标题。已全部改为
+  `html[data-theme="editorial"] .x, html[data-theme="editorial-dark"] .x`
+  （含 Obsidian 同类 33 处），浅色与深色一致：标题/刊头衬线、正文无衬线。
+- 附带 TG 用户级绑定空白修复：纸面浅色选择器分组 bug 同时把
+  `.cm-kbd`/`.cm-masthead` 的 height/overflow/uppercase 等声明套到
+  `<html>` 根元素，设置卡片 overflow:hidden 下右侧面板被压空白；
+  选择器修复后消除。另推送渠道面板 v-show 改 v-if 按选中挂载、
+  TG 卡去掉 preference-item 类并禁止 flex 收缩、子组件渲染异常时
+  显示重试入口不留空白；其余渠道面板同改 v-if。
+- 推送渠道左侧排序命名：统一开关 / TG机器人 / Web推送 / Bark / Ntfy /
+  企微 / 飞书 / 钉钉（右侧状态列表同名）；说明文字强制换行不溢出卡片
+  （溢出亦为纸面选择器 bug 把 nowrap 套到根元素所致，已随选择器修复）。

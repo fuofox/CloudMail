@@ -12,7 +12,7 @@
 
     <div class="nc-main">
       <!-- 全部 / 统一开关 -->
-      <div v-show="activeChannel === 'overview'" class="nc-panel">
+      <div v-if="activeChannel === 'overview'" class="nc-panel">
         <div class="nc-title">{{ $t('notifyChannels') }}</div>
         <div class="nc-desc">{{ $t('notifyChannelsDesc') }}</div>
         <div class="nc-desc">{{ $t('notifyOverviewDesc') }}</div>
@@ -38,12 +38,15 @@
       </div>
 
       <!-- TG：仅用户级绑定（我的机器人）；管理员机器人见邮箱设置→推送存储 -->
-      <div v-show="activeChannel === 'tg'" class="nc-panel">
-        <TgCard @status="tgUserStatus = $event"/>
+      <div v-if="activeChannel === 'tg'" class="nc-panel">
+        <el-alert v-if="tgError" type="error" :closable="false" show-icon :title="$t('tgLoadError')">
+          <el-button size="small" @click="retryTg">{{ $t('retry') }}</el-button>
+        </el-alert>
+        <TgCard v-else :key="tgKey" @status="tgUserStatus = $event"/>
       </div>
 
       <!-- Web Push -->
-      <div v-show="activeChannel === 'webpush'" class="nc-panel">
+      <div v-if="activeChannel === 'webpush'" class="nc-panel">
         <div class="nc-head">
           <span class="nc-name">{{ $t('webPushTitle') }}</span>
           <el-tag size="small" :type="subs.length ? 'success' : 'info'">
@@ -69,7 +72,7 @@
 
       <!-- Bark / ntfy / 企业微信 / 飞书 / 钉钉 -->
       <template v-for="ch in channelDefs" :key="ch.key">
-        <div v-show="activeChannel === ch.key" class="nc-panel">
+        <div v-if="activeChannel === ch.key" class="nc-panel">
           <div class="nc-head">
             <span class="nc-name">{{ ch.name }}</span>
             <el-tag size="small" :type="state[ch.key]?.configured ? 'success' : 'info'">
@@ -100,7 +103,7 @@
 </template>
 
 <script setup>
-import {computed, onMounted, reactive, ref, watch} from 'vue'
+import {computed, onErrorCaptured, onMounted, reactive, ref, watch} from 'vue'
 import {useI18n} from 'vue-i18n'
 import {Icon} from '@iconify/vue'
 import {
@@ -123,13 +126,18 @@ const vapidPublicKey = ref('')
 const supported = ref('serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window)
 const currentEndpoint = ref('')
 const tgUserStatus = ref({configured: false, enabled: false})
+const tgError = ref(false)
+const tgKey = ref(0)
+// TG 子组件渲染异常时显示重试入口，不留空白面板
+onErrorCaptured(() => { tgError.value = true; return false })
+function retryTg() { tgError.value = false; tgKey.value++ }
 
 const channelDefs = [
   {key: 'bark', name: 'Bark（iOS）', desc: 'Bark App 里复制 Key 填入；自建服务器改服务器地址。',
    fields: [{key: 'server', label: '服务器（默认 https://api.day.app）'}, {key: 'key', label: 'Bark Key', secret: true}]},
-  {key: 'ntfy', name: 'ntfy', desc: '填主题名，手机 ntfy App 订阅同一主题；自建改服务器地址，私有主题填 Token。',
+  {key: 'ntfy', name: 'Ntfy', desc: '填主题名，手机 ntfy App 订阅同一主题；自建改服务器地址，私有主题填 Token。',
    fields: [{key: 'server', label: '服务器（默认 https://ntfy.sh）'}, {key: 'topic', label: '主题 Topic'}, {key: 'token', label: 'Token（可选）', secret: true}]},
-  {key: 'wecom', name: '企业微信 Webhook', desc: '企业微信群 → 群机器人 → 复制 Webhook 地址填入。',
+  {key: 'wecom', name: '企微 Webhook', desc: '企业微信群 → 群机器人 → 复制 Webhook 地址填入。',
    fields: [{key: 'webhook', label: 'Webhook 地址', secret: true}]},
   {key: 'feishu', name: '飞书 Webhook', desc: '飞书群 → 设置 → 群机器人 → 自定义机器人，复制 Webhook 地址填入。',
    fields: [{key: 'webhook', label: 'Webhook 地址', secret: true}]},
@@ -142,11 +150,11 @@ const forms = reactive(Object.fromEntries(channelDefs.map(ch =>
 // 左侧渠道列表（效仿邮箱设置二级可选 UI）
 const navItems = computed(() => [
   {key: 'overview', label: t('notifyOverview'), icon: 'lucide:layout-grid'},
-  {key: 'tg', label: 'TG', icon: 'lucide:send'},
-  {key: 'webpush', label: 'Web Push', icon: 'lucide:bell-ring'},
+  {key: 'tg', label: 'TG机器人', icon: 'lucide:send'},
+  {key: 'webpush', label: 'Web推送', icon: 'lucide:bell-ring'},
   {key: 'bark', label: 'Bark', icon: 'lucide:smartphone'},
-  {key: 'ntfy', label: 'ntfy', icon: 'lucide:radio'},
-  {key: 'wecom', label: '企业微信', icon: 'lucide:building-2'},
+  {key: 'ntfy', label: 'Ntfy', icon: 'lucide:radio'},
+  {key: 'wecom', label: '企微', icon: 'lucide:building-2'},
   {key: 'feishu', label: '飞书', icon: 'lucide:feather'},
   {key: 'dingtalk', label: '钉钉', icon: 'lucide:pin'},
 ])
@@ -299,7 +307,7 @@ async function remove(key) {
 </script>
 
 <style scoped lang="scss">
-.notify-layout { display: flex; gap: 0; width: 100%; min-width: 0; color: var(--el-text-color-primary); }
+.notify-layout { box-sizing: border-box; display: flex; gap: 0; width: 100%; min-width: 0; color: var(--el-text-color-primary); }
 .nc-subnav {
   width: 168px; flex: 0 0 auto; padding-right: 14px; margin-right: 18px;
   border-right: 1px solid var(--el-border-color);
@@ -318,10 +326,10 @@ async function remove(key) {
 .nc-dot.on { background: var(--el-color-success, #67c23a); }
 .nc-nav-item.on .nc-dot { background: rgba(255,255,255,.45); }
 .nc-nav-item.on .nc-dot.on { background: #fff; }
-.nc-main { flex: 1; min-width: 0; }
-.nc-panel { display: flex; flex-direction: column; gap: 10px; width: 100%; min-width: 0; }
+.nc-main { flex: 1; min-width: 0; min-height: 0; }
+.nc-panel { display: flex; flex-direction: column; gap: 10px; width: 100%; min-width: 0; flex: 0 0 auto; }
 .nc-title { font-size: 18px; font-weight: 600; }
-.nc-desc { color: var(--el-text-color-secondary); font-size: 13px; line-height: 1.6; }
+.nc-desc { color: var(--el-text-color-secondary); font-size: 13px; line-height: 1.6; max-width: 100%; box-sizing: border-box; white-space: normal; overflow-wrap: anywhere; word-break: break-word; }
 .nc-switches { display: flex; flex-wrap: wrap; gap: 10px 22px; margin: 6px 0 4px; }
 .nc-switches label, .nc-enable { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; }
 .nc-status-list { display: flex; flex-direction: column; margin-top: 6px; }

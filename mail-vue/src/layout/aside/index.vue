@@ -183,7 +183,7 @@ const userStore = useUserStore();
 const accountStore = useAccountStore();
 const {t} = useI18n();
 const selectedAccount = ref('all');
-let lastLightTheme = (uiStore.dark || uiStore.theme === 'system') ? 'linear' : uiStore.theme;
+let lastLightTheme = (uiStore.dark || uiStore.theme === 'system') ? 'notion' : uiStore.theme;
 const userInitial = computed(() => (userStore.user.name || userStore.user.email || 'U').trim().charAt(0).toUpperCase());
 const userDropdownRef = ref(null);
 const userCardVisible = ref(false);
@@ -270,15 +270,15 @@ function onAccountChange(value) {
 
 
 function toggleDark() {
-  // 纸面/Obsidian/Notion 同家族浅深互切；其余保持原逻辑（深色 Pro / 上次浅色）
+  // 纸面/Obsidian/Notion 同家族浅深互切；无配对浅色（Gmail/iCloud）切 Notion 暖纸深色、再切回上次浅色
   const paired = THEME_PAIRS[uiStore.theme];
   if (paired) {
     uiStore.setTheme(paired);
   } else if (uiStore.dark) {
-    uiStore.setTheme(lastLightTheme || 'linear');
+    uiStore.setTheme(lastLightTheme || 'notion');
   } else {
-    lastLightTheme = uiStore.theme === 'system' ? 'linear' : uiStore.theme;
-    uiStore.setTheme('dark');
+    lastLightTheme = uiStore.theme === 'system' ? 'notion' : uiStore.theme;
+    uiStore.setTheme('notion-dark');
   }
 }
 const route = useRoute();

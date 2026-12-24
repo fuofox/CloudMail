@@ -1,5 +1,5 @@
 <template>
-  <div class="preference-item tg-card">
+  <div class="tg-card">
     <div class="title">{{ $t('tgUserBind') }}</div>
     <div class="tg-desc">{{ $t('tgUserBindDesc') }}</div>
     <div v-if="loading" class="tg-tip">{{ $t('loading') }}…</div>
@@ -194,7 +194,7 @@ function unbind() {
 </script>
 
 <style scoped lang="scss">
-.tg-card { display: flex; flex-direction: column; gap: 14px; align-items: stretch; width: 100%; min-width: 0; color: var(--el-text-color-primary); }
+.tg-card { flex: 0 0 auto; display: flex; flex-direction: column; gap: 14px; align-items: stretch; width: 100%; min-width: 0; color: var(--el-text-color-primary); }
 .tg-card .title { font-size: 16px; font-weight: 600; }
 .tg-desc, .tg-tip { color: var(--regular-text-color); font-size: 13px; line-height: 1.6; }
 .tg-alert { width: 100%; }
