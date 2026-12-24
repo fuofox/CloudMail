@@ -407,7 +407,7 @@ async function oauthGetUser() {
     }
     oauthGoogleBind(code, redirectUri, codeVerifier, nonce).then(() => {
       sessionStorage.setItem('oauthBindDone', '1')
-      window.location.href = window.location.origin + '/setting?group=profile'
+      window.location.href = window.location.origin + '/settings?group=profile'
     }).catch(() => { oauthLoading.value = false })
     return
   }

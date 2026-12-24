@@ -160,7 +160,12 @@ router.beforeEach((to, from, next) => {
     }
 
     if (token && to.path.startsWith('/login')) {
-        return next(from.path)
+        // Google 绑定回调 /login?code=...：须放行登录页处理绑定，否则守卫跳回收件箱、绑定请求永不发出
+        if (to.query.code && sessionStorage.getItem('oauthIntent') === 'bind') {
+            next()
+            return
+        }
+        return next(from.path && !from.path.startsWith('/login') ? from.path : '/inbox')
     }
 
     next()

@@ -270,6 +270,12 @@ function applyRouteGroup(group, channel) {
 }
 const activeGroup = ref('profile')
 applyRouteGroup(route.query.group, route.query.channel)
+// Google 绑定回调落库后回本页：提示并刷新绑定状态
+if (sessionStorage.getItem('oauthBindDone')) {
+  sessionStorage.removeItem('oauthBindDone')
+  userStore.refreshUserInfo()
+  ElMessage.success(t('googleBindDone'))
+}
 watch(() => [route.query.group, route.query.channel], ([group, channel]) => applyRouteGroup(group, channel))
 const settingSearch = ref('')
 // 搜索索引：关键词 -> 子项（命中后切项并高亮对应行，与邮箱设置一致）
