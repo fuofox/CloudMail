@@ -1392,3 +1392,8 @@ SETTING_VERSION 317，新表 `notify_channel` / `webpush_subscription`（forkDB 
 - 当前默认 admin@tot.li 已同步为主邮箱（D1 备份 `backups/d1-before-main-email-sync-20261224.sql` 本地不提交）；本地 wrangler `admin` 同步改 admin@tot.li，另保留 env.admin 兼容判定（持有 env.admin 账号者仍为超级管理员，会话 isEnvAdmin 标记）。
 - 登录入口=主邮箱或用户名（account.name，中英文均可、英文大小写不敏感，用户名重名拒绝）；其他域名邮箱/邮箱前缀关闭。登录框「邮箱 / 用户名」，失败文案统一、限速不变。
 - 验证：剥离临时配置部署 Worker Version `1a377f8b`，admin@tot.li/萧哥/ADMIN/admin 登录返回 token，admin@ciceng.org/admin@fuofox.com 统一拒绝，9 入口 /login 全 200、双 cron 在。
+
+## 个人设置列宽优化（2026-12-24，Jeremy 截图）
+- 账户密码卡片设置行内容列由固定 220px 改为占满剩余宽度，标签与内容间距由 110px 收紧至 48px，减少宽卡片左右冗余空白；头像说明最大宽度放宽至 680px，桌面尽量一行显示。
+- 第三方绑定改为一排显示：Google 图标 +「Google 已绑定 · 掩码邮箱」+ 解绑按钮横排；窄屏空间不足时允许换行不溢出，9 主题与圆角阶梯不变。
+- 验证：前端构建成功，剥离临时配置部署 Worker Version `3738844c`，9 个 mail.* 入口 /login 全 200、双 cron 在。

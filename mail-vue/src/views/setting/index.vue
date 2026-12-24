@@ -22,7 +22,7 @@
           <div class="scroll-body">
             <div class="card-grid">
               <!-- 账号与安全：账户密码 -->
-              <div v-show="activeGroup === 'profile'" class="settings-card">
+              <div v-show="activeGroup === 'profile'" class="settings-card cm-profile-card">
                 <div class="ps-panel">
                   <div class="container">
                     <div class="title">{{$t('profile')}}</div>
@@ -65,10 +65,10 @@
                     </div>
                     <div class="item setting-row setting-item">
                       <div>{{$t('tabThirdPartyBind')}}</div>
-                      <div>
+                      <div class="cm-google-bind-row">
                         <template v-if="userStore.user.googleBind?.bound">
-                          <span class="cm-google-bound"><Icon icon="devicon:google" width="16" height="16"/> {{$t('googleBound')}} · {{ userStore.user.googleBind.email }}</span>
-                          <el-button style="margin-left: 8px" @click="unbindGoogle">{{$t('unbindGoogle')}}</el-button>
+                          <span class="cm-google-bound"><Icon icon="devicon:google" width="16" height="16"/><span>{{$t('googleBound')}} · {{ userStore.user.googleBind.email }}</span></span>
+                          <el-button @click="unbindGoogle">{{$t('unbindGoogle')}}</el-button>
                         </template>
                         <el-button v-else type="primary" @click="bindGoogle">{{$t('bindGoogle')}}</el-button>
                       </div>
@@ -638,6 +638,49 @@ function submitPwd() {
     grid-template-columns: 72px minmax(0, 1fr);
     column-gap: 16px;
   }
+}
+
+/* 账户密码卡片：内容列占满剩余宽度并收紧标签间距，
+   避免固定 220px 内容列在宽卡片右侧留下大片空白 */
+.cm-profile-card .setting-row {
+  grid-template-columns: 120px minmax(0, 1fr);
+  column-gap: 48px;
+
+  @media (max-width: 767px) {
+    grid-template-columns: 88px minmax(0, 1fr);
+    column-gap: 20px;
+  }
+}
+
+.cm-profile-card .setting-row.cm-avatar-row {
+  @media (max-width: 767px) {
+    grid-template-columns: 72px minmax(0, 1fr);
+    column-gap: 16px;
+  }
+}
+
+/* 第三方绑定保持一排：图标、状态与掩码邮箱、解绑按钮横向排列；
+   窄屏空间不足时才允许换行，避免溢出 */
+.cm-google-bind-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.cm-google-bind-row .cm-google-bound {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.cm-google-bind-row .el-button {
+  flex: 0 0 auto;
+  margin-left: 0;
+  white-space: nowrap;
 }
 
 .language-select {

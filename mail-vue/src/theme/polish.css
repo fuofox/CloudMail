@@ -27,7 +27,7 @@
 .cm-avatar-actions { display: flex; flex: 1 1 auto; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; }
 .cm-avatar-buttons { display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; }
 .cm-avatar-buttons .el-button { margin-left: 0; flex: 0 0 auto; white-space: nowrap; }
-.cm-avatar-hint { display: block; width: 100%; max-width: 420px; font-size: 12px; line-height: 1.5; color: var(--el-text-color-secondary); }
+.cm-avatar-hint { display: block; width: 100%; max-width: 680px; font-size: 12px; line-height: 1.5; color: var(--el-text-color-secondary); }
 @media (max-width: 767px) {
   .cm-avatar-edit { flex-direction: column; align-items: flex-start; }
 }
