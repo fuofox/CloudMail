@@ -62,3 +62,8 @@ export function emailAiSummary(emailId, force = false) {
 export function emailAttText(attId) {
     return http.post('/email/attText', {attId}, {timeout: 90 * 1000})
 }
+
+// AI 翻译：target auto/zh/en，服务端缓存
+export function emailAiTranslate(emailId, target = 'auto') {
+    return http.post('/email/aiTranslate', {emailId, target}, {timeout: 120 * 1000})
+}

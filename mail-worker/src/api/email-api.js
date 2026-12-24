@@ -123,3 +123,24 @@ app.post('/email/attText', async (c) => {
 	const data = await attTextService.extract(c, attId, userContext.getUserId(c), isAdmin);
 	return c.json(result.ok(data));
 })
+
+// AI 翻译：阅读栏一键中英互译（手动触发、服务端缓存；受 Workers AI 总开关控制，仅本人邮件）
+app.post('/email/aiTranslate', async (c) => {
+	const body = await c.req.json().catch(() => ({}));
+	const emailId = Number(body.emailId);
+	if (!emailId) throw new BizError('emailId 无效', 400);
+	const setting = await settingService.query(c);
+	if (Number(setting.aiSummaryEnabled ?? 1) !== 1) {
+		throw new BizError('Workers AI 已在邮箱设置中关闭', 403);
+	}
+	const user = userContext.getUser(c);
+	const isAdmin = user?.email && c.env.admin && user.email === c.env.admin;
+	const row = await orm(c).select().from(emailEntity).where(
+		isAdmin
+			? eq(emailEntity.emailId, emailId)
+			: and(eq(emailEntity.emailId, emailId), eq(emailEntity.userId, userContext.getUserId(c)))
+	).get();
+	if (!row) throw new BizError('邮件不存在或不属于当前用户', 404);
+	const data = await aiService.translate(c, row, { target: body.target, userId: userContext.getUserId(c) });
+	return c.json(result.ok(data));
+})

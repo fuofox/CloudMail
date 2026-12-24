@@ -38,6 +38,26 @@
       <el-tooltip v-if="canReceiveOrganize && email.folder !== 2" effect="dark" placement="bottom" :show-after="300" :content="$t('moveToSpam')">
         <Icon class="icon" icon="lucide:shield-alert" width="18" height="18" @click="moveCurrent(2)"/>
       </el-tooltip>
+      <template v-if="aiSummaryEnabled && email.emailId">
+        <span class="cm-toolbar-divider"></span>
+        <span class="cm-translate-btns">
+          <button type="button" class="cm-toolbar-reply" :disabled="aiTranslateLoading" @click="toggleTranslate">
+            <Icon icon="lucide:languages" width="17" height="17" />
+            {{ aiTranslateLoading ? $t('aiTranslating') : showTranslation ? $t('aiTranslateShowOriginal') : $t('aiTranslate') }}
+          </button>
+          <el-dropdown trigger="click" @command="onTranslateCommand">
+            <button type="button" class="cm-toolbar-reply cm-translate-arrow" :disabled="aiTranslateLoading">
+              <Icon icon="lucide:chevron-down" width="13" height="13" />
+            </button>
+            <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item command="zh">{{ $t('aiTranslateToZh') }}</el-dropdown-item>
+              <el-dropdown-item command="en">{{ $t('aiTranslateToEn') }}</el-dropdown-item>
+              </el-dropdown-menu>
+            </template>
+          </el-dropdown>
+        </span>
+      </template>
       <span class="cm-toolbar-divider"></span>
       <el-tooltip effect="dark" placement="bottom" :show-after="300" :content="isFullscreen ? $t('exitFullscreen') : $t('fullscreen')">
         <Icon class="icon" :icon="isFullscreen ? 'lucide:minimize' : 'lucide:maximize'" width="18" height="18" @click="toggleFullscreen" />
@@ -63,7 +83,7 @@
     <el-scrollbar class="scrollbar">
       <div class="container">
         <div class="email-title">
-          {{ email.subject }}
+          {{ showTranslation && translationData?.subject ? translationData.subject : email.subject }}
         </div>
         <div class="content">
           <div class="email-info">
@@ -198,8 +218,20 @@
               <span><Icon icon="lucide:shield" width="16" height="16" /> {{ $t('remoteImagesBlocked') }}</span>
               <button type="button" @click="imagesLoaded = true">{{ $t('loadImages') }}</button>
             </div>
-            <ShadowHtml class="shadow-html" :html="displayHtml" v-if="email.content" />
-            <pre v-else class="email-text" >{{email.text}}</pre>
+            <template v-if="showTranslation && translationData">
+              <div class="cm-translate-bar">
+                <Icon icon="lucide:languages" width="15" height="15" />
+                <span>{{ $t(translationData.target === 'zh' ? 'aiTranslatedToZh' : 'aiTranslatedToEn') }}</span>
+                <span v-if="translationData.cached" class="cm-ai-tag">{{ $t('aiSummaryCached') }}</span>
+                <span v-if="translationData.truncated" class="cm-ai-tag">{{ $t('aiTranslateTruncated') }}</span>
+                <button type="button" @click="showTranslation = false">{{ $t('aiTranslateShowOriginal') }}</button>
+              </div>
+              <pre class="email-text">{{ translationData.body }}</pre>
+            </template>
+            <template v-else>
+              <ShadowHtml class="shadow-html" :html="displayHtml" v-if="email.content" />
+              <pre v-else class="email-text" >{{email.text}}</pre>
+            </template>
           </el-scrollbar>
           <div class="att" v-if="email.attList?.length > 0">
             <div class="att-title">
@@ -252,7 +284,7 @@ import ShadowHtml from '@/components/shadow-html/index.vue'
 import {computed, reactive, ref, watch, onMounted, onUnmounted, nextTick} from "vue";
 import {useRouter} from 'vue-router'
 import {ElMessage, ElMessageBox} from 'element-plus'
-import {emailDelete, emailRead, emailUnread, emailMove, emailSnooze, recycleRestore, recycleDelete, emailAiSummary, emailAttText} from "@/request/email.js";
+import {emailDelete, emailRead, emailUnread, emailMove, emailSnooze, recycleRestore, recycleDelete, emailAiSummary, emailAiTranslate, emailAttText} from "@/request/email.js";
 import {extractVerifyLink} from "@/utils/verify-link.js";
 import snoozePicker from "@/components/snooze-picker/index.vue";
 import contactHistory from "@/components/contact-history/index.vue";
@@ -391,6 +423,35 @@ async function generateAiSummary(force) {
     aiSummaryLoading.value = false
   }
 }
+
+// AI 翻译：工具栏一键自动判向，下拉可选目标语言；译文替换正文/标题，可切回原文
+const aiTranslateLoading = ref(false)
+const translationLocal = ref(null)
+const showTranslation = ref(false)
+const translationData = computed(() =>
+  translationLocal.value && translationLocal.value.emailId === email.value?.emailId
+    ? translationLocal.value.data : null)
+watch(() => email.value?.emailId, () => { showTranslation.value = false })
+async function runTranslate(target) {
+  if (!email.value?.emailId || aiTranslateLoading.value) return
+  const emailId = email.value.emailId
+  aiTranslateLoading.value = true
+  try {
+    const data = await emailAiTranslate(emailId, target)
+    translationLocal.value = {emailId, data}
+    showTranslation.value = true
+  } catch (e) {
+    ElMessage({message: e?.message || t('aiTranslateFailed'), type: 'warning', plain: true})
+  } finally {
+    aiTranslateLoading.value = false
+  }
+}
+function toggleTranslate() {
+  if (showTranslation.value) { showTranslation.value = false; return }
+  if (translationData.value) { showTranslation.value = true; return }
+  runTranslate('auto')
+}
+function onTranslateCommand(target) { runTranslate(target) }
 
 async function copyText(text) {
   if (!text) return
@@ -1024,6 +1085,13 @@ const handleDelete = () => {
 .cm-ai-tag { font-size: 11px; opacity: .65; border: 1px solid var(--el-border-color); border-radius: var(--cm-radius-pill); padding: 0 7px; line-height: 18px; }
 .cm-ai-btn { margin-left: auto; }
 .cm-ai-btn:disabled { opacity: .55; cursor: default; }
+.cm-translate-btns { display: inline-flex; align-items: center; gap: 2px; }
+.cm-translate-arrow { padding-left: 2px; padding-right: 2px; }
+.cm-translate-bar { display: flex; align-items: center; gap: 8px; margin: 0 0 14px; padding: 8px 12px;
+  border: 1px solid var(--el-border-color-light); border-radius: var(--cm-radius-lg);
+  background: var(--el-fill-color-light); font-size: 13px; }
+.cm-translate-bar button { margin-left: auto; background: transparent; border: 0; cursor: pointer;
+  color: var(--el-color-primary); font-size: 13px; }
 .cm-ai-body { margin-top: 10px; font-size: 13.5px; line-height: 1.7; }
 .cm-ai-summary { margin: 0; }
 .cm-ai-section { margin-top: 8px; }

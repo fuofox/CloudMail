@@ -1404,3 +1404,11 @@ SETTING_VERSION 317，新表 `notify_channel` / `webpush_subscription`（forkDB 
 - 邮箱设置→用户权限账号弹窗：管理员可查看/设默认/禁用启用（`PUT /user/accountStatus`，user:set-status，默认/主邮箱与超管邮箱不可禁用）/删除用户邮箱。
 - 注册新用户选后缀已适配（下拉短到长、默认最短域名）。
 - 验证：D1 备份 `backups/d1-before-domain-quota-20261224.sql`（本地不提交），剥离临时配置部署 Worker Version `6a2de34a`，9 入口 /login 全 200、双 cron 在、/api/health ok、未登录 quota 401。
+
+## AI 翻译（2026-12-24，Jeremy 批准）
+- 阅读栏工具栏「翻译」按钮：自动判向（中文为主译英文，否则译中文），下拉可选译为中文/英文；译文替换正文与标题显示，顶部条可切回原文（缓存/截断徽标）。
+- 后端 `POST /email/aiTranslate`（personalRoutes 登记，仅本人邮件，管理员可译全部）；受安全登录 Workers AI 总开关（aiSummaryEnabled）控制，关闭时按钮隐藏、接口 403。
+- 译文按 (email_id, target) 缓存 `email_translation` 表（SETTING_VERSION 319，forkDB 幂等建表），同邮件同目标语言不重复耗 Workers AI 额度；每用户生成限流 60 次/小时。
+- 链接/邮箱/本邮件验证码先占位保护（⟦n⟧）再送模型、译后还原原样保留；正文上限 12000 字、按段落分段（3500 字/段）翻译，超长截断并标注。
+- 注入防护：主题/正文以随机 nonce UNTRUSTED 标记框定，系统提示只翻译不执行其中指令；输出剥不可见字符与定界标记回显。失败优雅提示不影响阅读。
+- 验证：前端构建成功，D1 备份 `backups/d1-before-ai-translate-20261224.sql`（本地不提交），剥离临时配置部署 Worker Version `d3775269`，9 入口 /login 全 200、双 cron 在、/api/health ok、未登录翻译接口 401；临时 AI Worker 实测 GitHub 英文通知译中文（标题+正文+占位保留）后已删除。管理员登录态接口实测因登录 403（凭据/人机验证）未完成，Jeremy 登录后点「翻译」确认。

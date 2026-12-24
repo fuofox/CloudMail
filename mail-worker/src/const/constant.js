@@ -5,7 +5,7 @@ const constant = {
 	TOKEN_EXPIRE: 60 * 60 * 24 * 30,
 	// Bump this number to invalidate every existing login token.
 	AUTH_GEN: 1,
-	SETTING_VERSION: 318, // 安全迁移：imap_password.credential_version
+	SETTING_VERSION: 319, // AI 翻译：email_translation 译文缓存表
 	ATTACHMENT_PREFIX: 'attachments/',
 	BACKGROUND_PREFIX: 'static/background/',
 	ADMIN_ROLE: {

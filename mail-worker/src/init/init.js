@@ -22,7 +22,7 @@ const dbInit = {
 		};
 		const expectedTables = ['mail_folder', 'mail_tag', 'email_tag', 'mail_rule', 'contact',
 			'temp_mailbox', 'fork_setting', 'imap_password', 'notify_bind', 'mcp_api_key',
-			'mail_draft', 'provider_send_log', 'forward_audit', 'notify_channel', 'webpush_subscription'];
+			'mail_draft', 'provider_send_log', 'forward_audit', 'notify_channel', 'webpush_subscription', 'email_translation'];
 		const missing = [];
 		const { results: tables } = await c.env.db.prepare(
 			`SELECT name FROM sqlite_master WHERE type='table'`).all();
@@ -402,6 +402,20 @@ const dbInit = {
 				)`),
 				c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_mail_draft_user ON mail_draft(user_id, draft_id)`),
 			]);
+		} catch (e) {
+			console.warn(`sql skip:${e.message}`);
+		}
+		try {
+			await c.env.db.prepare(`CREATE TABLE IF NOT EXISTS email_translation (
+				email_id INTEGER NOT NULL,
+				target TEXT NOT NULL,
+				subject TEXT NOT NULL DEFAULT '',
+				body TEXT NOT NULL DEFAULT '',
+				truncated INTEGER NOT NULL DEFAULT 0,
+				model TEXT NOT NULL DEFAULT '',
+				create_time TEXT,
+				PRIMARY KEY (email_id, target)
+			)`).run();
 		} catch (e) {
 			console.warn(`sql skip:${e.message}`);
 		}

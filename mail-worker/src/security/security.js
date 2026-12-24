@@ -140,7 +140,7 @@ const personalRoutes = [
 	['GET', '/email/attList'], ['GET', '/email/storage'],
 	['PUT', '/email/read'], ['PUT', '/email/unread'], ['PUT', '/email/move'],
 	['PUT', '/email/moveToFolder'], ['PUT', '/email/tag'], ['PUT', '/email/snooze'],
-	['POST', '/email/spam'], ['POST', '/email/aiSummary'], ['POST', '/email/attText'],
+	['POST', '/email/spam'], ['POST', '/email/aiSummary'], ['POST', '/email/aiTranslate'], ['POST', '/email/attText'],
 	['PUT', '/email/recycleRestore'],
 	['GET', '/folder/list'], ['POST', '/folder/add'], ['PUT', '/folder/update'],
 	['DELETE', '/folder/delete'],
