@@ -38,26 +38,6 @@
       <el-tooltip v-if="canReceiveOrganize && email.folder !== 2" effect="dark" placement="bottom" :show-after="300" :content="$t('moveToSpam')">
         <Icon class="icon" icon="lucide:shield-alert" width="18" height="18" @click="moveCurrent(2)"/>
       </el-tooltip>
-      <template v-if="aiSummaryEnabled && email.emailId">
-        <span class="cm-toolbar-divider"></span>
-        <span class="cm-translate-btns">
-          <button type="button" class="cm-toolbar-reply" :disabled="aiTranslateLoading" @click="toggleTranslate">
-            <Icon icon="lucide:languages" width="17" height="17" />
-            {{ aiTranslateLoading ? $t('aiTranslating') : showTranslation ? $t('aiTranslateShowOriginal') : $t('aiTranslate') }}
-          </button>
-          <el-dropdown trigger="click" @command="onTranslateCommand">
-            <button type="button" class="cm-toolbar-reply cm-translate-arrow" :disabled="aiTranslateLoading">
-              <Icon icon="lucide:chevron-down" width="13" height="13" />
-            </button>
-            <template #dropdown>
-            <el-dropdown-menu>
-              <el-dropdown-item command="zh">{{ $t('aiTranslateToZh') }}</el-dropdown-item>
-              <el-dropdown-item command="en">{{ $t('aiTranslateToEn') }}</el-dropdown-item>
-              </el-dropdown-menu>
-            </template>
-          </el-dropdown>
-        </span>
-      </template>
       <span class="cm-toolbar-divider"></span>
       <el-tooltip effect="dark" placement="bottom" :show-after="300" :content="isFullscreen ? $t('exitFullscreen') : $t('fullscreen')">
         <Icon class="icon" :icon="isFullscreen ? 'lucide:minimize' : 'lucide:maximize'" width="18" height="18" @click="toggleFullscreen" />
@@ -92,10 +72,9 @@
               <div class="cm-sender-head-meta">
                 <div class="cm-sender-head-name">{{ email.name || email.sendEmail }}
                   <span v-if="email.type === 0 && authAssessed(email)" class="cm-auth-pill" :class="'cm-auth-' + riskLevel(email)"
-                        @click="authExpanded = !authExpanded">
+                        @click="togglePanel('security')">
                     <Icon :icon="riskLevel(email) === 'low' ? 'lucide:shield-check' : 'lucide:shield-alert'" width="14" height="14"/>
                     {{ $t('authVerified', {count: authPassCount(email)}) }}
-                    <Icon :icon="authExpanded ? 'lucide:chevron-up' : 'lucide:chevron-down'" width="13" height="13"/>
                   </span>
                 </div>
                 <div class="cm-sender-head-mail">&lt;{{ email.sendEmail }}&gt;
@@ -112,30 +91,6 @@
               </div>
             </div>
             <contactHistory ref="historyRef" />
-            <div v-if="email.type === 0" class="cm-security-bar" :class="'cm-security-' + riskLevel(email)">
-              <button type="button" class="cm-security-head" @click="authExpanded = !authExpanded">
-                <Icon icon="lucide:shield" width="15" height="15" />
-                <span>{{ $t('securityAssessment') }}</span>
-                <span class="cm-security-level" v-if="authAssessed(email)">
-                  {{ $t(riskLevel(email) === 'high' ? 'riskHigh' : riskLevel(email) === 'medium' ? 'riskMedium' : 'riskLow') }}
-                  · {{ $t('authRisk', {score: email.riskScore}) }}
-                </span>
-                <span class="cm-security-level" v-else>{{ $t('authNotAssessed') }}</span>
-                <Icon :icon="authExpanded ? 'lucide:chevron-up' : 'lucide:chevron-down'" width="14" height="14" />
-              </button>
-              <div v-if="authExpanded && !authAssessed(email)" class="cm-security-detail">
-                <div class="cm-security-note">{{ $t('authNotAssessedDesc') }}</div>
-              </div>
-              <div v-if="authExpanded && authAssessed(email)" class="cm-security-detail">
-                <div v-for="row in authRows" :key="row.name" class="cm-security-row">
-                  <span class="cm-security-name">{{ row.name }}</span>
-                  <span class="cm-security-result" :class="'cm-auth-' + (row.value === 'pass' ? 'low' : row.value === 'fail' ? 'high' : 'medium')">
-                    {{ $t(authResultKey(row.value)) }}
-                  </span>
-                  <span class="cm-security-desc">{{ $t(row.desc) }}</span>
-                </div>
-              </div>
-            </div>
             <div v-if="email.snoozeUntil && email.snoozeUntil > Date.now()" class="cm-snooze-banner">
               <Icon icon="lucide:clock" width="15" height="15" />
               <span>{{ $t('snoozeUntil', {time: formatSnooze(email.snoozeUntil)}) }}</span>
@@ -149,45 +104,6 @@
               </div>
               <div class="cm-code-value">{{ email.code }}</div>
               <span class="cm-code-copy"><Icon icon="lucide:copy" width="16" height="16" /> {{ $t('copy') }}</span>
-            </div>
-            <div v-if="verifyLink" class="cm-code-card cm-link-card">
-              <Icon icon="lucide:link" width="22" height="22" />
-              <div class="cm-code-meta cm-link-meta">
-                <div class="cm-code-title">{{ $t('verifyLinkDetected') }}</div>
-                <div class="cm-code-hint">{{ $t('verifyLinkHint') }}</div>
-                <div class="cm-link-url" :title="verifyLink">{{ verifyLink }}</div>
-              </div>
-              <span class="cm-link-ops">
-                <button type="button" class="cm-sender-action" @click="copyText(verifyLink)">
-                  <Icon icon="lucide:copy" width="15" height="15" /> {{ $t('copy') }}
-                </button>
-                <a class="cm-sender-action cm-link-open" :href="verifyLink" target="_blank" rel="noopener noreferrer">
-                  <Icon icon="lucide:external-link" width="15" height="15" /> {{ $t('verifyLinkOpen') }}
-                </a>
-              </span>
-            </div>
-            <div v-if="aiSummaryEnabled" class="cm-ai-card">
-              <div class="cm-ai-head">
-                <Icon icon="lucide:sparkles" width="17" height="17" />
-                <span class="cm-ai-title">{{ $t('aiSummary') }}</span>
-                <span v-if="aiSummaryData?.cached" class="cm-ai-tag">{{ $t('aiSummaryCached') }}</span>
-                <span v-if="aiSummaryData?.truncated" class="cm-ai-tag">{{ $t('aiSummaryTruncated') }}</span>
-                <button type="button" class="cm-sender-action cm-ai-btn" :disabled="aiSummaryLoading"
-                        @click="generateAiSummary(!!aiSummaryData)">
-                  {{ aiSummaryLoading ? $t('aiSummaryGenerating') : aiSummaryData ? $t('aiSummaryRegenerate') : $t('aiSummaryGenerate') }}
-                </button>
-              </div>
-              <div v-if="aiSummaryData" class="cm-ai-body">
-                <p class="cm-ai-summary">{{ aiSummaryData.summary }}</p>
-                <template v-for="section in aiSummarySections" :key="section.key">
-                  <div v-if="section.items.length" class="cm-ai-section">
-                    <div class="cm-ai-section-title">{{ $t(section.label) }}</div>
-                    <ul>
-                      <li v-for="(item, idx) in section.items" :key="idx">{{ item }}</li>
-                    </ul>
-                  </div>
-                </template>
-              </div>
             </div>
             <div class="address-meta">
               <div class="send"><span class="send-source">{{$t('from')}}</span>
@@ -214,18 +130,7 @@
             <el-alert v-if="email.status === 5" :closable="false" :title="$t('delayed')" class="email-msg" type="warning" show-icon />
           </div>
           <el-scrollbar class="htm-scrollbar" :class="!email.attList?.length ? 'bottom-distance' : ''">
-            <div v-if="hasRemoteImages && !imagesLoaded" class="cm-image-banner">
-              <span><Icon icon="lucide:shield" width="16" height="16" /> {{ $t('remoteImagesBlocked') }}</span>
-              <button type="button" @click="imagesLoaded = true">{{ $t('loadImages') }}</button>
-            </div>
             <template v-if="showTranslation && translationData">
-              <div class="cm-translate-bar">
-                <Icon icon="lucide:languages" width="15" height="15" />
-                <span>{{ $t(translationData.target === 'zh' ? 'aiTranslatedToZh' : 'aiTranslatedToEn') }}</span>
-                <span v-if="translationData.cached" class="cm-ai-tag">{{ $t('aiSummaryCached') }}</span>
-                <span v-if="translationData.truncated" class="cm-ai-tag">{{ $t('aiTranslateTruncated') }}</span>
-                <button type="button" @click="showTranslation = false">{{ $t('aiTranslateShowOriginal') }}</button>
-              </div>
               <pre class="email-text">{{ translationData.body }}</pre>
             </template>
             <template v-else>
@@ -261,6 +166,96 @@
         </div>
       </div>
     </el-scrollbar>
+    <!-- 悬浮快捷图标栏：安全评估/AI摘要/加载图片/翻译/验证链接按需展开 -->
+    <div class="cm-rail" v-if="email.emailId">
+      <el-tooltip v-if="email.type === 0" effect="dark" placement="bottom" :show-after="300" :content="$t('securityAssessment')">
+        <button type="button" class="cm-rail-btn" :class="{active: activePanel==='security'}" @click="togglePanel('security')">
+          <Icon :icon="riskLevel(email)==='low' ? 'lucide:shield-check' : 'lucide:shield-alert'" width="18" height="18"/>
+          <span class="cm-rail-dot" :class="'cm-auth-'+riskLevel(email)"></span>
+        </button>
+      </el-tooltip>
+      <el-tooltip v-if="aiSummaryEnabled" effect="dark" placement="bottom" :show-after="300" :content="$t('aiSummary')">
+        <button type="button" class="cm-rail-btn" :class="{active: activePanel==='summary'}" @click="togglePanel('summary')">
+          <Icon icon="lucide:sparkles" width="18" height="18"/>
+          <span v-if="aiSummaryData" class="cm-rail-dot cm-auth-low"></span>
+        </button>
+      </el-tooltip>
+      <el-tooltip v-if="hasRemoteImages && !imagesLoaded" effect="dark" placement="bottom" :show-after="300" :content="$t('loadImages')">
+        <button type="button" class="cm-rail-btn" :class="{active: activePanel==='images'}" @click="togglePanel('images')">
+          <Icon icon="lucide:image" width="18" height="18"/>
+          <span class="cm-rail-dot cm-auth-medium"></span>
+        </button>
+      </el-tooltip>
+      <el-tooltip v-if="aiSummaryEnabled" effect="dark" placement="bottom" :show-after="300" :content="$t('aiTranslate')">
+        <button type="button" class="cm-rail-btn" :class="{active: activePanel==='translate' || showTranslation}" @click="togglePanel('translate')">
+          <Icon icon="lucide:languages" width="18" height="18"/>
+          <span v-if="showTranslation" class="cm-rail-dot cm-auth-low"></span>
+        </button>
+      </el-tooltip>
+      <el-tooltip v-if="verifyLink" effect="dark" placement="bottom" :show-after="300" :content="$t('verifyLinkDetected')">
+        <button type="button" class="cm-rail-btn" :class="{active: activePanel==='link'}" @click="togglePanel('link')">
+          <Icon icon="lucide:link" width="18" height="18"/>
+          <span class="cm-rail-dot cm-auth-low"></span>
+        </button>
+      </el-tooltip>
+    </div>
+    <div v-if="activePanel" class="cm-rail-panel">
+      <div class="cm-rail-panel-head">
+        <span>{{ $t(activePanel==='security' ? 'securityAssessment' : activePanel==='summary' ? 'aiSummary' : activePanel==='images' ? 'loadImages' : activePanel==='translate' ? 'aiTranslate' : 'verifyLinkDetected') }}</span>
+        <button type="button" class="cm-rail-close" @click="activePanel=null"><Icon icon="lucide:x" width="15" height="15"/></button>
+      </div>
+      <div v-if="activePanel==='security'" class="cm-rail-panel-body">
+        <div class="cm-security-level" v-if="authAssessed(email)">{{ $t(riskLevel(email)==='high' ? 'riskHigh' : riskLevel(email)==='medium' ? 'riskMedium' : 'riskLow') }} · {{ $t('authRisk', {score: email.riskScore}) }}</div>
+        <div v-if="!authAssessed(email)" class="cm-security-note">{{ $t('authNotAssessedDesc') }}</div>
+        <template v-else>
+          <div v-for="row in authRows" :key="row.name" class="cm-security-row">
+            <span class="cm-security-name">{{ row.name }}</span>
+            <span class="cm-security-result" :class="'cm-auth-' + (row.value==='pass' ? 'low' : row.value==='fail' ? 'high' : 'medium')">{{ $t(authResultKey(row.value)) }}</span>
+            <span class="cm-security-desc">{{ $t(row.desc) }}</span>
+          </div>
+        </template>
+      </div>
+      <div v-else-if="activePanel==='summary'" class="cm-rail-panel-body">
+        <div class="cm-rail-ops">
+          <span v-if="aiSummaryData?.cached" class="cm-ai-tag">{{ $t('aiSummaryCached') }}</span>
+          <span v-if="aiSummaryData?.truncated" class="cm-ai-tag">{{ $t('aiSummaryTruncated') }}</span>
+          <button type="button" class="cm-sender-action" :disabled="aiSummaryLoading" @click="generateAiSummary(!!aiSummaryData)">{{ aiSummaryLoading ? $t('aiSummaryGenerating') : aiSummaryData ? $t('aiSummaryRegenerate') : $t('aiSummaryGenerate') }}</button>
+        </div>
+        <div v-if="aiSummaryData" class="cm-ai-body">
+          <p class="cm-ai-summary">{{ aiSummaryData.summary }}</p>
+          <template v-for="section in aiSummarySections" :key="section.key">
+            <div v-if="section.items.length" class="cm-ai-section">
+              <div class="cm-ai-section-title">{{ $t(section.label) }}</div>
+              <ul><li v-for="(item, idx) in section.items" :key="idx">{{ item }}</li></ul>
+            </div>
+          </template>
+        </div>
+      </div>
+      <div v-else-if="activePanel==='images'" class="cm-rail-panel-body">
+        <p class="cm-security-note">{{ $t('remoteImagesBlocked') }}</p>
+        <button type="button" class="cm-sender-action" @click="imagesLoaded=true; activePanel=null">{{ $t('loadImages') }}</button>
+      </div>
+      <div v-else-if="activePanel==='translate'" class="cm-rail-panel-body">
+        <div v-if="showTranslation && translationData" class="cm-rail-ops">
+          <span>{{ $t(translationData.target==='zh' ? 'aiTranslatedToZh' : 'aiTranslatedToEn') }}</span>
+          <span v-if="translationData.cached" class="cm-ai-tag">{{ $t('aiSummaryCached') }}</span>
+          <span v-if="translationData.truncated" class="cm-ai-tag">{{ $t('aiTranslateTruncated') }}</span>
+        </div>
+        <div class="cm-rail-ops">
+          <button type="button" class="cm-sender-action" :disabled="aiTranslateLoading" @click="toggleTranslate">{{ aiTranslateLoading ? $t('aiTranslating') : showTranslation ? $t('aiTranslateShowOriginal') : $t('aiTranslate') }}</button>
+          <button type="button" class="cm-sender-action" :disabled="aiTranslateLoading" @click="onTranslateCommand('zh')">{{ $t('aiTranslateToZh') }}</button>
+          <button type="button" class="cm-sender-action" :disabled="aiTranslateLoading" @click="onTranslateCommand('en')">{{ $t('aiTranslateToEn') }}</button>
+        </div>
+      </div>
+      <div v-else-if="activePanel==='link'" class="cm-rail-panel-body">
+        <p class="cm-security-note">{{ $t('verifyLinkHint') }}</p>
+        <div class="cm-link-url" :title="verifyLink">{{ verifyLink }}</div>
+        <div class="cm-rail-ops">
+          <button type="button" class="cm-sender-action" @click="copyText(verifyLink)"><Icon icon="lucide:copy" width="15" height="15"/> {{ $t('copy') }}</button>
+          <a class="cm-sender-action cm-link-open" :href="verifyLink" target="_blank" rel="noopener noreferrer"><Icon icon="lucide:external-link" width="15" height="15"/> {{ $t('verifyLinkOpen') }}</a>
+        </div>
+      </div>
+    </div>
     <el-image-viewer
         v-if="showPreview"
         :url-list="srcList"
@@ -483,13 +478,14 @@ function markUnreadNow() {
 }
 // fork 新增（第三批）：稍后提醒 + 安全评估
 const snoozePickerRef = ref(null)
-const authExpanded = ref(false)
+const activePanel = ref(null)
+function togglePanel(name) { activePanel.value = activePanel.value === name ? null : name }
 const authRows = computed(() => [
   {name: 'SPF', value: email.value.authSpf, desc: 'authSpfDesc'},
   {name: 'DKIM', value: email.value.authDkim, desc: 'authDkimDesc'},
   {name: 'DMARC', value: email.value.authDmarc, desc: 'authDmarcDesc'},
 ])
-watch(() => email.value?.emailId, () => { authExpanded.value = false })
+watch(() => email.value?.emailId, () => { activePanel.value = null })
 function formatSnooze(ts) {
   const d = new Date(ts)
   const pad = n => String(n).padStart(2, '0')
@@ -820,7 +816,7 @@ const handleDelete = () => {
 .container {
   font-size: 14px;
   padding-left: 20px;
-  padding-right: 20px;
+  padding-right: 64px;
   padding-top: 10px;
   @media (max-width: 1023px) {
     padding-left: 15px;
@@ -1102,4 +1098,30 @@ const handleDelete = () => {
   font-size: 13px; line-height: 1.7; margin: 0; font-family: inherit; }
 .cm-att-text-loading { padding: 36px; text-align: center; color: var(--regular-text-color); }
 .cm-att-text-note { float: left; font-size: 12px; color: var(--regular-text-color); line-height: 32px; }
+/* 悬浮快捷图标栏 */
+.box { position: relative; }
+.cm-rail { position: absolute; right: 14px; top: 124px; z-index: 30; display: flex; flex-direction: row; gap: 4px;
+  padding: 6px; border-radius: var(--cm-radius-xl); border: 1px solid var(--el-border-color-light);
+  background: var(--el-bg-color); box-shadow: 0 4px 18px rgba(0,0,0,.10); }
+.cm-rail-btn { position: relative; width: 36px; height: 36px; display: grid; place-items: center;
+  border: 0; border-radius: var(--cm-radius-md); background: transparent; color: inherit; cursor: pointer; opacity: .8; }
+.cm-rail-btn:hover { opacity: 1; background: var(--el-fill-color-light); }
+.cm-rail-btn.active { opacity: 1; background: var(--el-fill-color); color: var(--el-color-primary); }
+.cm-rail-dot { position: absolute; top: 5px; right: 5px; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.cm-rail-panel { position: absolute; right: 14px; top: 176px; z-index: 31; width: min(380px, calc(100% - 76px));
+  max-height: calc(100% - 120px); overflow: auto; border-radius: var(--cm-radius-xl);
+  border: 1px solid var(--el-border-color-light); background: var(--el-bg-color);
+  box-shadow: 0 10px 32px rgba(0,0,0,.16); font-size: 13px; }
+.cm-rail-panel-head { display: flex; align-items: center; justify-content: space-between;
+  padding: 12px 16px 10px; font-weight: 600; border-bottom: 1px solid var(--el-border-color-lighter, var(--el-border-color)); }
+.cm-rail-close { border: 0; background: transparent; color: inherit; cursor: pointer; display: grid; place-items: center;
+  width: 26px; height: 26px; border-radius: var(--cm-radius-sm); }
+.cm-rail-close:hover { background: var(--el-fill-color-light); }
+.cm-rail-panel-body { padding: 12px 16px 16px; display: flex; flex-direction: column; gap: 10px; line-height: 1.6; }
+.cm-rail-ops { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.cm-rail-panel .cm-link-url { white-space: normal; word-break: break-all; }
+@media (max-width: 767px) {
+  .cm-rail { right: 6px; top: auto; bottom: 14px; }
+  .cm-rail-panel { right: 6px; top: auto; bottom: 66px; width: min(320px, calc(100% - 12px)); max-height: 70%; }
+}
 </style>
