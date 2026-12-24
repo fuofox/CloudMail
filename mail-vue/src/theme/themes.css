@@ -7,10 +7,23 @@
  * 本文件必须在 style.css 与 element-plus dark css-vars 之后引入（见 main.js）。
  */
 
-/* ---------- 通用圆角/质感（跟随主题变量） ---------- */
+/* ---------- 统一圆角阶梯（2026-12-24 审查） ----------
+ * xs  徽标/小标签；sm 小按钮/菜单项/嵌套选中态；md 输入/搜索/下拉框/按钮/导航/列表行；
+ * lg  下拉面板/弹窗内卡/列表容器；xl 页面模块大卡片/弹窗/命令面板；pill 胶囊/开关轨道/进度条。
+ * 标准值 xs4/sm6/md8/lg12/xl16；纸面 Editorial 整主题缩放 0.5（2/3/4/6/8）保留刊头锐利感，
+ * 比例一致，其余主题用标准值。圆形头像/圆点用 50% 不在此列，
+ * 齐边拼接（编辑器/工具栏文字按钮）用 0。禁止再写硬编码 border-radius 数值。 */
 :root {
-  --cm-radius: 10px;
-  --cm-radius-lg: 14px;
+  --cm-radius-xs: 4px;
+  --cm-radius-sm: 6px;
+  --cm-radius-md: 8px;
+  --cm-radius-lg: 12px;
+  --cm-radius-xl: 16px;
+  --cm-radius-pill: 999px;
+  --cm-radius: var(--cm-radius-md);
+  --el-border-radius-base: var(--cm-radius-md);
+  --el-border-radius-small: var(--cm-radius-sm);
+  --el-border-radius-round: var(--cm-radius-pill);
   --cm-shadow: 0 1px 3px rgba(0, 0, 0, .06);
   --app-background: var(--el-bg-color);
   --aside-text: #ffffff;
@@ -20,17 +33,19 @@
   --login-background: linear-gradient(to bottom, #2980b9, #6dd5fa, #fff);
 }
 html, body { background: var(--app-background); }
-.el-button { border-radius: var(--cm-radius); }
-.el-input__wrapper, .el-select__wrapper, .el-textarea__inner { border-radius: var(--cm-radius); }
-.el-dialog, .el-message-box { border-radius: var(--cm-radius-lg); box-shadow: var(--cm-shadow); }
-.el-dropdown-menu, .el-select-dropdown, .el-popover.el-popper { border-radius: var(--cm-radius); }
+.el-button { border-radius: var(--cm-radius-md); }
+.el-input__wrapper, .el-select__wrapper, .el-textarea__inner { border-radius: var(--cm-radius-md); }
+.el-dialog, .el-message-box { border-radius: var(--cm-radius-xl); box-shadow: var(--cm-shadow); }
+.el-dropdown-menu, .el-select-dropdown, .el-popover.el-popper, .el-message, .el-notification { border-radius: var(--cm-radius-lg); }
+.el-dropdown-menu__item, .el-select-dropdown__item { border-radius: var(--cm-radius-sm); }
 .el-card { border-radius: var(--cm-radius-lg); }
-.el-menu-item { border-radius: var(--cm-radius); }
+.el-menu-item { border-radius: var(--cm-radius-md); }
+.el-tag { border-radius: var(--cm-radius-pill); }
+.el-tooltip__trigger { border-radius: var(--cm-radius-md); }
 
 /* ================= 2. Gmail 清新圆角 ================= */
 html[data-theme="gmail"] {
   --cm-logo-accent: #1a73e8;
-  --cm-radius: 14px; --cm-radius-lg: 22px;
   --cm-shadow: 0 1px 6px rgba(60,64,67,.14);
   --app-background: #eef3fb;
   --el-color-primary: #1a73e8; --el-color-primary-dark-2: #1558b0;
@@ -60,7 +75,6 @@ html[data-theme="gmail"] {
 /* ================= 4. iCloud 毛玻璃 ================= */
 html[data-theme="icloud"] {
   --cm-logo-accent: #007aff;
-  --cm-radius: 12px; --cm-radius-lg: 18px;
   --cm-shadow: 0 8px 32px rgba(0,60,140,.12);
   --app-background: linear-gradient(135deg, #dbeafe, #f5f3ff 55%, #fdf2f8);
   --el-color-primary: #007aff; --el-color-primary-dark-2: #0062cc;
@@ -99,7 +113,6 @@ html[data-theme="icloud"] .el-select-dropdown {
 /* ================= 5. Notion 暖纸感 ================= */
 html[data-theme="notion"] {
   --cm-logo-accent: #d9730d;
-  --cm-radius: 8px; --cm-radius-lg: 12px;
   --cm-shadow: 0 1px 3px rgba(55,53,47,.08);
   --app-background: #fbfaf8;
   --el-color-primary: #37352f; --el-color-primary-dark-2: #1f1e1a;
@@ -128,8 +141,8 @@ html[data-theme="notion"] {
 /* ================= 6. 纸面 Editorial（参考 prism-mail 设计手法，MIT） ================= */
 html[data-theme="editorial"] {
   --cm-logo-accent: #c84b31;
-  --cm-radius: 6px; --cm-radius-lg: 10px;
   --cm-shadow: 0 1px 2px rgba(23,22,20,.08);
+  --cm-radius-xs: 2px; --cm-radius-sm: 3px; --cm-radius-md: 4px; --cm-radius-lg: 6px; --cm-radius-xl: 8px;
   --cm-serif: Georgia, "Songti SC", "STSong", "SimSun", serif;
   --app-background: #f5f2eb;
   --el-color-primary: #c84b31; --el-color-primary-dark-2: #a63a24;
@@ -159,7 +172,6 @@ html[data-theme="editorial"] {
 /* ================= 7. Obsidian 深色（参考 prism-mail 设计手法，MIT） ================= */
 html[data-theme="obsidian"] {
   --cm-logo-accent: #3ecf8e;
-  --cm-radius: 8px; --cm-radius-lg: 12px;
   --cm-shadow: 0 10px 32px rgba(0,0,0,.55);
   --app-background: #0e0e11;
   --el-color-primary: #3ecf8e; --el-color-primary-dark-2: #5fdca6;
@@ -195,8 +207,8 @@ html[data-theme="obsidian"] .el-select-dropdown {
 /* ================= 8. 纸面 Editorial 深色（深墨纸） ================= */
 html[data-theme="editorial-dark"] {
   --cm-logo-accent: #e0704f;
-  --cm-radius: 6px; --cm-radius-lg: 10px;
   --cm-shadow: 0 10px 30px rgba(0,0,0,.5);
+  --cm-radius-xs: 2px; --cm-radius-sm: 3px; --cm-radius-md: 4px; --cm-radius-lg: 6px; --cm-radius-xl: 8px;
   --cm-serif: Georgia, "Songti SC", "STSong", "SimSun", serif;
   --app-background: #171512;
   --el-color-primary: #e0704f; --el-color-primary-dark-2: #eda183;
@@ -227,7 +239,6 @@ html[data-theme="editorial-dark"] {
 /* ================= 9. Obsidian 浅色 ================= */
 html[data-theme="obsidian-light"] {
   --cm-logo-accent: #12a150;
-  --cm-radius: 8px; --cm-radius-lg: 12px;
   --cm-shadow: 0 1px 4px rgba(20,20,30,.08);
   --app-background: #f4f4f6;
   --el-color-primary: #12a150; --el-color-primary-dark-2: #0d7d3e;
@@ -257,7 +268,6 @@ html[data-theme="obsidian-light"] {
 /* ================= 10. Notion 暖纸深色 ================= */
 html[data-theme="notion-dark"] {
   --cm-logo-accent: #e8912d;
-  --cm-radius: 8px; --cm-radius-lg: 12px;
   --cm-shadow: 0 10px 30px rgba(0,0,0,.5);
   --app-background: #191919;
   --el-color-primary: #e8912d; --el-color-primary-dark-2: #f0a856;
@@ -311,7 +321,7 @@ html[data-theme="obsidian"] .cm-masthead , html[data-theme="obsidian-light"] .cm
 /* 阅读区元信息表格化 */
 html[data-theme="editorial"] .address-meta, html[data-theme="editorial-dark"] .address-meta,
 html[data-theme="obsidian"] .address-meta , html[data-theme="obsidian-light"] .address-meta {
-  border: 1px solid var(--el-border-color); border-radius: var(--cm-radius);
+  border: 1px solid var(--el-border-color); border-radius: var(--cm-radius-md);
   padding: 10px 14px; background: var(--el-fill-color-lighter);
 }
 html[data-theme="editorial"] .address-meta > div, html[data-theme="editorial-dark"] .address-meta > div,
@@ -332,10 +342,10 @@ html[data-theme="editorial"] .email-row .code-tag, html[data-theme="editorial-da
 html[data-theme="obsidian"] .email-row .code-tag , html[data-theme="obsidian-light"] .email-row .code-tag {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 700;
   border: 1px solid var(--el-color-primary); color: var(--el-color-primary);
-  background: var(--el-color-primary-light-9); border-radius: 4px; padding: 0 6px;
+  background: var(--el-color-primary-light-9); border-radius: var(--cm-radius-xs); padding: 0 6px;
 }
 html[data-theme="editorial"] .cm-tag-chip, html[data-theme="editorial-dark"] .cm-tag-chip,
-html[data-theme="obsidian"] .cm-tag-chip , html[data-theme="obsidian-light"] .cm-tag-chip { border-radius: 999px; font-size: 11px; padding: 0 7px; }
+html[data-theme="obsidian"] .cm-tag-chip , html[data-theme="obsidian-light"] .cm-tag-chip { border-radius: var(--cm-radius-pill); font-size: 11px; padding: 0 7px; }
 html[data-theme="editorial"] .cm-tag-chip::before, html[data-theme="editorial-dark"] .cm-tag-chip::before,
 html[data-theme="obsidian"] .cm-tag-chip::before , html[data-theme="obsidian-light"] .cm-tag-chip::before { content: "#"; opacity: .65; }
 html[data-theme="obsidian"] .cm-code-card , html[data-theme="obsidian-light"] .cm-code-card {
@@ -354,7 +364,7 @@ html[data-theme="editorial"] .cm-kbd, html[data-theme="editorial-dark"] .cm-kbd,
 html[data-theme="obsidian"] .cm-kbd , html[data-theme="obsidian-light"] .cm-kbd {
   display: inline-flex; align-items: center; justify-content: center;
   min-width: 18px; height: 18px; padding: 0 4px; margin-left: 8px;
-  border: 1px solid currentColor; border-bottom-width: 2px; border-radius: 4px;
+  border: 1px solid currentColor; border-bottom-width: 2px; border-radius: var(--cm-radius-xs);
   font-size: 11px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   opacity: .75; line-height: 1;
 }

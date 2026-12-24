@@ -799,7 +799,7 @@ function submitRegister() {
   display: block;
   width: 36px;
   height: 3px;
-  border-radius: 2px;
+  border-radius: var(--cm-radius-sm);
   background: var(--el-color-primary);
   margin-bottom: 22px;
 }
@@ -876,7 +876,7 @@ function submitRegister() {
   :deep(.el-input__inner) { height: 38px; font-size: 14px; }
 }
 :deep(.el-input__wrapper) {
-  border-radius: 6px;
+  border-radius: var(--cm-radius-md);
   background: var(--el-bg-color);
   padding: 1px 12px;
   box-shadow: 0 0 0 1px var(--el-border-color) inset;
@@ -884,11 +884,11 @@ function submitRegister() {
   &:hover { box-shadow: 0 0 0 1px var(--el-border-color-dark) inset; }
   &.is-focus { box-shadow: 0 0 0 1.5px var(--el-text-color-primary) inset; }
 }
-.email-input :deep(.el-input__wrapper) { border-radius: 6px 0 0 6px; }
+.email-input :deep(.el-input__wrapper) { border-radius: var(--cm-radius-md) 0 0 var(--cm-radius-md); }
 :deep(.el-input-group__append) {
   padding: 0 10px 0 12px !important;
   background: var(--el-fill-color-light);
-  border-radius: 0 6px 6px 0;
+  border-radius: 0 var(--cm-radius-md) var(--cm-radius-md) 0;
   box-shadow: 0 0 0 1px var(--el-border-color) inset;
   color: var(--el-text-color-regular);
   font-size: 13.5px;
@@ -901,7 +901,7 @@ function submitRegister() {
 .btn {
   height: 42px;
   width: 100%;
-  border-radius: 6px;
+  border-radius: var(--cm-radius-md);
   font-size: 14.5px;
   font-weight: 600;
 }
@@ -966,7 +966,7 @@ function submitRegister() {
   width: 36px;
   height: 36px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--cm-radius-md);
   background: transparent;
   color: var(--el-text-color-secondary);
   cursor: pointer;
@@ -984,7 +984,7 @@ function submitRegister() {
 /* OAuth 绑定弹窗与新表单同风格 */
 :deep(.bind-dialog) {
   width: 400px !important;
-  border-radius: 10px;
+  border-radius: var(--cm-radius-xl);
   @media (max-width: 440px) {
     width: calc(100% - 40px) !important;
     margin-right: 20px !important;
@@ -993,7 +993,7 @@ function submitRegister() {
   .btn {
     height: 42px;
     width: 100%;
-    border-radius: 6px;
+    border-radius: var(--cm-radius-md);
     font-weight: 600;
     border: 1px solid var(--el-text-color-primary);
     background: var(--el-text-color-primary);

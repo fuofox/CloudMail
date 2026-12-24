@@ -1212,7 +1212,7 @@ function renderHighlight(value) {
   background-color: var(--search-hit-background);
   color: inherit;
   padding: 0;
-  border-radius: 2px;
+  border-radius: var(--cm-radius-xs);
 }
 
 
@@ -1697,7 +1697,7 @@ ul {
 .cm-auth-medium { color: var(--el-color-warning); }
 .cm-auth-high { color: var(--el-color-danger); }
 .cm-source-chip {
-  display: inline-block; border: 1px solid var(--el-border-color); border-radius: 999px;
+  display: inline-block; border: 1px solid var(--el-border-color); border-radius: var(--cm-radius-pill);
   padding: 0 7px; margin-right: 5px; font-size: 11px; line-height: 17px;
   opacity: .8; white-space: nowrap; vertical-align: 1px;
 }
@@ -1710,7 +1710,7 @@ ul {
 .cm-source-sent { color: var(--el-color-primary); border-color: var(--el-color-primary); }
 .cm-snooze-chip {
   display: inline-flex; align-items: center; gap: 3px;
-  border: 1px solid var(--el-border-color); border-radius: 999px;
+  border: 1px solid var(--el-border-color); border-radius: var(--cm-radius-pill);
   padding: 0 7px; margin-left: 6px; font-size: 11px; line-height: 17px;
   opacity: .75; white-space: nowrap; vertical-align: 1px;
 }

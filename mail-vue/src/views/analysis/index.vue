@@ -783,7 +783,7 @@ function createSendGauge() {
 
     .number-item {
       background: var(--el-bg-color);
-      border-radius: 8px;
+      border-radius: var(--cm-radius-xl);
       border: 1px solid var(--el-border-color);
       padding: 21px 20px;
 
@@ -821,7 +821,7 @@ function createSendGauge() {
             display: grid;
             align-items: center;
             padding: 14px;
-            border-radius: 8px;
+            border-radius: var(--cm-radius-xl);
             background: var(--el-color-primary-light-9);
             color: var(--el-color-primary);
           }
@@ -869,7 +869,7 @@ function createSendGauge() {
 
     .picture-item {
       background: var(--el-bg-color);
-      border-radius: 8px;
+      border-radius: var(--cm-radius-xl);
       border: 1px solid var(--el-border-color);
 
       .source-button {
@@ -909,7 +909,7 @@ function createSendGauge() {
 
     .picture-cs-item {
       background: var(--el-bg-color);
-      border-radius: 8px;
+      border-radius: var(--cm-radius-xl);
       border: 1px solid var(--el-border-color);
 
       .send-count {

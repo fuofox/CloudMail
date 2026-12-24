@@ -139,7 +139,7 @@ function writeTo(item) {
 .cm-contacts-empty h3 { margin: 14px 0 6px; }
 .cm-contacts-empty p { opacity: .65; margin: 0 0 18px; font-size: 13px; }
 .cm-contacts-list { display: flex; flex-direction: column; gap: 10px; }
-.cm-contact-card { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border: 1px solid var(--cm-border, rgba(0,0,0,.08)); border-radius: var(--cm-radius, 10px); }
+.cm-contact-card { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border: 1px solid var(--cm-border, rgba(0,0,0,.08)); border-radius: var(--cm-radius-xl); }
 .cm-contact-avatar { width: 36px; height: 36px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 600; background: rgba(59,130,246,.14); color: #3b82f6; flex-shrink: 0; }
 .cm-contact-main { flex: 1; min-width: 0; }
 .cm-contact-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

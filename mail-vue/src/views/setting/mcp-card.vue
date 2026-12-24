@@ -181,7 +181,7 @@ function remove(key) {
 .mcp-plain-meta { margin-top: 12px; color: var(--regular-text-color); font-size: 13px; }
 .mcp-config, .mcp-guide {
   white-space: pre-wrap; word-break: break-all; font-size: 12.5px; line-height: 1.7;
-  background: var(--el-fill-color-light, #f5f7fa); border-radius: 8px; padding: 12px; margin: 12px 0 0;
+  background: var(--el-fill-color-light, #f5f7fa); border-radius: var(--cm-radius-md); padding: 12px; margin: 12px 0 0;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 .mcp-guide { font-family: inherit; font-size: 14px; line-height: 1.8; }

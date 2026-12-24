@@ -168,7 +168,7 @@ async function remove(rule) {
 .cm-rules-empty h3 { margin: 14px 0 6px; }
 .cm-rules-empty p { opacity: .65; margin: 0 0 18px; font-size: 13px; }
 .cm-rules-list { display: flex; flex-direction: column; gap: 10px; }
-.cm-rule-card { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border: 1px solid var(--cm-border, rgba(0,0,0,.08)); border-radius: var(--cm-radius, 10px); }
+.cm-rule-card { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border: 1px solid var(--cm-border, rgba(0,0,0,.08)); border-radius: var(--cm-radius-xl); }
 .cm-rule-main { flex: 1; min-width: 0; }
 .cm-rule-name { font-weight: 600; }
 .cm-rule-summary { font-size: 12.5px; opacity: .65; margin-top: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

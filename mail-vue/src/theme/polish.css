@@ -30,7 +30,7 @@
 .cm-user-dropdown { flex: 1; min-width: 0; }
 .cm-user-trigger {
   display: flex; align-items: center; gap: 10px; width: 100%; min-width: 0;
-  margin: -6px 0; padding: 6px 4px 6px 0; border: 0; border-radius: var(--cm-radius, 8px);
+  margin: -6px 0; padding: 6px 4px 6px 0; border: 0; border-radius: var(--cm-radius-md);
   background: transparent; color: inherit; cursor: pointer; font: inherit; text-align: left;
 }
 .cm-user-trigger:hover { background: var(--aside-hover-background); }
@@ -48,7 +48,7 @@
 .cm-details-avatar {
   margin-top: 20px; height: 40px; width: 40px; background: var(--el-bg-color);
   color: var(--el-text-color-primary); border: 1px solid var(--dark-border, var(--el-border-color));
-  font-size: 18px; display: flex; align-items: center; justify-content: center; border-radius: 10px;
+  font-size: 18px; display: flex; align-items: center; justify-content: center; border-radius: var(--cm-radius-md);
 }
 .cm-detail-user-name, .cm-detail-email {
   width: 100%; box-sizing: border-box; padding-inline: 20px; overflow: hidden;
@@ -64,11 +64,11 @@
 .cm-action-info > div { display: grid; align-items: center; gap: 10px; }
 .cm-action-info > div:last-child > div { display: flex; align-items: center; gap: 5px; }
 .cm-logout { margin-top: 20px; width: 100%; box-sizing: border-box; padding: 0 10px 10px; }
-.cm-logout .el-button { border-radius: 6px; height: 28px; width: 100%; }
+.cm-logout .el-button { border-radius: var(--cm-radius-md); height: 28px; width: 100%; }
 .cm-user-mail { font-size: 12px; color: var(--el-text-color-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cm-icon-btn {
   flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center;
-  width: 30px; height: 30px; border: 0; border-radius: 8px; cursor: pointer;
+  width: 30px; height: 30px; border: 0; border-radius: var(--cm-radius-md); cursor: pointer;
   background: transparent; color: var(--aside-text);
 }
 .cm-icon-btn:hover { background: var(--aside-hover-background); }
@@ -78,7 +78,7 @@
 .cm-group-title { margin-top: 4px !important; font-size: 12px; letter-spacing: .04em; opacity: .75; }
 .cm-collapse-btn {
   display: flex; align-items: center; gap: 8px; width: calc(100% - 24px);
-  margin: 18px 12px 14px; padding: 8px 10px; border: 0; border-radius: var(--cm-radius, 8px);
+  margin: 18px 12px 14px; padding: 8px 10px; border: 0; border-radius: var(--cm-radius-md);
   background: transparent; color: var(--aside-text); cursor: pointer; font: inherit; font-size: 13px;
 }
 .cm-collapse-btn:hover { background: var(--aside-hover-background); }
@@ -105,10 +105,10 @@
 .cm-list-tabs {
   display: flex; gap: 4px; margin: 8px 14px 2px; padding: 3px;
   flex: 0 0 auto; height: 38px; box-sizing: border-box;
-  background: var(--el-fill-color-light); border-radius: 9px;
+  background: var(--el-fill-color-light); border-radius: var(--cm-radius-md);
 }
 .cm-list-tabs button {
-  flex: 1; border: 0; border-radius: 7px; padding: 6px 0; cursor: pointer;
+  flex: 1; border: 0; border-radius: var(--cm-radius-sm); padding: 6px 0; cursor: pointer;
   background: transparent; color: var(--el-text-color-secondary); font: inherit; font-size: 13px;
 }
 .cm-list-tabs button.active {
@@ -118,7 +118,7 @@
 .cm-sender-avatar { width: 34px; height: 34px; font-size: 14px; margin: 0 4px 0 2px; }
 .email-row .code-tag {
   display: inline-flex; align-items: center; gap: 4px;
-  padding: 1px 8px; border-radius: 999px; font-size: 12px !important;
+  padding: 1px 8px; border-radius: var(--cm-radius-pill); font-size: 12px !important;
   background: var(--el-color-primary-light-9); color: var(--el-color-primary) !important;
   border: 1px solid var(--el-color-primary-light-7);
 }
@@ -148,7 +148,7 @@
 .cm-sender-head-mail { font-size: 12px; color: var(--el-text-color-secondary); }
 .cm-code-card {
   display: flex; align-items: center; gap: 14px; cursor: pointer;
-  margin: 0 0 14px; padding: 14px 16px; border-radius: 12px;
+  margin: 0 0 14px; padding: 14px 16px; border-radius: var(--cm-radius-lg);
   background: var(--el-fill-color-light); border: 1px solid var(--el-border-color-lighter, var(--el-border-color));
 }
 .cm-code-card:hover { border-color: var(--el-color-primary-light-5); }
@@ -159,13 +159,13 @@
 .cm-code-copy { display: inline-flex; align-items: center; gap: 4px; color: var(--el-color-primary); font-size: 13px; white-space: nowrap; }
 .cm-image-banner {
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  margin: 0 0 14px; padding: 10px 14px; border-radius: 10px; font-size: 13px;
+  margin: 0 0 14px; padding: 10px 14px; border-radius: var(--cm-radius-lg); font-size: 13px;
   background: var(--el-color-warning-light-9); color: var(--el-color-warning-dark-2, var(--el-text-color-primary));
   border: 1px solid var(--el-color-warning-light-7);
 }
 .cm-image-banner span { display: inline-flex; align-items: center; gap: 6px; }
 .cm-image-banner button {
-  border: 0; border-radius: 7px; padding: 6px 14px; cursor: pointer; font: inherit; font-size: 13px;
+  border: 0; border-radius: var(--cm-radius-md); padding: 6px 14px; cursor: pointer; font: inherit; font-size: 13px;
   background: var(--el-color-warning); color: #fff; white-space: nowrap;
 }
 
@@ -176,7 +176,7 @@
 .analysis .picture-item,
 .analysis .picture-cs-item {
   border: 1px solid var(--el-border-color-lighter, var(--el-border-color)) !important;
-  border-radius: 14px !important;
+  border-radius: var(--cm-radius-xl) !important;
   box-shadow: 0 1px 2px rgba(0,0,0,.03);
 }
 .settings-container .card-title,
@@ -184,7 +184,7 @@
 .analysis .picture-item .title,
 .analysis .picture-cs-item .title { font-weight: 600; }
 .analysis .number-item .count-icon {
-  border-radius: 12px !important;
+  border-radius: var(--cm-radius-lg) !important;
   background: var(--el-color-primary-light-9) !important;
   color: var(--el-color-primary);
 }

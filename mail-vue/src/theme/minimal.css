@@ -81,7 +81,7 @@ body .manage-title { font-size: 12px; letter-spacing: .04em; opacity: .65; }
 body .account-box .el-card.item {
   border: 1px solid transparent;
   box-shadow: none !important;
-  border-radius: var(--cm-radius);
+  border-radius: var(--cm-radius-md);
   background: transparent;
 }
 body .account-box .el-card.item:hover { background: var(--el-fill-color-light); }

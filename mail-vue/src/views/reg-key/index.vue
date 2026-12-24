@@ -415,7 +415,7 @@ function openAdd() {
 
     .code-item {
       background: var(--el-bg-color);
-      border-radius: 8px;
+      border-radius: var(--cm-radius-xl);
       border: 1px solid var(--el-border-color);
       transition: all 200ms;
       padding: 15px;

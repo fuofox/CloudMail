@@ -1982,7 +1982,7 @@ function editSetting(settingForm, refreshStatus = true) {
 .background {
   width: 249px;
   height: 140px;
-  border-radius: 4px;
+  border-radius: var(--cm-radius-sm);
   border: 1px solid var(--light-border);
   @media (max-width: 500px) {
     width: 160px;
@@ -2004,7 +2004,7 @@ function editSetting(settingForm, refreshStatus = true) {
   /* overflow:hidden 使 flex 自动最小尺寸为 0，不禁止收缩时高卡片会被压成空白条 */
   flex: 0 0 auto;
   background-color: var(--el-bg-color);
-  border-radius: 6px;
+  border-radius: var(--cm-radius-xl);
   border: 1px solid var(--el-border-color);
   transition: all 300ms;
   overflow: hidden;
@@ -2069,7 +2069,7 @@ function editSetting(settingForm, refreshStatus = true) {
 }
 
 .cropper {
-  border-radius: 4px;
+  border-radius: var(--cm-radius-sm);
   border: 1px solid #D4D7DE;
   height: 397px;
   width: 705px;
@@ -2288,7 +2288,7 @@ function editSetting(settingForm, refreshStatus = true) {
     font-size: 12px;
     line-height: 1.5;
     overflow-x: auto;
-    border-radius: 4px;
+    border-radius: var(--cm-radius-sm);
     background: var(--el-fill-color-light);
   }
 }
@@ -2502,7 +2502,7 @@ form .el-button {
 }
 .sys-nav-item {
   display: flex; align-items: center; gap: 10px;
-  padding: 10px 12px; border-radius: 9px; cursor: pointer;
+  padding: 10px 12px; border-radius: var(--cm-radius-md); cursor: pointer;
   color: var(--el-text-color-regular); transition: background .15s, color .15s;
   white-space: nowrap;
 }
@@ -2513,7 +2513,7 @@ form .el-button {
 .setting-item.setting-highlight, .concerning-item.setting-highlight {
   background: var(--el-color-warning-light-9, #fdf6ec);
   outline: 1px solid var(--el-color-warning-light-5, #f3d19e);
-  border-radius: 8px; transition: background .3s;
+  border-radius: var(--cm-radius-md); transition: background .3s;
 }
 .theme-item > div:last-child { justify-items: stretch; }
 @media (max-width: 820px) {

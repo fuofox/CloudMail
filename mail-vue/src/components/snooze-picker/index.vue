@@ -81,7 +81,7 @@ defineExpose({open})
 .cm-snooze-options > button {
   display: flex; align-items: center; gap: 10px; width: 100%;
   padding: 10px 12px; border: 1px solid var(--el-border-color-light);
-  border-radius: 8px; background: transparent; color: inherit;
+  border-radius: var(--cm-radius-md); background: transparent; color: inherit;
   cursor: pointer; font-size: 14px; text-align: left;
 }
 .cm-snooze-options > button:hover { background: var(--el-fill-color-light); }

@@ -784,7 +784,7 @@ const handleDelete = () => {
       margin-bottom: 30px;
       border: 1px solid var(--light-border-color);
       padding: 14px;
-      border-radius: 6px;
+      border-radius: var(--cm-radius-md);
       width: fit-content;
       .att-box {
         min-width: min(410px,calc(100vw - 60px));
@@ -810,7 +810,7 @@ const handleDelete = () => {
         }
         background: var(--light-ill);
         padding: 5px 7px;
-        border-radius: 4px;
+        border-radius: var(--cm-radius-sm);
         align-self: start;
         display: grid;
         grid-template-columns: auto 1fr auto auto;
@@ -970,7 +970,7 @@ const handleDelete = () => {
 /* fork 新增（第三批）：认证徽标 / 安全评估条 / 提醒横幅 */
 .cm-auth-pill {
   display: inline-flex; align-items: center; gap: 4px; cursor: pointer;
-  border: 1px solid currentColor; border-radius: 999px;
+  border: 1px solid currentColor; border-radius: var(--cm-radius-pill);
   padding: 0 8px; margin-left: 8px; font-size: 11.5px; line-height: 19px;
   font-weight: normal; vertical-align: 2px; white-space: nowrap;
 }
@@ -978,7 +978,7 @@ const handleDelete = () => {
 .cm-auth-medium { color: var(--el-color-warning); }
 .cm-auth-high { color: var(--el-color-danger); }
 .cm-security-bar {
-  border: 1px solid var(--el-border-color-light); border-radius: 10px;
+  border: 1px solid var(--el-border-color-light); border-radius: var(--cm-radius-lg);
   margin: 10px 0 2px; overflow: hidden; font-size: 13px;
 }
 .cm-security-low { background: var(--el-color-success-light-9); }
@@ -999,7 +999,7 @@ const handleDelete = () => {
 .cm-security-note { opacity: .65; line-height: 1.6; }
 .cm-snooze-banner {
   display: flex; align-items: center; gap: 7px; margin: 10px 0 2px;
-  border: 1px solid var(--el-border-color-light); border-radius: 10px;
+  border: 1px solid var(--el-border-color-light); border-radius: var(--cm-radius-lg);
   padding: 8px 12px; font-size: 13px; background: var(--el-fill-color-light);
 }
 .cm-snooze-banner button {
@@ -1008,7 +1008,7 @@ const handleDelete = () => {
 }
 
 .cm-sender-actions { margin-left: auto; display: flex; gap: 8px; flex-shrink: 0; }
-.cm-sender-action { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--cm-border, rgba(0,0,0,.1)); background: transparent; color: inherit; border-radius: 999px; padding: 4px 10px; font-size: 12px; cursor: pointer; opacity: .85; }
+.cm-sender-action { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--cm-border, rgba(0,0,0,.1)); background: transparent; color: inherit; border-radius: var(--cm-radius-pill); padding: 4px 10px; font-size: 12px; cursor: pointer; opacity: .85; }
 .cm-sender-action:hover { opacity: 1; }
 /* AI 批次：验证链接卡 + AI 摘要卡 */
 .cm-link-card { cursor: default; }
@@ -1016,12 +1016,12 @@ const handleDelete = () => {
 .cm-link-ops { display: inline-flex; gap: 8px; flex-shrink: 0; }
 .cm-link-open { text-decoration: none; }
 .cm-ai-card {
-  margin: 0 0 14px; padding: 12px 16px; border-radius: 12px;
+  margin: 0 0 14px; padding: 12px 16px; border-radius: var(--cm-radius-lg);
   background: var(--el-fill-color-light); border: 1px solid var(--el-border-color-lighter, var(--el-border-color));
 }
 .cm-ai-head { display: flex; align-items: center; gap: 8px; }
 .cm-ai-title { font-weight: 600; }
-.cm-ai-tag { font-size: 11px; opacity: .65; border: 1px solid var(--el-border-color); border-radius: 999px; padding: 0 7px; line-height: 18px; }
+.cm-ai-tag { font-size: 11px; opacity: .65; border: 1px solid var(--el-border-color); border-radius: var(--cm-radius-pill); padding: 0 7px; line-height: 18px; }
 .cm-ai-btn { margin-left: auto; }
 .cm-ai-btn:disabled { opacity: .55; cursor: default; }
 .cm-ai-body { margin-top: 10px; font-size: 13.5px; line-height: 1.7; }

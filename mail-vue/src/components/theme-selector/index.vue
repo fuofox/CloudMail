@@ -71,22 +71,22 @@ const groupName = useId()
   aspect-ratio: 1.6;
   overflow: hidden;
   border: 1px solid var(--el-border-color-light);
-  border-radius: var(--cm-radius);
+  border-radius: var(--cm-radius-md);
   padding: 5px;
-  i { display: block; height: 6px; border-radius: 99px; }
+  i { display: block; height: 6px; border-radius: var(--cm-radius-pill); }
   .preview-sidebar {
     display: grid; align-content: start; gap: 7px; width: 24%;
-    padding: 8px 5px; border-radius: 6px;
-    i:first-child { height: 10px; border-radius: 5px; }
+    padding: 8px 5px; border-radius: var(--cm-radius-sm);
+    i:first-child { height: 10px; border-radius: var(--cm-radius-sm); }
   }
   .preview-list {
     display: grid; align-content: start; gap: 9px; width: 34%;
-    padding: 8px 6px; border-radius: 6px;
+    padding: 8px 6px; border-radius: var(--cm-radius-sm);
     i:first-child { width: 70%; }
   }
   .preview-main {
     display: grid; flex: 1; align-content: start; gap: 9px;
-    padding: 8px 6px; border-radius: 6px;
+    padding: 8px 6px; border-radius: var(--cm-radius-sm);
     i:first-child { width: 55%; height: 8px; }
   }
 }

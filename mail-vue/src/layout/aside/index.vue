@@ -307,7 +307,7 @@ function openCompose() {
 .title {
   margin: 10px 6px;
   height: 45px;
-  border-radius: 6px;
+  border-radius: var(--cm-radius-md);
   display: flex;
   position: relative;
   font-size: 18px;
@@ -360,7 +360,7 @@ function openCompose() {
   margin-left: 12px;
   margin-bottom: 15px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--cm-radius-md);
   background: var(--compose-background);
   color: var(--compose-text);
   font-family: inherit;
@@ -385,7 +385,7 @@ function openCompose() {
 
 .el-menu-item {
   margin: 3px 12px !important;
-  border-radius: var(--cm-radius);
+  border-radius: var(--cm-radius-md);
   color: var(--aside-text) !important;
   height: 36px;
   padding: 10px !important;

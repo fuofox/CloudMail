@@ -217,17 +217,17 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 <style>
 .cm-palette-dialog .el-dialog__header { display: none; }
 .cm-palette-dialog .el-dialog__body { padding: 0; }
-.cm-palette-dialog { border-radius: 16px; overflow: hidden; }
+.cm-palette-dialog { border-radius: var(--cm-radius-xl); overflow: hidden; }
 .cm-palette-input { display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-bottom: 1px solid var(--el-border-color); }
 .cm-palette-input input { flex: 1; border: 0; outline: 0; background: transparent; font-size: 16px; color: var(--el-text-color-primary); }
 .cm-palette-input kbd, .cm-palette-item kbd, .cm-shortcut-row kbd {
-  font-family: ui-monospace, monospace; font-size: 11px; padding: 2px 6px; border-radius: 5px;
+  font-family: ui-monospace, monospace; font-size: 11px; padding: 2px 6px; border-radius: var(--cm-radius-xs);
   border: 1px solid var(--el-border-color); background: var(--el-fill-color-light); color: var(--regular-text-color);
 }
 .cm-palette-list { max-height: 52vh; overflow-y: auto; padding: 8px; }
 .cm-palette-group { font-size: 11px; font-weight: 600; letter-spacing: .06em; color: var(--regular-text-color); padding: 10px 10px 4px; }
 .cm-palette-item { display: flex; justify-content: space-between; align-items: center; gap: 12px;
-  padding: 9px 10px; border-radius: 9px; cursor: pointer; font-size: 14px; }
+  padding: 9px 10px; border-radius: var(--cm-radius-md); cursor: pointer; font-size: 14px; }
 .cm-palette-item.active { background: var(--el-color-primary-light-9, var(--el-fill-color-light)); }
 .cm-palette-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cm-palette-sub { color: var(--regular-text-color); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 45%; }

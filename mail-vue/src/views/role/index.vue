@@ -509,7 +509,7 @@ window.onresize = () => {
 
 
 :deep(.el-segmented--small .el-segmented__item) {
-  border-radius: 8px !important;
+  border-radius: var(--cm-radius-md) !important;
   overflow: hidden;
 }
 
@@ -521,7 +521,6 @@ window.onresize = () => {
 
 .perm-expand {
   margin-bottom: 5px;
-  --el-border-radius-base: 4px;
   position: relative;
   bottom: 5px;
 }

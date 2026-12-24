@@ -307,14 +307,14 @@ async function remove(key) {
 }
 .nc-nav-item {
   display: flex; align-items: center; gap: 9px;
-  padding: 9px 11px; border-radius: 9px; cursor: pointer;
+  padding: 9px 11px; border-radius: var(--cm-radius-md); cursor: pointer;
   color: var(--el-text-color-regular); transition: background .15s, color .15s;
   white-space: nowrap; font-size: 14px;
 }
 .nc-nav-item:hover { background: var(--el-fill-color-light); }
 .nc-nav-item.on { background: var(--el-color-primary); color: #fff; font-weight: 600; }
 .nc-nav-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.nc-dot { width: 7px; height: 7px; border-radius: 999px; background: var(--el-border-color-darker, #c0c4cc); flex: 0 0 auto; }
+.nc-dot { width: 7px; height: 7px; border-radius: var(--cm-radius-pill); background: var(--el-border-color-darker, #c0c4cc); flex: 0 0 auto; }
 .nc-dot.on { background: var(--el-color-success, #67c23a); }
 .nc-nav-item.on .nc-dot { background: rgba(255,255,255,.45); }
 .nc-nav-item.on .nc-dot.on { background: #fff; }

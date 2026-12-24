@@ -337,7 +337,7 @@ async function testSend(key) {
 /* 与邮箱设置其他卡片一致：父级 scoped 样式不进子组件内部，卡片内边距在此自带 */
 .provider-panel {
   background-color: var(--el-bg-color);
-  border-radius: 6px;
+  border-radius: var(--cm-radius-md);
   border: 1px solid var(--el-border-color);
   overflow: hidden;
   max-width: 900px;
@@ -365,12 +365,12 @@ async function testSend(key) {
   .provider-title-row { padding: 14px 16px 10px; }
   .provider-body { padding: 16px; }
 }
-.provider-key-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; border: 1px solid var(--el-border-color); border-radius: 10px; padding: 10px 14px; }
+.provider-key-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; border: 1px solid var(--el-border-color); border-radius: var(--cm-radius-xl); padding: 10px 14px; }
 .provider-mask { font-size: 12px; opacity: .8; }
 .provider-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .provider-label { font-weight: 600; }
 .provider-desc { font-size: 12px; opacity: .72; line-height: 1.6; }
-.provider-card { border: 1px solid var(--el-border-color); border-radius: 10px; padding: 12px 14px; }
+.provider-card { border: 1px solid var(--el-border-color); border-radius: var(--cm-radius-xl); padding: 12px 14px; }
 .provider-card-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .provider-name { font-weight: 600; min-width: 92px; }
 .provider-usage { font-size: 12px; opacity: .72; }

@@ -63,7 +63,7 @@ defineExpose({open});
 .cm-history { min-height: 120px; max-height: 55vh; overflow-y: auto; }
 .cm-history-empty { text-align: center; padding: 40px 0; opacity: .6; font-size: 13px; }
 .cm-history-row { display: flex; align-items: center; gap: 12px; padding: 10px 4px; border-bottom: 1px solid var(--cm-border, rgba(0,0,0,.06)); }
-.cm-history-dir { font-size: 11px; padding: 2px 8px; border-radius: 999px; flex-shrink: 0; }
+.cm-history-dir { font-size: 11px; padding: 2px 8px; border-radius: var(--cm-radius-pill); flex-shrink: 0; }
 .cm-history-dir.received { background: rgba(59,130,246,.12); color: #3b82f6; }
 .cm-history-dir.sent { background: rgba(16,185,129,.12); color: #10b981; }
 .cm-history-main { flex: 1; min-width: 0; }

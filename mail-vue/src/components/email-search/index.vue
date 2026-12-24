@@ -306,7 +306,7 @@ onBeforeUnmount(() => {
 .search-placeholder {
   width: 100%;
   height: 36px;
-  border-radius: 6px;
+  border-radius: var(--cm-radius-md);
   box-sizing: border-box;
 }
 
@@ -395,7 +395,7 @@ onBeforeUnmount(() => {
   box-sizing: border-box;
   --el-card-bg-color: var(--el-bg-color-overlay);
   background-color: var(--el-card-bg-color) !important;
-  border-radius: 6px !important;
+  border-radius: var(--cm-radius-lg) !important;
   border: 1px solid var(--el-border-color) !important;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12) !important;
   overflow: hidden;
@@ -456,7 +456,7 @@ onBeforeUnmount(() => {
 }
 
 .search-options :deep(.el-radio-button .el-radio-button__inner) {
-  border-radius: var(--el-border-radius-base);
+  border-radius: var(--cm-radius-md);
 }
 
 .search-options :deep(.el-radio-button.is-active .el-radio-button__inner) {

@@ -1314,3 +1314,20 @@ SETTING_VERSION 317，新表 `notify_channel` / `webpush_subscription`（forkDB 
   保留不展示）；每行增加「设为默认」（悬停显示，默认行只显示默认徽标
   不可重复设），设后左上角显示、用户列表、个人设置邮箱即时同步
   （乐观更新 + refreshUserInfo/refreshList）。
+
+## 主题圆角统一（2026-12-24，Jeremy 审查）
+
+- 定义统一圆角阶梯变量（themes.css）：`--cm-radius-xs/sm/md/lg/xl/pill` = 4/6/8/12/16/999px。
+  xs=徽标/小标签，sm=小按钮/菜单项/嵌套选中态，md=输入框/搜索框/下拉框/按钮/
+  导航选中态/列表行，lg=下拉面板/弹窗内卡/列表容器，xl=页面模块大卡片/弹窗，
+  pill=胶囊/开关轨道/进度条。
+  Element Plus `--el-border-radius-base/small/round` 同步映射 md/sm/pill。
+- 其余主题（Gmail/iCloud/Notion 暖纸/Obsidian 浅深）用标准值；纸面 Editorial
+  （浅/深）整主题缩放 0.5 = 2/3/4/6/8，保留刊头锐利感、比例一致；
+  跟随系统随 Notion 暖纸浅/深用标准值。`--cm-radius` 保留为
+  md 别名兼容旧引用。
+- 全站散落硬编码 border-radius（原 2/4/5/6/7/8/9/10/12/14/16/99/999px 混用）
+  全部改走阶梯变量：搜索框与下拉面板、按钮/输入、设置/分析/渠道卡片、
+  弹窗、徽标、导航与设置二级选中态、主题卡、登录表单同档对齐。
+  例外仅圆形头像/圆点（50%）与齐边拼接（编辑器/工具栏文字按钮，0）。
+  后续新增样式禁止再写硬编码 border-radius 数值。
