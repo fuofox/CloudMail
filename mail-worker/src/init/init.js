@@ -484,6 +484,51 @@ const dbInit = {
 				console.warn(`sql skip:${e.message}`);
 			}
 		}
+
+		// 权限简化（2026-12-24）：角色只保留「管理 / 用户」两档，一次性迁移（fork_setting 标记防重跑）
+		try {
+			await c.env.db.prepare(`CREATE TABLE IF NOT EXISTS fork_setting (key TEXT PRIMARY KEY, value TEXT NOT NULL DEFAULT '')`).run();
+			const done = await c.env.db.prepare(`SELECT value FROM fork_setting WHERE key='roles_simplified_v1'`).first();
+			if (!done) {
+				const roles = (await c.env.db.prepare(`SELECT role_id, name, is_default FROM role ORDER BY sort, role_id`).all()).results || [];
+				if (roles.length) {
+					// 用户档：优先已有「用户」，其次「普通用户」，再次原默认角色，最后第一个
+					let userRole = roles.find(r => r.name === '用户') || roles.find(r => r.name === '普通用户')
+						|| roles.find(r => r.is_default) || roles[0];
+					let adminRole = roles.find(r => r.name === '管理');
+					if (!adminRole) {
+						const ins = await c.env.db.prepare(
+							`INSERT INTO role (name, key, sort, description, user_id, is_default, send_count, send_type, account_count, avail_domain, ban_email, ban_email_type)
+							 VALUES ('管理', NULL, -1, '全部管理权限', 0, 0, 0, 'count', 0, '', '', 0)`).run();
+						adminRole = { role_id: ins.meta.last_row_id, name: '管理' };
+					}
+					// 管理档补齐全部权限（幂等 NOT EXISTS）
+					await c.env.db.prepare(
+						`INSERT INTO role_perm (role_id, perm_id) SELECT ?, perm_id FROM perm
+						 WHERE NOT EXISTS (SELECT 1 FROM role_perm WHERE role_id = ? AND role_perm.perm_id = perm.perm_id)`)
+						.bind(adminRole.role_id, adminRole.role_id).run();
+					// 其余角色映射：含管理类权限 -> 管理，否则 -> 用户；用户与注册密钥同步改挂，不丢权限
+					for (const r of roles) {
+						if (r.role_id === userRole.role_id || r.role_id === adminRole.role_id) continue;
+						const hit = await c.env.db.prepare(
+							`SELECT COUNT(*) AS n FROM role_perm rp JOIN perm p ON p.perm_id = rp.perm_id
+							 WHERE rp.role_id = ? AND p.perm_key IN ('setting:set','user:add','user:delete','user:set-type','role:add','role:set','all-email:query')`)
+							.bind(r.role_id).first();
+						const target = hit && hit.n > 0 ? adminRole.role_id : userRole.role_id;
+						await c.env.db.prepare(`UPDATE user SET type = ? WHERE type = ?`).bind(target, r.role_id).run();
+						await c.env.db.prepare(`UPDATE reg_key SET role_id = ? WHERE role_id = ?`).bind(target, r.role_id).run();
+						await c.env.db.prepare(`DELETE FROM role_perm WHERE role_id = ?`).bind(r.role_id).run();
+						await c.env.db.prepare(`DELETE FROM role WHERE role_id = ?`).bind(r.role_id).run();
+					}
+					await c.env.db.prepare(`UPDATE role SET name='用户', is_default=1, description='普通使用权限' WHERE role_id = ?`).bind(userRole.role_id).run();
+					await c.env.db.prepare(`UPDATE role SET is_default=0 WHERE role_id = ?`).bind(adminRole.role_id).run();
+					await c.env.db.prepare(`INSERT OR REPLACE INTO fork_setting (key, value) VALUES ('roles_simplified_v1', '1')`).run();
+				}
+			}
+		} catch (e) {
+			console.warn(`roles simplify skip:${e.message}`);
+		}
+
 		// 安全修复第3批 D8：转发审计表（规则/全局转发尝试留痕，纯新增）
 		try {
 			await c.env.db.batch([
@@ -999,7 +1044,7 @@ const dbInit = {
 					INSERT INTO role (
 						role_id, name, key, create_time, sort, description, user_id, is_default, send_count, send_type, account_count, avail_domain, ban_email, ban_email_type
 					)
-					SELECT 1, '普通用户', NULL, '0000-00-00 00:00:00', 0, '只有普通使用权限', 0, 1, NULL, 'ban', 10, '', '', 0
+					SELECT 1, '用户', NULL, '0000-00-00 00:00:00', 0, '普通使用权限', 0, 1, NULL, 'ban', 10, '', '', 0
 					WHERE NOT EXISTS (SELECT 1 FROM role)
 				`)
 			]);

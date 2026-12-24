@@ -78,7 +78,7 @@ const routers = {
     'role:query': [{
         path: '/role',
         name: 'role',
-        redirect: {name: 'sys-setting', query: {group: 'permissions'}}
+        redirect: {name: 'sys-setting', query: {group: 'security'}}
     }, {
         path: '/system-settings',
         name: 'sys-setting',

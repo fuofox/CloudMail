@@ -1,7 +1,6 @@
 <template>
   <div class="perm-box">
     <div class="header-actions">
-      <Icon class="icon" icon="lucide:plus" width="23" height="23" @click="openAddRole"/>
       <Icon class="icon" icon="lucide:refresh-cw" width="18" height="18" @click="refresh"/>
     </div>
     <el-scrollbar class="perm-scrollbar">
@@ -38,8 +37,6 @@
               <template #dropdown>
                 <el-dropdown-menu>
                   <el-dropdown-item @click="openRoleSet(props.row)">{{ $t('change') }}</el-dropdown-item>
-                  <el-dropdown-item @click="setDef(props.row)">{{ $t('default') }}</el-dropdown-item>
-                  <el-dropdown-item @click="delRole(props.row)">{{ $t('delete') }}</el-dropdown-item>
                 </el-dropdown-menu>
               </template>
             </el-dropdown>

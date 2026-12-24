@@ -5,7 +5,7 @@ const constant = {
 	TOKEN_EXPIRE: 60 * 60 * 24 * 30,
 	// Bump this number to invalidate every existing login token.
 	AUTH_GEN: 1,
-	SETTING_VERSION: 314, // 安全修复第3批：forward_audit 表 + 迁移校验 + secret v2 重加密
+	SETTING_VERSION: 315, // 设置重组：角色简化为管理/用户两档迁移
 	ATTACHMENT_PREFIX: 'attachments/',
 	BACKGROUND_PREFIX: 'static/background/',
 	ADMIN_ROLE: {

@@ -49,6 +49,8 @@ async function assertCanManageRole(c, roleRow) {
 const roleService = {
 
 	async add(c, params, userId) {
+		// 权限简化（2026-12-24）：只保留「管理 / 用户」两档，不再新增角色
+		throw new BizError('权限已简化为管理/用户两档，不能新增角色', 403);
 
 		let { name, permIds, banEmail, availDomain } = params;
 		permIds = Array.isArray(permIds) ? permIds : [];
@@ -140,6 +142,7 @@ const roleService = {
 	},
 
 	async delete(c, params) {
+		throw new BizError('权限已简化为管理/用户两档，不能删除角色', 403);
 
 		const { roleId } = params;
 
@@ -180,6 +183,10 @@ const roleService = {
 		const roleRow = await orm(c).select().from(role).where(eq(role.roleId, params.roleId)).get();
 		if (!roleRow) {
 			throw new BizError(t('roleNotExist'));
+		}
+		// 默认角色只能是「用户」，防新注册用户直接获得管理权限
+		if (roleRow.name === '管理') {
+			throw new BizError('管理角色不能设为注册默认角色', 403);
 		}
 		await orm(c).update(role).set({ isDefault: 0 }).run();
 		await orm(c).update(role).set({ isDefault: 1 }).where(eq(role.roleId, params.roleId)).run();

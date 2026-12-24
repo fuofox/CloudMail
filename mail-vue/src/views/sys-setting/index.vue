@@ -155,7 +155,7 @@
           </div>
 
           <!-- Email Sending Settings Card -->
-          <div v-show="activeGroup === 'mail'" class="settings-card">
+          <div v-show="activeGroup === 'basic'" class="settings-card">
             <div class="card-title">{{ $t('emailSetting') }}</div>
             <div class="card-content">
               <div class="setting-item">
@@ -197,21 +197,6 @@
                 </div>
               </div>
               <div class="setting-item">
-                <div>
-                  <span>{{ $t('sendProviders') }}</span>
-                  <el-tooltip effect="dark" :content="$t('sendProvidersDesc')">
-                    <Icon class="warning" icon="fe:warning" width="18" height="18"/>
-                  </el-tooltip>
-                </div>
-                <div class="forward">
-                  <span>{{ setting.aggregationEnabled === 1 ? $t('aggregationOn') : $t('aggregationOff') }}</span>
-                  <el-button class="opt-button" style="margin-top: 0" @click="activeGroup = 'providers'" size="small"
-                             type="primary">
-                    <Icon icon="lucide:settings" width="16" height="16"/>
-                  </el-button>
-                </div>
-              </div>
-              <div class="setting-item">
                 <div><span>{{ $t('blackList') }}</span></div>
                 <div>
                   <el-button class="opt-button" style="margin-top: 0" @click="openBlackListForm" size="small"
@@ -248,7 +233,7 @@
             </div>
           </div>
 
-          <div v-show="activeGroup === 'push'" class="settings-card">
+          <div v-show="activeGroup === 'pushstorage'" class="settings-card">
             <div class="card-title">{{ $t('emailPush') }}</div>
             <div class="card-content">
               <div class="setting-item">
@@ -291,7 +276,7 @@
           </div>
 
           <!-- Object Storage Card -->
-          <div v-show="activeGroup === 'oss'" class="settings-card">
+          <div v-show="activeGroup === 'pushstorage'" class="settings-card">
             <div class="card-title">{{ $t('oss') }}</div>
             <div class="card-content">
               <div class="setting-item">
@@ -555,10 +540,10 @@
               </div>
             </div>
           </div>
-          <!-- 并入系统设置：用户列表 / 权限控制 / 注册密钥 -->
+          <!-- 并入系统设置：用户列表 / 权限（安全登录内） / 注册密钥 -->
           <div v-if="activeGroup === 'providers'"><ProviderSetting @changed="onProvidersChanged"/></div>
           <div v-if="activeGroup === 'users'" class="sys-embed"><UserList/></div>
-          <div v-if="activeGroup === 'permissions'" class="sys-embed"><RoleList/></div>
+          <div v-if="activeGroup === 'security' && hasPerm('role:query')" class="sys-embed"><div class="card-title" style="margin:4px 0 8px">{{ $t('permissions') }}</div><RoleList/></div>
           <div v-if="activeGroup === 'regkey'" class="sys-embed"><RegKeyList/></div>
         </div>
       </div>
@@ -1142,13 +1127,10 @@ const firstLoading = ref(true)
 const allSettingGroups = [
   {key: 'basic', labelKey: 'websiteSetting', icon: 'lucide:settings', perm: 'setting:query'},
   {key: 'appearance', labelKey: 'customization', icon: 'lucide:palette', perm: 'setting:query'},
-  {key: 'mail', labelKey: 'emailSetting', icon: 'lucide:mail', perm: 'setting:query'},
   {key: 'providers', labelKey: 'sendProviders', icon: 'lucide:send', perm: 'setting:query'},
-  {key: 'push', labelKey: 'emailPush', icon: 'lucide:bell', perm: 'setting:query'},
-  {key: 'oss', labelKey: 'oss', icon: 'lucide:database', perm: 'setting:query'},
+  {key: 'pushstorage', labelKey: 'pushStorage', icon: 'lucide:bell-ring', perm: 'setting:query'},
   {key: 'security', labelKey: 'securityLogin', icon: 'lucide:shield', perm: 'setting:query'},
   {key: 'users', labelKey: 'allUsers', icon: 'lucide:users', perm: 'user:query'},
-  {key: 'permissions', labelKey: 'permissions', icon: 'lucide:shield-check', perm: 'role:query'},
   {key: 'regkey', labelKey: 'inviteCode', icon: 'lucide:key-round', perm: 'reg-key:query'},
   {key: 'notice', labelKey: 'noticeTitle', icon: 'lucide:megaphone', perm: 'setting:query'},
 ]
@@ -1156,23 +1138,24 @@ const settingGroups = computed(() => allSettingGroups.filter(g => hasPerm(g.perm
 // C11：无 setting:set 时写控件隐藏（只读查看），与后端权限对齐
 const canWriteSetting = computed(() => hasPerm('setting:set'))
 const route = useRoute()
-const activeGroup = ref(settingGroups.value.some(g => g.key === route.query.group)
-    ? route.query.group : (settingGroups.value[0]?.key || 'basic'))
+// 旧 group 深链重定向：邮件设置->基本设置，邮件推送/对象存储->推送存储，权限控制->安全登录
+const legacyGroupMap = {mail: 'basic', push: 'pushstorage', oss: 'pushstorage', permissions: 'security'}
+const normalizeGroup = g => legacyGroupMap[g] || g
+const activeGroup = ref(settingGroups.value.some(g => g.key === normalizeGroup(route.query.group))
+    ? normalizeGroup(route.query.group) : (settingGroups.value[0]?.key || 'basic'))
 watch(() => route.query.group, group => {
-  if (group && settingGroups.value.some(g => g.key === group)) activeGroup.value = group
+  const g = normalizeGroup(group)
+  if (g && settingGroups.value.some(x => x.key === g)) activeGroup.value = g
 })
 const settingSearch = ref('')
 // 搜索索引：关键词 -> 分组（命中后切组并高亮对应行）
 const settingSearchIndex = [
-  {group: 'basic', keys: ['websiteReg','loginDomain','regKey','addAccount','multipleEmail','syncDelete','emailPrefix']},
+  {group: 'basic', keys: ['websiteSetting','emailSetting','websiteReg','loginDomain','regKey','addAccount','multipleEmail','syncDelete','emailPrefix','receiveEmail','autoRefresh','sendEmail','noRecipientTitle','blackList','autoClean','recycleBin','recycleDays','imapGatewaySetting','imapGatewayDomain','thirdPartyClient']},
   {group: 'appearance', keys: ['customization','websiteTitle','themeStyle','loginBoxOpacity','loginBackground']},
-  {group: 'mail', keys: ['receiveEmail','autoRefresh','sendEmail','noRecipientTitle','cloudflareEmailSending','blackList','autoClean','recycleBin','recycleDays','imapGatewaySetting','imapGatewayDomain','thirdPartyClient']},
   {group: 'providers', keys: ['sendProviders','aggregation','resendToken','providerApiKey']},
-  {group: 'push', keys: ['emailPush','tgBot','otherEmail','webhook','forwardingRules']},
-  {group: 'oss', keys: ['oss','s3Configuration','storageType','webdavConfiguration','attStorageType']},
-  {group: 'security', keys: ['securityLogin','turnstileSetting','signUpVerification','loginVerification','addEmailVerification','codeRecognition','oauthLogin']},
+  {group: 'pushstorage', keys: ['pushStorage','emailPush','tgBot','otherEmail','webhook','forwardingRules','oss','s3Configuration','storageType','webdavConfiguration','attStorageType']},
+  {group: 'security', keys: ['securityLogin','permissions','turnstileSetting','signUpVerification','loginVerification','addEmailVerification','codeRecognition','oauthLogin']},
   {group: 'users', keys: ['allUsers']},
-  {group: 'permissions', keys: ['permissions']},
   {group: 'regkey', keys: ['inviteCode']},
   {group: 'notice', keys: ['noticeTitle','noticePopup','popUp','about','version','community','support','help']},
 ]
@@ -1180,7 +1163,7 @@ let searchHighlightTimer = null
 function onSettingSearch(value) {
   const q = (value || '').trim().toLowerCase()
   if (!q) return
-  const extra = {token: 'providers', api: 'providers', resend: 'providers', plunk: 'providers', ahasend: 'providers', '发信渠道': 'providers', '聚合': 'providers', '主题': 'appearance', theme: 'appearance', oauth: 'security', turnstile: 'security', ai: 'security', s3: 'oss', r2: 'oss', webdav: 'oss', '附件存储': 'oss', telegram: 'push', tg: 'push', '用户': 'users', user: 'users', '权限': 'permissions', role: 'permissions', '注册密钥': 'regkey', '密钥': 'regkey', invite: 'regkey', imap: 'mail', smtp: 'mail', '网关': 'mail', gateway: 'mail'}
+  const extra = {token: 'providers', api: 'providers', resend: 'providers', plunk: 'providers', ahasend: 'providers', '发信渠道': 'providers', '聚合': 'providers', '主题': 'appearance', theme: 'appearance', oauth: 'security', turnstile: 'security', ai: 'security', s3: 'pushstorage', r2: 'pushstorage', webdav: 'pushstorage', '附件存储': 'pushstorage', '推送': 'pushstorage', '存储': 'pushstorage', '推送存储': 'pushstorage', telegram: 'pushstorage', tg: 'pushstorage', '用户': 'users', user: 'users', '权限': 'security', role: 'security', '管理': 'security', '注册密钥': 'regkey', '密钥': 'regkey', invite: 'regkey', imap: 'basic', smtp: 'basic', '网关': 'basic', gateway: 'basic', '邮件设置': 'basic'}
   let group = extra[q]
   if (!group) {
     for (const entry of settingSearchIndex) {
