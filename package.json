@@ -7,7 +7,7 @@
   "main": "src/index.js",
   "scripts": {
     "start": "node src/index.js",
-    "verify": "node scripts/verify-mime.mjs && node scripts/verify-sections.mjs && node scripts/verify-search.mjs && node scripts/verify-session.mjs && node scripts/verify-to.mjs && node scripts/verify-auth.mjs && node scripts/verify-append.mjs && node scripts/verify-heartbeat.mjs && node scripts/verify-domestic-clients.mjs",
+    "verify": "node scripts/verify-mime.mjs && node scripts/verify-sections.mjs && node scripts/verify-search.mjs && node scripts/verify-session.mjs && node scripts/verify-to.mjs && node scripts/verify-auth.mjs && node scripts/verify-append.mjs && node scripts/verify-heartbeat.mjs && node scripts/verify-domestic-clients.mjs && node scripts/verify-credential-isolation.mjs",
     "smoke": "node scripts/smoke-imap.mjs",
     "diag": "node scripts/diag-body.mjs",
     "probe": "node scripts/probe-protocol.mjs"
