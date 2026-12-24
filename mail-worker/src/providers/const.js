@@ -38,15 +38,22 @@ export class ProviderError extends Error {
 	}
 }
 
-// D10：fetch 超时 + 禁重定向（第三方 API 不应重定向，防凭据被带往他处）
+// D10：fetch 超时 + 禁重定向（第三方 API 不应重定向，防凭据被带往他处）。
+// Workers 未开 fetch_redirect_error 兼容标志时 redirect:'error' 直接抛错，
+// 故用 'manual' 并手动把 3xx 视为失败（结果未知，防降级重复投递）。
 export async function providerFetch(url, options = {}, timeoutMs = 30000) {
 	try {
-		return await fetch(url, {
+		const res = await fetch(url, {
 			...options,
-			redirect: 'error',
+			redirect: 'manual',
 			signal: AbortSignal.timeout(timeoutMs)
 		});
+		if (res.status >= 300 && res.status < 400) {
+			throw new ProviderError(`第三方 API 返回重定向（HTTP ${res.status}，结果未知）`, 'unknown', res.status);
+		}
+		return res;
 	} catch (e) {
+		if (e instanceof ProviderError) throw e;
 		// 网络/超时/重定向错误：请求可能已被接受，结果未知
 		throw new ProviderError(`网络错误（结果未知）: ${e.message}`, 'unknown', 0);
 	}

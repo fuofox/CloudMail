@@ -1369,3 +1369,8 @@ SETTING_VERSION 317，新表 `notify_channel` / `webpush_subscription`（forkDB 
 ## TG 用户绑定渲染修复 + 管理员TG机器人更名（2026-12-24）
 - 根因：i18n 文案 `tgUserBindDesc` 含 `@BotFather`，vue-i18n 将 `@` 解析为 linked format，渲染抛 `Invalid linked format`，被 tg-panel 错误边界捕获只显示「TG 配置加载失败」无表单。后端 `/notify/mine` 登录态实测 200 返回 null（未配置）无恙。修复：转义为 `{'@'}BotFather`（中英）；全量 i18n 文案编译扫描另发现 `aiMcpGuideSteps` JSON 花括号同类问题，改写去花括号，现全量编译通过。SSR 渲染 TgCard 验证表单正常。
 - 邮箱设置推送存储「管理员机器人」更名「管理员TG机器人」（标题/搜索关键词/去重说明同步，en: Admin TG bot）。
+
+## Web 推送 redirect 报错修复（2026-12-24）
+- 根因：推送发送 fetch 用 `redirect:'error'`，Worker 未开 `fetch_redirect_error` 兼容标志，调用即抛 `Invalid redirect value`，与是否接入 Google API 无关（端点为浏览器订阅的推送服务，如 FCM）。
+- 修复：全仓 7 处 `redirect:'error'` 改 `'manual'`（Web Push/Bark 等渠道 postJson、Google OAuth JWKS/token/userinfo、出站 Webhook、发信渠道 providerFetch）；3xx 不跟随并视为失败（providerFetch 抛 unknown 防重复投递，Webhook 3xx 不重试，其余由 `!res.ok` 判失败），防凭据被重定向带往他处。
+- 验证：前端构建成功，剥离临时配置部署 Worker Version `9f933b18`，9 入口 /login 全 200、双 cron 在、`/api/health` ok、未登录测试推送接口业务码 401（无 redirect 报错）。Jeremy 登录后点「发测试推送」确认真实订阅送达。

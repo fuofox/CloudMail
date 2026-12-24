@@ -124,6 +124,8 @@ async function encryptPushPayload(sub, plaintext) {
 	return concatBytes(salt, rs, new Uint8Array([asPublic.length]), asPublic, cipher);
 }
 
+// redirect 用 'manual'：Workers 未开 fetch_redirect_error 时 'error' 直接抛错；
+// 推送端点 3xx 不跟随，下方 !res.ok 视为发送失败。
 async function sendWebPush(c, sub, payloadObj) {
 	const { jwt, publicKey } = await vapidJwt(c, sub.endpoint);
 	const body = await encryptPushPayload(sub, JSON.stringify(payloadObj));
@@ -137,7 +139,7 @@ async function sendWebPush(c, sub, payloadObj) {
 			'Urgency': 'high'
 		},
 		body,
-		redirect: 'error',
+		redirect: 'manual',
 		signal: AbortSignal.timeout(10000)
 	});
 	if (res.status === 404 || res.status === 410) return { gone: true, status: res.status };
@@ -187,7 +189,7 @@ async function postJson(url, body, headers = {}) {
 		method: 'POST',
 		headers: { 'Content-Type': 'application/json', ...headers },
 		body: typeof body === 'string' ? body : JSON.stringify(body),
-		redirect: 'error',
+		redirect: 'manual',
 		signal: AbortSignal.timeout(10000)
 	});
 	const text = (await res.text().catch(() => '')).slice(0, 512);

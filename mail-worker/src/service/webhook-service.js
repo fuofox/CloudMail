@@ -92,7 +92,7 @@ const webhookService = {
 					method: 'POST',
 					headers,
 					body,
-					redirect: 'error',
+					redirect: 'manual',
 					signal: AbortSignal.timeout(10000)
 				});
 
@@ -103,8 +103,8 @@ const webhookService = {
 
 				const respText = await readCapped(res);
 				lastError = `status: ${res.status} response: ${respText.slice(0, 300)}`;
-				// 4xx 为确定性拒绝，不重试
-				if (res.status >= 400 && res.status < 500) break;
+				// 3xx（manual 不跟随，防凭据外带）/4xx 为确定性拒绝，不重试
+				if (res.status >= 300 && res.status < 500) break;
 			} catch (e) {
 				lastError = String(e.message || e).slice(0, 300);
 			}

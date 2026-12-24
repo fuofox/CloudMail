@@ -30,7 +30,7 @@ async function verifyGoogleIdToken(idToken, clientId, nonce) {
 	} catch { throw new BizError('Google 登录校验失败', 401); }
 	if (header.alg !== 'RS256' || !header.kid) throw new BizError('Google 登录校验失败', 401);
 	const jwksRes = await fetch('https://www.googleapis.com/oauth2/v3/certs', {
-		signal: AbortSignal.timeout(10000), redirect: 'error'
+		signal: AbortSignal.timeout(10000), redirect: 'manual'
 	}).catch(() => null);
 	if (!jwksRes?.ok) throw new BizError('Google 登录校验失败', 401);
 	const jwks = await jwksRes.json().catch(() => null);
@@ -132,7 +132,7 @@ const oauthService = {
 			headers: { "Content-Type": "application/x-www-form-urlencoded" },
 			body: reqParams.toString(),
 			signal: AbortSignal.timeout(10000),
-			redirect: 'error'
+			redirect: 'manual'
 		}).catch(() => null);
 
 		if (!tokenRes?.ok) {
@@ -146,7 +146,7 @@ const oauthService = {
 		const userRes = await fetch('https://openidconnect.googleapis.com/v1/userinfo', {
 			headers: { Authorization: `Bearer ${token.access_token}` },
 			signal: AbortSignal.timeout(10000),
-			redirect: 'error'
+			redirect: 'manual'
 		}).catch(() => null);
 
 		if (!userRes?.ok) {
