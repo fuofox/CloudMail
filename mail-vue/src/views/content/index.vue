@@ -1100,7 +1100,7 @@ const handleDelete = () => {
 .cm-att-text-note { float: left; font-size: 12px; color: var(--regular-text-color); line-height: 32px; }
 /* 悬浮快捷图标栏 */
 .box { position: relative; }
-.cm-rail { position: absolute; right: 14px; top: 124px; z-index: 30; display: flex; flex-direction: row; gap: 4px;
+.cm-rail { position: absolute; left: 50%; transform: translateX(-50%); top: 124px; z-index: 30; display: flex; flex-direction: row; gap: 4px;
   padding: 6px; border-radius: var(--cm-radius-xl); border: 1px solid var(--el-border-color-light);
   background: var(--el-bg-color); box-shadow: 0 4px 18px rgba(0,0,0,.10); }
 .cm-rail-btn { position: relative; width: 36px; height: 36px; display: grid; place-items: center;
@@ -1108,7 +1108,7 @@ const handleDelete = () => {
 .cm-rail-btn:hover { opacity: 1; background: var(--el-fill-color-light); }
 .cm-rail-btn.active { opacity: 1; background: var(--el-fill-color); color: var(--el-color-primary); }
 .cm-rail-dot { position: absolute; top: 5px; right: 5px; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
-.cm-rail-panel { position: absolute; right: 14px; top: 176px; z-index: 31; width: min(380px, calc(100% - 76px));
+.cm-rail-panel { position: absolute; left: 50%; transform: translateX(-50%); top: 176px; z-index: 31; width: min(380px, calc(100% - 28px));
   max-height: calc(100% - 120px); overflow: auto; border-radius: var(--cm-radius-xl);
   border: 1px solid var(--el-border-color-light); background: var(--el-bg-color);
   box-shadow: 0 10px 32px rgba(0,0,0,.16); font-size: 13px; }
@@ -1121,7 +1121,7 @@ const handleDelete = () => {
 .cm-rail-ops { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .cm-rail-panel .cm-link-url { white-space: normal; word-break: break-all; }
 @media (max-width: 767px) {
-  .cm-rail { right: 6px; top: auto; bottom: 14px; }
-  .cm-rail-panel { right: 6px; top: auto; bottom: 66px; width: min(320px, calc(100% - 12px)); max-height: 70%; }
+  .cm-rail { top: auto; bottom: 14px; }
+  .cm-rail-panel { top: auto; bottom: 66px; width: min(320px, calc(100% - 12px)); max-height: 70%; }
 }
 </style>
