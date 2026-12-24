@@ -1359,3 +1359,9 @@ SETTING_VERSION 317，新表 `notify_channel` / `webpush_subscription`（forkDB 
   直达用户权限；旧深链 `?group=permissions`、`?group=role`
   重定向用户权限。权限校验不变（用户表格 user:query、
   权限身份 role:query）。
+
+## Codex 安全审计 PR #1 合并部署（2026-12-24）
+- PR #1 合并 commit `c6b9f59`；离线回归测试 11/11 通过后部署，Worker Version `f6d279b0`。
+- D1 备份 `backups/d1-before-codex-pr1-20261224.sql`（本地不提交）；`imap_password.credential_version` 增量列已补齐（SETTING_VERSION 318，Jeremy 登录后完成其余迁移刷新）。
+- 旧 vars `jwt_secret`/`password` 原值复制为 Secret `CLOUD_MAIL_MASTER_SECRET`/`CLOUD_MAIL_BOOTSTRAP_PASSWORD`（未生成新密钥）；部署配置 keep_vars=false 且 vars 不再含两项，旧明文绑定已移除。本地 wrangler.toml 仍含旧值仅作备份，部署必须用剥离后的临时配置，绝不提交。
+- 验证：9 入口 /login 200、双 cron 在、MCP 未授权 401、/api/health ok。
