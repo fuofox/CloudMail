@@ -2,6 +2,11 @@
   <div class="preference-item tg-card">
     <div class="title">{{ $t('tgUserBind') }}</div>
     <div class="tg-desc">{{ $t('tgUserBindDesc') }}</div>
+    <div v-if="loading" class="tg-tip">{{ $t('loading') }}…</div>
+    <el-alert v-else-if="loadError" type="error" :closable="false" show-icon class="tg-alert"
+              :title="$t('tgLoadError')">
+      <el-button size="small" @click="load">{{ $t('retry') }}</el-button>
+    </el-alert>
 
     <div class="tg-status">
       <el-tag size="small" :type="bind ? 'success' : 'info'">
@@ -46,8 +51,11 @@ import {onMounted, reactive, ref} from 'vue'
 import {useI18n} from 'vue-i18n'
 import {notifyCmdInstall, notifyCmdUninstall, notifyDelete, notifyDetect, notifyMine, notifySave, notifySwitches, notifyTest} from '@/request/notify.js'
 
+const emit = defineEmits(['status'])
 const {t} = useI18n()
 const bind = ref(null)
+const loading = ref(true)
+const loadError = ref(false)
 const saving = ref(false)
 const detecting = ref(false)
 const testing = ref(false)
@@ -62,6 +70,7 @@ function formatUtc(v) {
 
 function applyBind(data) {
   bind.value = data || null
+  emit('status', {configured: !!data, enabled: !!data?.enabled})
   if (data) {
     form.chatId = data.chatId || ''
     form.enabled = !!data.enabled
@@ -71,9 +80,17 @@ function applyBind(data) {
 }
 
 async function load() {
+  loading.value = true
+  loadError.value = false
   try {
     applyBind(await notifyMine())
-  } catch (e) { /* 接口失败不影响个人设置其余部分 */ }
+  } catch (e) {
+    // 接口失败也要显示填写入口与重试，不能空白
+    loadError.value = true
+    emit('status', {configured: false, enabled: false})
+  } finally {
+    loading.value = false
+  }
 }
 onMounted(load)
 
@@ -166,6 +183,7 @@ function unbind() {
   }).then(async () => {
     await notifyDelete()
     bind.value = null
+    emit('status', {configured: false, enabled: false})
     form.token = ''
     form.chatId = ''
     form.enabled = true
@@ -176,7 +194,8 @@ function unbind() {
 </script>
 
 <style scoped lang="scss">
-.tg-card { align-items: stretch !important; }
+.tg-card { display: flex; flex-direction: column; gap: 14px; align-items: stretch; width: 100%; min-width: 0; color: var(--el-text-color-primary); }
+.tg-card .title { font-size: 16px; font-weight: 600; }
 .tg-desc, .tg-tip { color: var(--regular-text-color); font-size: 13px; line-height: 1.6; }
 .tg-alert { width: 100%; }
 .tg-status { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 13px; color: var(--regular-text-color); }

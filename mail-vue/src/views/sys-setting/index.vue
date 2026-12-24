@@ -611,83 +611,8 @@
             </el-tooltip>
           </div>
         </template>
-        <div class="forward-set-body">
-          <el-input type="password" show-password autocomplete="off" :placeholder="setting.tgBotToken || $t('tgBotToken')" v-model="tgBotToken" @keyup.enter="tgBotSave"></el-input>
-          <el-input-tag tag-type="warning" :placeholder="$t('toBotTokenDesc')" v-model="tgChatId"
-                        @add-tag="addChatTag"></el-input-tag>
-          <el-input tag-type="warning" :placeholder="$t('customDomainDesc')" v-model="customDomain" @keyup.enter="tgBotSave"></el-input>
-          <div class="tg-msg-label">
-            <span>{{t('from')}}</span>
-            <el-select  v-model="tgMsgFrom" >
-              <el-option
-                  v-for="item in tgMsgFromOption"
-                  :key="item.value"
-                  :label="item.label"
-                  :value="item.value"
-              />
-            </el-select>
-          </div>
-          <div class="tg-msg-label">
-            <span>{{t('recipient')}}</span>
-            <el-select  v-model="tgMsgTo" >
-              <el-option
-                  v-for="item in tgMsgToOption"
-                  :key="item.value"
-                  :label="item.label"
-                  :value="item.value"
-              />
-            </el-select>
-          </div>
-          <div class="tg-msg-label">
-            <span>{{t('emailText')}}</span>
-            <el-select  v-model="tgMsgText" >
-              <el-option
-                  v-for="item in tgMsgTextOption"
-                  :key="item.value"
-                  :label="item.label"
-                  :value="item.value"
-              />
-            </el-select>
-          </div>
-          <!-- 红尘整合第 4 批：TG 管理员层 -->
-          <div class="tg-msg-label">
-            <span>{{ $t('tgPushNormal') }}</span>
-            <el-switch v-model="tgPushNormal" :active-value="1" :inactive-value="0"/>
-          </div>
-          <div class="tg-msg-label">
-            <span>{{ $t('tgPushNoone') }}</span>
-            <el-switch v-model="tgPushNoone" :active-value="1" :inactive-value="0"/>
-          </div>
-          <div class="tg-msg-label">
-            <span>{{ $t('tgPushSpam') }}</span>
-            <el-switch v-model="tgPushSpam" :active-value="1" :inactive-value="0"/>
-          </div>
-          <div class="tg-actions">
-            <el-button :loading="tgActionLoading" @click="tgDetect">{{ $t('tgDetectChatId') }}</el-button>
-            <el-button :loading="tgActionLoading" @click="tgTestSend">{{ $t('tgTestSend') }}</el-button>
-          </div>
-          <div class="tg-tip">{{ $t('tgDetectTip') }}</div>
-          <div class="tg-tip" v-if="tgStatusInfo.botUsername">{{ $t('tgBotUsername') }}: @{{ tgStatusInfo.botUsername }}</div>
-          <div class="tg-tip">{{ tgStatusInfo.webhookInstalled ? $t('tgWebhookOn') : $t('tgWebhookOff') }}</div>
-          <div class="tg-tip" v-if="tgStatusInfo.lastError">{{ tgStatusInfo.lastError }}</div>
-          <div class="tg-actions">
-            <el-button v-if="!tgStatusInfo.webhookInstalled" :loading="tgActionLoading" type="primary" @click="tgInstall">{{ $t('tgInstallWebhook') }}</el-button>
-            <el-button v-else :loading="tgActionLoading" @click="tgUninstall">{{ $t('tgUninstallWebhook') }}</el-button>
-          </div>
-          <el-input v-model="tgBroadcastText" type="textarea" :rows="2" :placeholder="$t('tgBroadcastPlaceholder')"></el-input>
-          <div class="tg-actions">
-            <el-button :loading="tgActionLoading" @click="tgBroadcastSend">{{ $t('tgBroadcastSend') }}</el-button>
-          </div>
-        </div>
-        <template #footer>
-          <div class="dialog-footer">
-            <el-switch v-model="tgBotStatus" :active-value="0" :inactive-value="1" :active-text="$t('enable')"
-                       :inactive-text="$t('disable')"/>
-            <el-button :loading="settingLoading" type="primary" @click="tgBotSave">
-              {{ $t('save') }}
-            </el-button>
-          </div>
-        </template>
+        <!-- 管理员 TG 配置与个人设置推送渠道共用同一组件 -->
+        <TgAdminCard v-if="tgSettingShow" @saved="getSettings"/>
       </el-dialog>
       <el-dialog
           v-model="thirdEmailShow"
@@ -1082,7 +1007,8 @@ import {hasPerm} from "@/perm/perm.js";
 import UserList from "@/views/user/index.vue";
 import RoleList from "@/views/role/index.vue";
 import RegKeyList from "@/views/reg-key/index.vue";
-import {deleteBackground, setBackground, setBlackList, settingQuery, settingSet, tgStatus, tgDetectChatId, tgTest, tgBroadcast, tgInstallWebhook, tgUninstallWebhook, imapGateway as imapGatewayQuery, webdavQuery, webdavSave, webdavTest} from "@/request/setting.js";
+import {deleteBackground, setBackground, setBlackList, settingQuery, settingSet, imapGateway as imapGatewayQuery, webdavQuery, webdavSave, webdavTest} from "@/request/setting.js";
+import TgAdminCard from "@/views/setting/tg-admin-card.vue";
 import {useSettingStore} from "@/store/setting.js";
 import {useUiStore} from "@/store/ui.js";
 import {useUserStore} from "@/store/user.js";
@@ -1369,10 +1295,6 @@ const blackListForm = ref({
 })
 const aiCodeFilter = ref([])
 
-const tgChatId = ref([])
-const customDomain = ref('')
-const tgBotStatus = ref(0)
-const tgBotToken = ref('')
 const forwardEmail = ref([])
 const forwardStatus = ref(0)
 const webhookUrl = ref('')
@@ -1392,20 +1314,7 @@ const webhookPayloadExample = `{
 }`
 const ruleType = ref(0)
 const ruleEmail = ref([])
-const tgMsgFrom = ref('')
-const tgMsgTo = ref('')
-const tgMsgText = ref('')
-const tgPushNormal = ref(1)
-const tgPushNoone = ref(1)
-const tgPushSpam = ref(0)
-const tgBroadcastText = ref('')
-const tgActionLoading = ref(false)
-const tgStatusInfo = ref({botUsername: '', webhookInstalled: false, lastError: ''})
 
-const tgMsgFromOption = [{label: t('show'), value: 'show'}, {label: t('hide'), value: 'hide'}, {label: t('onlyName'), value:'only-name'}]
-const tgMsgToOption = [{label: t('show'), value: 'show'}, {label: t('hide'), value: 'hide'}]
-const tgMsgTextOption = [{label: t('show'), value: 'show'}, {label: t('hide'), value: 'hide'}]
-const tgMsgLabelWidth = computed(() => locale.value === 'en' ? '120px' : '100px');
 
 getSettings()
 getUpdate()
@@ -1516,22 +1425,6 @@ function closedSetBackground() {
 }
 
 function openTgSetting() {
-  tgBotStatus.value = setting.value.tgBotStatus
-  tgBotToken.value = ''
-  customDomain.value = setting.value.customDomain
-  tgMsgFrom.value = setting.value.tgMsgFrom
-  tgMsgText.value = setting.value.tgMsgText
-  tgMsgTo.value = setting.value.tgMsgTo
-  tgPushNormal.value = setting.value.tgPushNormal ?? 1
-  tgPushNoone.value = setting.value.tgPushNoone ?? 1
-  tgPushSpam.value = setting.value.tgPushSpam ?? 0
-  tgBroadcastText.value = ''
-  loadTgStatus()
-  tgChatId.value = []
-  if (setting.value.tgChatId) {
-    const list = setting.value.tgChatId.split(',')
-    tgChatId.value.push(...list)
-  }
   tgSettingShow.value = true
 }
 
@@ -1627,21 +1520,6 @@ function ruleEmailAddTag(val) {
   })
 }
 
-function addChatTag(val) {
-
-  const chatIds = Array.from(new Set(
-      val.split(/[,，]/).map(item => item.trim()).filter(item => item)
-  ));
-
-  tgChatId.value.splice(tgChatId.value.length - 1, 1)
-
-  chatIds.forEach(id => {
-    if (!isNaN(Number(id))) {
-      tgChatId.value.push(id)
-    }
-  })
-}
-
 function clearS3() {
 
   const form = {
@@ -1669,53 +1547,6 @@ function saveS3() {
   if (s3.s3SecretKey) form.s3SecretKey = s3.s3SecretKey
 
   editSetting(form)
-}
-
-function tgBotSave() {
-  const form = {
-    customDomain: customDomain.value,
-    tgBotStatus: tgBotStatus.value,
-    tgChatId: tgChatId.value + '',
-    tgMsgFrom: tgMsgFrom.value,
-    tgMsgText: tgMsgText.value,
-    tgMsgTo: tgMsgTo.value,
-    tgPushNormal: tgPushNormal.value,
-    tgPushNoone: tgPushNoone.value,
-    tgPushSpam: tgPushSpam.value
-  }
-  if (tgBotToken.value) form.tgBotToken = tgBotToken.value
-  editSetting(form)
-}
-
-function loadTgStatus() {
-  tgStatus().then(data => { tgStatusInfo.value = data }).catch(() => {})
-}
-
-function tgAction(fn, successMsg) {
-  tgActionLoading.value = true
-  fn().then(data => {
-    tgActionLoading.value = false
-    ElMessage({message: successMsg, type: 'success', plain: true})
-    loadTgStatus()
-    return data
-  }).catch(() => { tgActionLoading.value = false })
-}
-
-function tgDetect() {
-  tgActionLoading.value = true
-  tgDetectChatId().then(data => {
-    tgActionLoading.value = false
-    if (data?.chatId && !tgChatId.value.includes(data.chatId)) tgChatId.value.push(data.chatId)
-    ElMessage({message: 'Chat ID: ' + data.chatId, type: 'success', plain: true})
-  }).catch(() => { tgActionLoading.value = false })
-}
-
-function tgTestSend() { tgAction(() => tgTest(), t('saveSuccessMsg')) }
-function tgInstall() { tgAction(() => tgInstallWebhook(window.location.origin), t('saveSuccessMsg')) }
-function tgUninstall() { tgAction(() => tgUninstallWebhook(), t('saveSuccessMsg')) }
-function tgBroadcastSend() {
-  if (!tgBroadcastText.value.trim()) return
-  tgAction(() => tgBroadcast(tgBroadcastText.value).then(data => { tgBroadcastText.value = ''; return data }), t('saveSuccessMsg'))
 }
 
 function forwardEmailSave() {
@@ -2159,6 +1990,9 @@ function editSetting(settingForm, refreshStatus = true) {
   display: flex;
   flex-direction: column;
   align-items: center;
+  flex: 0 0 auto;
+  width: 100%;
+  box-sizing: border-box;
   padding: 20px;
   gap: 20px;
   @media (max-width: 1023px) {
@@ -2189,6 +2023,8 @@ function editSetting(settingForm, refreshStatus = true) {
 }
 
 .settings-card {
+  /* overflow:hidden 使 flex 自动最小尺寸为 0，不禁止收缩时高卡片会被压成空白条 */
+  flex: 0 0 auto;
   background-color: var(--el-bg-color);
   border-radius: 6px;
   border: 1px solid var(--el-border-color);
@@ -2447,7 +2283,7 @@ function editSetting(settingForm, refreshStatus = true) {
     align-items: center;
     justify-content: space-between;
     .el-select {
-      width: v-bind(tgMsgLabelWidth);
+      width: 120px;
     }
     .el-input-number {
       width: 120px;

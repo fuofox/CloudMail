@@ -29,14 +29,14 @@
         <el-button size="small" type="danger" plain @click="deleteKey(row.domain, row.provider)">{{ t('providerDeleteKey') }}</el-button>
       </div>
 
-      <div class="provider-row">
+      <div class="provider-row provider-domain-row">
         <span class="provider-label">{{ t('providerDomain') }}</span>
-        <el-select v-model="domain" style="width: 240px" @change="onDomainChange">
+        <el-select v-model="domain" @change="onDomainChange">
           <el-option v-for="d in form.domainList" :key="d" :label="d" :value="d"/>
         </el-select>
       </div>
 
-      <div class="provider-desc">{{ t('providerPriority') }} · {{ t('providerCapDesc') }}</div>
+      <div class="provider-desc provider-priority-desc">{{ t('providerPriority') }} · {{ t('providerCapDesc') }}</div>
 
       <div v-for="(key, index) in current.order" :key="key" class="provider-card">
         <div class="provider-card-head">
@@ -334,9 +334,37 @@ async function testSend(key) {
 </script>
 
 <style scoped>
-.provider-body { display: flex; flex-direction: column; gap: 14px; }
-.provider-title-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.provider-title-actions { display: flex; gap: 8px; }
+/* 与邮箱设置其他卡片一致：父级 scoped 样式不进子组件内部，卡片内边距在此自带 */
+.provider-panel {
+  background-color: var(--el-bg-color);
+  border-radius: 6px;
+  border: 1px solid var(--el-border-color);
+  overflow: hidden;
+  max-width: 900px;
+  width: 100%;
+  flex: 0 0 auto;
+  box-sizing: border-box;
+  color: var(--el-text-color-primary);
+}
+.provider-title-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  font-size: 15px; font-weight: bold;
+  padding: 15px 20px 12px;
+  border-bottom: 1px solid var(--el-border-color);
+}
+.provider-title-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-left: auto; }
+.provider-body { display: flex; flex-direction: column; gap: 14px; padding: 20px; box-sizing: border-box; }
+.provider-agg { align-items: center; }
+.provider-agg > div:first-child { flex: 1; min-width: 0; }
+.provider-agg .provider-desc { margin-top: 4px; }
+.provider-agg .el-switch { flex: 0 0 auto; }
+.provider-domain-row { margin-top: 8px; }
+.provider-domain-row .el-select { width: min(240px, 60%); flex: 0 0 auto; }
+.provider-priority-desc { margin-top: -6px; }
+@media (max-width: 767px) {
+  .provider-title-row { padding: 14px 16px 10px; }
+  .provider-body { padding: 16px; }
+}
 .provider-key-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; border: 1px solid var(--el-border-color); border-radius: 10px; padding: 10px 14px; }
 .provider-mask { font-size: 12px; opacity: .8; }
 .provider-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; }

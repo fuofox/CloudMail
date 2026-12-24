@@ -78,13 +78,9 @@
                   </div>
                 </div>
               </div>
-              <!-- 通知：TG 机器人 -->
-              <div v-show="activeGroup === 'tg'" class="settings-card">
-                <div class="ps-panel"><TgCard/></div>
-              </div>
-              <!-- 通知：推送渠道（Web Push/Bark/ntfy/企业微信/飞书/钉钉） -->
+              <!-- 通知：推送渠道（TG/Web Push/Bark/ntfy/企业微信/飞书/钉钉，左侧渠道可选） -->
               <div v-show="activeGroup === 'channels'" class="settings-card">
-                <div class="ps-panel"><NotifyCard/></div>
+                <div class="ps-panel"><NotifyCard :initial-channel="notifyChannel"/></div>
               </div>
               <!-- AI 与客户端：AI 与 MCP -->
               <div v-show="activeGroup === 'mcp'" class="settings-card">
@@ -168,7 +164,6 @@ import {formatBytes} from "@/utils/file-utils.js";
 import {hasPerm} from "@/perm/perm.js";
 import {Icon} from "@iconify/vue";
 import ImapCard from "@/views/setting/imap-card.vue";
-import TgCard from "@/views/setting/tg-card.vue";
 import NotifyCard from "@/views/setting/notify-card.vue";
 import McpCard from "@/views/setting/mcp-card.vue";
 import {uploadAvatar, deleteAvatar} from "@/request/my.js";
@@ -232,7 +227,6 @@ const allNavSections = [
     {key: 'storage', labelKey: 'storageTitle', icon: 'lucide:hard-drive'},
   ]},
   {key: 'notify', labelKey: 'grpNotify', items: [
-    {key: 'tg', labelKey: 'tgBot', icon: 'lucide:bell'},
     {key: 'channels', labelKey: 'notifyChannels', icon: 'lucide:bell-ring'},
   ]},
   {key: 'ai', labelKey: 'grpAiClient', items: [
@@ -250,17 +244,27 @@ const navSections = computed(() => allNavSections
     .filter(s => s.items.length))
 const navKeys = computed(() => navSections.value.flatMap(s => s.items.map(i => i.key)))
 const route = useRoute()
-const activeGroup = ref(navKeys.value.includes(route.query.group) ? route.query.group : 'profile')
-watch(() => route.query.group, group => {
+// 推送渠道选中态：?group=channels&channel=tg；旧 TG 深链 ?group=tg 重定向到推送渠道 TG 选中
+const notifyChannel = ref('overview')
+function applyRouteGroup(group, channel) {
+  if (group === 'tg') {
+    activeGroup.value = 'channels'
+    notifyChannel.value = 'tg'
+    return
+  }
   if (group && navKeys.value.includes(group)) activeGroup.value = group
-})
+  if (channel) notifyChannel.value = channel
+}
+const activeGroup = ref('profile')
+applyRouteGroup(route.query.group, route.query.channel)
+watch(() => [route.query.group, route.query.channel], ([group, channel]) => applyRouteGroup(group, channel))
 const settingSearch = ref('')
 // 搜索索引：关键词 -> 子项（命中后切项并高亮对应行，与邮箱设置一致）
 const settingSearchIndex = [
   {group: 'profile', keys: ['profile','username','emailAccount','password','changePassword']},
   {group: 'storage', keys: ['storageTitle','storageUsed']},
-  {group: 'tg', keys: ['tgBot','tgUserBind']},
-  {group: 'channels', keys: ['notifyChannels','webPushTitle','notifyChannelsDesc']},
+  {group: 'channels', channel: 'tg', keys: ['tgBot','tgUserBind','tgAdminBot']},
+  {group: 'channels', keys: ['notifyChannels','webPushTitle','notifyChannelsDesc','notifyOverview']},
   {group: 'mcp', keys: ['aiMcpTitle','aiMcpDesc']},
   {group: 'client', keys: ['thirdPartyClient','thirdPartyClientDesc']},
   {group: 'language', keys: ['language','preferredLanguage']},
@@ -271,15 +275,18 @@ let searchHighlightTimer = null
 function onSettingSearch(value) {
   const q = (value || '').trim().toLowerCase()
   if (!q) return
-  const extra = {tg: 'tg', telegram: 'tg', '机器人': 'tg', bark: 'channels', ntfy: 'channels', webpush: 'channels', 'web push': 'channels', '推送': 'channels', '通知': 'channels', '企业微信': 'channels', '飞书': 'channels', '钉钉': 'channels', mcp: 'mcp', ai: 'mcp', imap: 'client', smtp: 'client', '应用密码': 'client', '客户端': 'client', '主题': 'theme', theme: 'theme', '语言': 'language', language: 'language', '密码': 'profile', password: 'profile', '用户名': 'profile', '存储': 'storage', storage: 'storage', '公告': 'notice', notice: 'notice', '邮箱': 'profile', email: 'profile', '头像': 'profile', avatar: 'profile'}
+  const extra = {tg: ['channels', 'tg'], telegram: ['channels', 'tg'], '机器人': ['channels', 'tg'], bark: ['channels', 'bark'], ntfy: ['channels', 'ntfy'], webpush: ['channels', 'webpush'], 'web push': ['channels', 'webpush'], '推送': ['channels', 'overview'], '通知': ['channels', 'overview'], '企业微信': ['channels', 'wecom'], '飞书': ['channels', 'feishu'], '钉钉': ['channels', 'dingtalk'], mcp: 'mcp', ai: 'mcp', imap: 'client', smtp: 'client', '应用密码': 'client', '客户端': 'client', '主题': 'theme', theme: 'theme', '语言': 'language', language: 'language', '密码': 'profile', password: 'profile', '用户名': 'profile', '存储': 'storage', storage: 'storage', '公告': 'notice', notice: 'notice', '邮箱': 'profile', email: 'profile', '头像': 'profile', avatar: 'profile'}
   let group = extra[q]
+  let channel = null
+  if (Array.isArray(group)) { channel = group[1]; group = group[0] }
   if (!group) {
     for (const entry of settingSearchIndex) {
-      if (entry.keys.some(k => t(k).toLowerCase().includes(q) || k.toLowerCase().includes(q))) { group = entry.group; break }
+      if (entry.keys.some(k => t(k).toLowerCase().includes(q) || k.toLowerCase().includes(q))) { group = entry.group; channel = entry.channel || null; break }
     }
   }
   if (!group || !navKeys.value.includes(group)) return
   activeGroup.value = group
+  if (channel) notifyChannel.value = channel
   nextTick(() => {
     const rows = document.querySelectorAll('.settings-page .sys-wrap .setting-item, .settings-page .sys-wrap .preference-item')
     for (const row of rows) {
@@ -450,11 +457,14 @@ function submitPwd() {
 .sys-wrap .scroll { flex: 1; min-width: 0; }
 .scroll-body { min-height: 100%; display: flex; flex-direction: column; }
 .card-grid {
-  display: flex; flex-direction: column; align-items: center;
+  display: flex; flex-direction: column; align-items: center; flex: 0 0 auto;
+  width: 100%; box-sizing: border-box;
   padding: 20px; gap: 20px;
   @media (max-width: 1023px) { gap: 15px; padding: 15px; }
 }
 .settings-card {
+  /* overflow:hidden 使 flex 自动最小尺寸为 0，不禁止收缩时高卡片会被压成空白条 */
+  flex: 0 0 auto;
   background-color: var(--el-bg-color);
   border-radius: 6px;
   border: 1px solid var(--el-border-color);

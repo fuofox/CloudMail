@@ -1233,3 +1233,27 @@ SETTING_VERSION 317，新表 `notify_channel` / `webpush_subscription`（forkDB 
   未登录 /notify/channels 与 /notify/webpush/test 业务码 401。
   未做登录态实测（不冒用管理员密码）：Jeremy 需登录后在推送渠道页开启 Web Push
   并发测试推送确认，Bark/ntfy/企业微信/飞书/钉钉填各自 Key/Webhook 后测试。
+
+## 通知页重组 + 发信渠道间距修复（2026-12-24，Jeremy 截图）
+
+- **TG 页空白根因**：设置卡片 `overflow:hidden` 使 flex 自动最小尺寸为 0，
+  card-grid 纵向 flex 中高卡片被收缩压成空白条；个人/邮箱设置卡片与
+  card-grid 均加 `flex:0 0 auto`。TG/渠道接口失败时静默无提示亦已改：
+  加载中/失败重试/填写入口始终显示，不再空白。
+- **取消单独「TG 机器人」二级菜单**：TG 配置整合进个人设置「推送渠道」
+  TG 渠道，用户级绑定（token/自动探测 Chat ID/测试/查询命令 webhook
+  安装卸载/推送开关/解绑）与管理员机器人（token/Chat ID/自定义域名/
+  消息显隐/三类推送开关/探测/测试/命令 webhook/群发公告/启用保存，
+  仅 setting:query 可见、setting:set 可写）并列，功能不丢。管理员组件
+  抽为 `views/setting/tg-admin-card.vue`，邮箱设置推送存储的 TG 弹窗
+  共用同一组件。旧深链 `?group=tg` 重定向推送渠道 TG 选中，
+  `?group=channels&channel=<渠道>` 直达选中态；设置搜索
+  tg/telegram/机器人/bark/ntfy/web push/企业微信/飞书/钉钉 直达对应渠道。
+- **推送渠道二级可选 UI**：左侧渠道列表（全部/统一开关、TG、Web Push、
+  Bark、ntfy、企业微信、飞书、钉钉，带已配置圆点），右侧只显示选中
+  渠道配置卡；全部页含统一开关与各渠道状态列表。窄屏渠道列表横向滚动。
+- **发信渠道间距**：子组件内部 card-title/card-content 拿不到父级
+  scoped 样式导致内边距全丢、标题/按钮/说明/开关挤压；组件内自带与
+  邮箱设置其他卡片一致的标题栏（15px 20px 12px + 下边框）与内容
+  内边距（20px，窄屏 16px），渠道聚合行、域名行与优先级说明行距统一。
+  已配置的 6 域名 Resend Key 数据未动。
