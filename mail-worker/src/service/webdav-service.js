@@ -186,7 +186,7 @@ const webdavService = {
 			enabled: cfg.enabled ? 1 : 0,
 			url: cfg.url,
 			username: cfg.username,
-			passwordMask: cfg.passwordMask,
+			passwordMask: String(cfg.passwordMask || '').replace(/^(.{3}).*(\*\*\*\*\*\*)$/, '$1$2'),
 			root: cfg.root,
 			allowPrivate: cfg.allowPrivate ? 1 : 0,
 			backend: cfg.backend,

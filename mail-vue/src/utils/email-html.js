@@ -15,6 +15,8 @@ export function stripDangerousCss(css) {
     return String(css || '')
         .replace(/\/\*[\s\S]*?\*\//g, '')
         .replace(/\\([0-9a-fA-F]{1,6})\s?/g, (m, hex) => String.fromCodePoint(parseInt(hex, 16)))
+        .replace(/\\(.)/g, '$1')
+        .replace(/position\s*:\s*var\([^;}]*;?/gi, '')
         .replace(/position\s*:\s*(fixed|sticky|absolute)\b[^;}]*;?/gi, '')
         .replace(/z-index\s*:\s*(-?\d+)\b[^;}]*;?/gi, (match, value) =>
             Math.abs(Number(value)) > 999 ? '' : match)
