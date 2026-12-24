@@ -412,6 +412,7 @@ import loading from "@/components/loading/index.vue";
 import {tzDayjs} from "@/utils/day.js";
 import {useSettingStore} from "@/store/setting.js";
 import {isEmail} from "@/utils/verify-utils.js";
+import {sortDomains} from "@/utils/domain-sort.js";
 import {useRoleStore} from "@/store/role.js";
 import {useUserStore} from "@/store/user.js";
 import {useI18n} from 'vue-i18n';
@@ -478,11 +479,11 @@ const triggerRef = ref({
     return position.value;
   }
 })
-const domainList = settingStore.domainList
+const domainList = computed(() => sortDomains(settingStore.domainList))
 
 const addForm = reactive({
   email: '',
-  suffix: settingStore.domainList[0],
+  suffix: sortDomains(settingStore.domainList)[0],
   password: '',
   type: null,
 })
@@ -638,7 +639,7 @@ function deleteAccount(account) {
 }
 // 账号增删整合（UI 四次优化）：原账号栏的新增功能移到用户列表账号弹窗。
 // accountAdd 接口按当前登录用户作用域，故仅对自己一行显示新增表单。
-const addAccountForm = reactive({email: '', suffix: settingStore.domainList[0]})
+const addAccountForm = reactive({email: '', suffix: sortDomains(settingStore.domainList)[0]})
 const addAccountLoading = ref(false)
 const verifyShow = ref(false)
 const turnstileContainer = ref(null)
@@ -726,7 +727,7 @@ function resetAccountList() {
 }
 
 function openAccountList(userId) {
-  addAccountForm.suffix = addAccountForm.suffix || settingStore.domainList[0]
+  addAccountForm.suffix = addAccountForm.suffix || sortDomains(settingStore.domainList)[0]
   accountParams.userId = userId
   getAccountList(true)
   accountShow.value = true

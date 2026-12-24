@@ -1002,6 +1002,7 @@ import {cvtR2Url, toOssDomain} from "@/utils/convert.js";
 import {storeToRefs} from "pinia";
 import {debounce} from 'lodash-es'
 import {isDomain, isEmail, isIpUrl} from "@/utils/verify-utils.js";
+import {sortDomains} from "@/utils/domain-sort.js";
 import loading from "@/components/loading/index.vue";
 import ThemeSelector from "@/components/theme-selector/index.vue";
 import ProviderSetting from "@/views/sys-setting/provider-setting.vue";
@@ -1310,7 +1311,7 @@ function getSettings() {
   settingReady.value = false
   settingQuery().then(settingData => {
     setting.value = settingData
-    settingStore.domainList = settingData.domainList;
+    settingStore.domainList = sortDomains(settingData.domainList);
     loginOpacity.value = setting.value.loginOpacity
     minEmailPrefix.value = setting.value.minEmailPrefix
     firstLoading.value = false

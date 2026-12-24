@@ -212,6 +212,7 @@ import {login} from "@/request/login.js";
 import {register} from "@/request/login.js";
 import {websiteConfig} from "@/request/setting.js";
 import {isEmail} from "@/utils/verify-utils.js";
+import {sortDomains} from "@/utils/domain-sort.js";
 import {useSettingStore} from "@/store/setting.js";
 import {useAccountStore} from "@/store/account.js";
 import {useUserStore} from "@/store/user.js";
@@ -274,9 +275,9 @@ const registerForm = reactive({
   confirmPassword: '',
   code: null
 })
-const domainList = settingStore.domainList;
+const domainList = computed(() => sortDomains(settingStore.domainList));
 const registerLoading = ref(false)
-suffix.value = domainList[0]
+suffix.value = domainList.value[0]
 const verifyShow = ref(false)
 let verifyToken = ''
 let turnstileId = null
@@ -590,9 +591,9 @@ async function saveToken(token) {
 function refreshWebsiteConfig() {
   websiteConfig().then(setting => {
     settingStore.settings = setting
-    settingStore.domainList = setting.domainList
-    if (!suffix.value && setting.domainList.length > 0) {
-      suffix.value = setting.domainList[0]
+    settingStore.domainList = sortDomains(setting.domainList)
+    if (!suffix.value && settingStore.domainList.length > 0) {
+      suffix.value = settingStore.domainList[0]
     }
     document.title = setting.title
   }).catch(e => {

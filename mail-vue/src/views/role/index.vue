@@ -148,6 +148,7 @@ import {useRoleStore} from "@/store/role.js";
 import {useUserStore} from "@/store/user.js";
 import {useSettingStore} from "@/store/setting.js";
 import {isEmail, isDomain} from "@/utils/verify-utils.js";
+import {sortDomains} from "@/utils/domain-sort.js";
 import {useI18n} from "vue-i18n";
 
 defineOptions({
@@ -199,7 +200,7 @@ rolePermTree().then(tree => {
   treeList.push(...tree)
 })
 
-domainOptions = domainList.map(domain => {
+domainOptions = sortDomains(domainList).map(domain => {
   const cleanDomain = domain.replace(/^@/, '');
   return {label: cleanDomain, value: cleanDomain};
 });

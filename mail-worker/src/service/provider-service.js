@@ -9,6 +9,7 @@ import ahasendAdapter from '../providers/ahasend-adapter';
 import { encryptSecret, decryptSecret, maskSecret, isMaskedSecret } from '../utils/secret-crypto';
 import roleService from './role-service';
 import { sanitizeProviderError } from '../providers/const';
+import { sortDomains } from '../utils/domain-sort';
 
 // 批次 C：发信渠道聚合（Resend / Plunk / AhaSend 自选）。
 // 参考 kxx4988/cloud-mail-hongchen provider-service（MIT）适配重写，差异：
@@ -42,7 +43,7 @@ function envDomains(c) {
 	if (typeof list === 'string') {
 		try { list = JSON.parse(list); } catch { list = []; }
 	}
-	return (Array.isArray(list) ? list : []).map(d => String(d).replace(/^@/, '').toLowerCase());
+	return sortDomains((Array.isArray(list) ? list : []).map(d => String(d).replace(/^@/, '').toLowerCase()));
 }
 
 // 某域名归一化配置（不含明文 Key，只有 configured/mask）

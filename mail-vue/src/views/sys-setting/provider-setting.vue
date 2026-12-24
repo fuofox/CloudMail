@@ -150,6 +150,7 @@ import {useI18n} from 'vue-i18n'
 import {ElMessage, ElMessageBox} from 'element-plus'
 import {providersQuery, providersSave, providerTest} from '@/request/setting.js'
 import {useUserStore} from '@/store/user.js'
+import {sortDomains} from '@/utils/domain-sort.js'
 
 const {t} = useI18n()
 const emit = defineEmits(['changed'])
@@ -182,7 +183,7 @@ const current = computed(() => form.domains[domain.value] || emptyDomain())
 
 function applyData(data) {
   form.aggregationEnabled = data.aggregationEnabled
-  form.domainList = data.domainList || []
+  form.domainList = sortDomains(data.domainList || [])
   form.domains = data.domains || {}
   form.webhooks = data.webhooks || {}
   form.logs = data.logs || []

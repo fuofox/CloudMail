@@ -140,6 +140,7 @@ import {
 } from "@/request/account.js";
 import {sleep} from "@/utils/time-utils.js"
 import {isEmail} from "@/utils/verify-utils.js";
+import {sortDomains} from "@/utils/domain-sort.js";
 import {useSettingStore} from "@/store/setting.js";
 import {useAccountStore} from "@/store/account.js";
 import {useEmailStore} from "@/store/email.js";
@@ -156,7 +157,7 @@ const settingStore = useSettingStore();
 const emailStore = useEmailStore();
 const showAdd = ref(false)
 const addLoading = ref(false);
-const domainList = computed(() => settingStore.domainList)
+const domainList = computed(() => sortDomains(settingStore.domainList))
 const accounts = reactive([])
 const noLoading = ref(false)
 const loading = ref(false)
@@ -178,7 +179,7 @@ const turnstileContainerKey = ref(0)
 let first = true
 const addForm = reactive({
   email: '',
-  suffix: settingStore.domainList[0]
+  suffix: sortDomains(settingStore.domainList)[0]
 })
 let skeletonRows = 10
 const queryParams = {
@@ -196,8 +197,9 @@ watch(() => accountStore.changeUserAccountName, () => {
 })
 
 watch(() => settingStore.domainList, (list) => {
-  if (!addForm.suffix && list.length > 0) {
-    addForm.suffix = list[0]
+  const sorted = sortDomains(list)
+  if (!addForm.suffix && sorted.length > 0) {
+    addForm.suffix = sorted[0]
   }
 }, {immediate: true})
 
@@ -365,7 +367,7 @@ function changeAccount(account) {
 }
 
 function add() {
-  addForm.suffix = addForm.suffix || settingStore.domainList[0]
+  addForm.suffix = addForm.suffix || sortDomains(settingStore.domainList)[0]
   showAdd.value = true
   setTimeout(() => {
     addRef.value.focus()

@@ -15,6 +15,7 @@ import { CLEAN_SCOPES, normalizeCleanDays, parseCleanExclude } from '../utils/cl
 import providerService from './provider-service';
 import { encryptSecret, decryptSecret } from '../utils/secret-crypto';
 import { actorOf } from './perm-service';
+import { sortDomains } from '../utils/domain-sort';
 
 // 批次 A：IMAP/SMTP 网关域名校验（空 = 未配置；只接受裸域名，自动剥协议/端口/路径）
 export function normalizeGatewayDomain(value) {
@@ -292,7 +293,7 @@ const settingService = {
 			throw new BizError(t('noDomainVariable'));
 		}
 
-		domainList = domainList.map(item => '@' + item);
+		domainList = sortDomains(domainList).map(item => '@' + String(item).replace(/^@/, ''));
 		setting.domainList = domainList;
 
 		let projectLink = c.env.project_link;
