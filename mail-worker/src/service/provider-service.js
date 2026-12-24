@@ -7,6 +7,8 @@ import resendAdapter from '../providers/resend-adapter';
 import plunkAdapter from '../providers/plunk-adapter';
 import ahasendAdapter from '../providers/ahasend-adapter';
 import { encryptSecret, decryptSecret, maskSecret, isMaskedSecret } from '../utils/secret-crypto';
+import roleService from './role-service';
+import { sanitizeProviderError } from '../providers/const';
 
 // 批次 C：发信渠道聚合（Resend / Plunk / AhaSend 自选）。
 // 参考 kxx4988/cloud-mail-hongchen provider-service（MIT）适配重写，差异：
@@ -125,7 +127,7 @@ const providerService = {
 				channels.resend = {
 					...(channels.resend || {}),
 					enabled: channels.resend?.enabled ?? 1,
-					apiKeyEnc: await encryptSecret(c, token),
+					apiKeyEnc: await encryptSecret(c, token, 'provider-api-key'),
 					apiKeyMask: maskSecret(token)
 				};
 			}
@@ -157,7 +159,7 @@ const providerService = {
 				channels.resend = {
 					...(channels.resend || {}),
 					enabled: channels.resend?.enabled ?? 1,
-					apiKeyEnc: await encryptSecret(c, value),
+					apiKeyEnc: await encryptSecret(c, value, 'provider-api-key'),
 					apiKeyMask: maskSecret(value)
 				};
 				changed = true;
@@ -171,7 +173,7 @@ const providerService = {
 		const stored = parseProviders(providers).domains[String(domain).toLowerCase()]?.channels?.[provider];
 		if (!stored?.apiKeyEnc) return null;
 		try {
-			return await decryptSecret(c, stored.apiKeyEnc);
+			return await decryptSecret(c, stored.apiKeyEnc, 'provider-api-key');
 		} catch {
 			throw new BizError(t('providerKeyDecryptFail'));
 		}
@@ -184,7 +186,7 @@ const providerService = {
 		const stored = parseProviders(row.providers).webhooks?.[provider];
 		if (!stored?.secretEnc) return { unconfigured: true };
 		try {
-			return { secret: await decryptSecret(c, stored.secretEnc) };
+			return { secret: await decryptSecret(c, stored.secretEnc, 'provider-webhook-secret') };
 		} catch {
 			return { decryptFailed: true };
 		}
@@ -251,12 +253,12 @@ const providerService = {
 			`).bind(
 				String(entry.domain || ''), entry.provider, entry.kind || 'attempt', entry.status,
 				Number(entry.recipientCount) || 0, entry.providerMessageId || null,
-				entry.emailId || null, entry.error ? String(entry.error).slice(0, 500) : null
+				entry.emailId || null, entry.error ? sanitizeProviderError(entry.error) : null
 			).run();
 		} catch (e) {
 			console.warn(`[providers] log failed: ${e.message}`);
 		}
-		console.log(`[providers] ${entry.kind || 'attempt'} domain=${entry.domain} provider=${entry.provider} status=${entry.status}${entry.error ? ' error=' + String(entry.error).slice(0, 200) : ''}`);
+		console.log(`[providers] ${entry.kind || 'attempt'} domain=${entry.domain} provider=${entry.provider} status=${entry.status}${entry.error ? ' error=' + sanitizeProviderError(entry.error) : ''}`);
 	},
 
 	// 管理员配置视图（掩码 + 额度 + 最近日志，永不含明文/密文）
@@ -312,7 +314,7 @@ const providerService = {
 		const providers = parseProviders(row.providers);
 		const allowedDomains = envDomains(c);
 
-		const applySecret = async (holder, encField, maskField, value) => {
+		const applySecret = async (holder, encField, maskField, value, purpose = 'provider-api-key') => {
 			if (value === undefined || value === '' || isMaskedSecret(value)) return;
 			if (value === null || value === '__CLEAR__') {
 				delete holder[encField];
@@ -322,7 +324,7 @@ const providerService = {
 			const plain = String(value).trim();
 			if (!plain) return;
 			if (plain.length > 512) throw new BizError(t('providerKeyTooLong'));
-			holder[encField] = await encryptSecret(c, plain);
+			holder[encField] = await encryptSecret(c, plain, purpose);
 			holder[maskField] = maskSecret(plain);
 		};
 
@@ -357,7 +359,7 @@ const providerService = {
 				const whParams = params.webhooks[key];
 				if (!whParams) continue;
 				const holder = providers.webhooks[key] = providers.webhooks[key] || {};
-				await applySecret(holder, 'secretEnc', 'secretMask', whParams.secret);
+				await applySecret(holder, 'secretEnc', 'secretMask', whParams.secret, 'provider-webhook-secret');
 			}
 		}
 
@@ -369,17 +371,37 @@ const providerService = {
 	async testSend(c, params) {
 		const domain = String(params.domain || '').toLowerCase();
 		const provider = String(params.provider || '');
-		const to = String(params.to || '').trim();
-		const fromEmail = String(params.fromEmail || `admin@${domain}`).trim().toLowerCase();
+		// C8：测试发信只许发给管理员本人（登录账号邮箱），防借渠道 Key 向任意
+		// 地址发信/刷额度；from 固定 admin@<域名>，忽略客户端传入。
+		const actorEmail = String(c.get?.('user')?.email || '').toLowerCase();
+		const to = String(params.to || '').trim().toLowerCase();
+		const fromEmail = `admin@${domain}`;
 		if (!envDomains(c).includes(domain) || !PROVIDER_KEYS.includes(provider)) {
 			throw new BizError(t('providerInvalid'));
 		}
-		if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) throw new BizError(t('notEmail'));
-		if (!fromEmail.endsWith('@' + domain)) throw new BizError(t('providerFromDomainMismatch'));
+		if (!actorEmail || to !== actorEmail) {
+			throw new BizError('测试邮件只能发送到管理员本人邮箱', 403);
+		}
 		const row = await readSettingRow(c);
 		const providers = parseProviders(row.providers);
 		const config = domainConfig(providers, domain).channels[provider];
 		if (!config.configured) throw new BizError(t('providerNotConfigured'));
+		// C8：计额度——达到本地日/月上限时测试发信同样拒绝（成功测试计入 usage）
+		const usage = await this.usage(c, domain);
+		const used = usage[provider] || { dayUsed: 0, monthUsed: 0 };
+		if ((config.dailyCap > 0 && used.dayUsed >= config.dailyCap)
+			|| (config.monthlyCap > 0 && used.monthUsed >= config.monthlyCap)) {
+			throw new BizError('该渠道本地额度已达上限，测试发信已拒绝', 429);
+		}
+		// C8：banEmail/禁发角色同样约束测试发信
+		const actorId = Number(c.get?.('user')?.userId) || 0;
+		if (actorId && actorEmail !== String(c.env.admin || '').toLowerCase()) {
+			const roleRow = await roleService.selectByUserId(c, actorId).catch(() => null);
+			if (roleRow?.sendType === 'ban') throw new BizError(t('bannedSend'), 403);
+			if (roleRow && roleService.isBanEmail(roleRow.banEmail || '', to)) {
+				throw new BizError(t('bannedSend'), 403);
+			}
+		}
 		const apiKey = await this.getApiKey(c, providers, domain, provider);
 		const sendParams = {
 			name: '驰骋邮箱',
@@ -393,7 +415,8 @@ const providerService = {
 		};
 		try {
 			const result = await adapters[provider].send({
-				apiKey, accountId: config.accountId, sendParams, toBase64: async () => null
+				apiKey, accountId: config.accountId, sendParams, toBase64: async () => null,
+				idempotencyKey: `test-${domain}-${provider}-${Date.now()}`
 			});
 			await this.logAttempt(c, {
 				domain, provider, kind: 'test', status: 'success', recipientCount: 1,
@@ -401,10 +424,11 @@ const providerService = {
 			});
 			return { provider, domain, to, id: result.items[0]?.id || '' };
 		} catch (e) {
+			const clean = sanitizeProviderError(e);
 			await this.logAttempt(c, {
-				domain, provider, kind: 'test', status: 'failed', recipientCount: 1, error: e.message
+				domain, provider, kind: 'test', status: 'failed', recipientCount: 1, error: clean
 			});
-			throw new BizError(`${PROVIDERS[provider].label}: ${e.message}`);
+			throw new BizError(`${PROVIDERS[provider].label}: ${clean}`);
 		}
 	},
 
@@ -431,6 +455,9 @@ const providerService = {
 			const recipientCount = receiveEmail.length + groupParams.ccEmail.length + groupParams.bccEmail.length;
 			const failures = [];
 			let delivered = false;
+			let unknownOutcome = false;
+			// D10：每组一个幂等键（渠道内重试不重复投递）
+			const idempotencyKey = `cm-${crypto.randomUUID()}`;
 
 			for (const candidate of candidates) {
 				const label = PROVIDERS[candidate.key].label;
@@ -449,7 +476,8 @@ const providerService = {
 					const apiKey = await this.getApiKey(c, providers, domain, candidate.key);
 					if (!apiKey) throw new ProviderError('API Key 未配置', 'unsupported');
 					const result = await adapters[candidate.key].send({
-						apiKey, accountId: candidate.accountId, sendParams: groupParams, toBase64
+						apiKey, accountId: candidate.accountId, sendParams: groupParams, toBase64,
+						idempotencyKey
 					});
 					const emails = [];
 					for (const item of result.items) {
@@ -474,18 +502,24 @@ const providerService = {
 					delivered = true;
 					break;
 				} catch (e) {
-					failures.push(`${label}: ${e.message}`);
+					const clean = sanitizeProviderError(e);
+					failures.push(`${label}: ${clean}`);
 					await this.logAttempt(c, {
 						domain, provider: candidate.key,
-						status: e.kind === 'unsupported' ? 'skipped' : 'failed',
-						recipientCount, error: e.message
+						status: e.kind === 'unsupported' ? 'skipped'
+							: e.kind === 'unknown' ? 'unknown' : 'failed',
+						recipientCount, error: clean
 					});
-					// 继续降级下一渠道
+					// D10：结果未知（网络/超时/5xx，渠道可能已接受）不降级，
+					// 防同一封信经下一渠道重复投递；确定未接受才继续降级。
+					if (e.kind === 'unknown') { unknownOutcome = true; break; }
 				}
 			}
 
 			if (!delivered) {
-				yield { error: { message: `${t('providerAllFailed')}（${failures.join('；')}）`.slice(0, 800) } };
+				const suffix = unknownOutcome
+					? '（发送结果未知，邮件可能已投递，请勿立即重发，先查发件箱/渠道后台）' : '';
+				yield { error: { message: `${t('providerAllFailed')}（${failures.join('；')}）${suffix}`.slice(0, 800) } };
 				return;
 			}
 		}

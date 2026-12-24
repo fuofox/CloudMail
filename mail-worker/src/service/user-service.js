@@ -99,6 +99,16 @@ const userService = {
 		if (password.length < 6) {
 			throw new BizError(t('pwdMinLength'));
 		}
+		// C7：本人改密必须验旧密码（防会话被盗后直接改密锁死账号）；
+		// 管理员改他人密码走 user:set-pwd 权限，不在此验旧密码。
+		if (userContext.getUserId(c) === userId) {
+			const me = await this.selectByIdIncludeDel(c, userId);
+			const oldPassword = String(params?.oldPassword || '');
+			if (!me || !oldPassword
+				|| !(await cryptoUtils.verifyPassword(oldPassword, me.salt, me.password))) {
+				throw new BizError('旧密码不正确', 403);
+			}
+		}
 		const { salt, hash } = await cryptoUtils.hashPassword(password);
 		await orm(c).update(user).set({ password: hash, salt: salt }).where(eq(user.userId, userId)).run();
 
@@ -435,6 +445,32 @@ const userService = {
 		const exist = await userService.selectByEmailIncludeDel(c, email);
 		if (exist) {
 			return;
+		}
+
+		// C9：管理员账号不存在而自动重建（首装或被物理删除后）必须告警留痕：
+		// 服务端日志 + fork_setting 标记（admin_init_at / admin_init_count），
+		// 便于事后审计是否发生过非预期重建。标记写入失败不阻断初始化。
+		console.error(`[initAdmin] ALERT: admin account not found, auto-creating ${email} (first install or deleted)`);
+		try {
+			await c.env.db.prepare(
+				`CREATE TABLE IF NOT EXISTS fork_setting (key TEXT PRIMARY KEY, value TEXT NOT NULL DEFAULT '')`
+			).run();
+			const prev = await c.env.db.prepare(
+				`SELECT value FROM fork_setting WHERE key='admin_init_count'`).first();
+			const count = (Number(prev?.value) || 0) + 1;
+			await c.env.db.batch([
+				c.env.db.prepare(`INSERT INTO fork_setting (key, value) VALUES ('admin_init_at', ?)
+					ON CONFLICT(key) DO UPDATE SET value=excluded.value`)
+					.bind(new Date().toISOString()),
+				c.env.db.prepare(`INSERT INTO fork_setting (key, value) VALUES ('admin_init_count', ?)
+					ON CONFLICT(key) DO UPDATE SET value=excluded.value`)
+					.bind(String(count)),
+			]);
+			if (count > 1) {
+				console.error(`[initAdmin] ALERT: admin auto-created ${count} times in total`);
+			}
+		} catch (e) {
+			console.error('[initAdmin] failed to record init marker:', e.message);
 		}
 
 		const role = await roleService.selectDefaultRole(c);

@@ -158,7 +158,8 @@
     </div>
     <el-dialog v-model="pwdShow" :title="$t('changePassword')" width="340">
       <div class="update-pwd">
-        <el-input type="password" :placeholder="$t('newPassword')" v-model="form.password" autocomplete="off" @keyup.enter="submitPwd"/>
+        <el-input type="password" :placeholder="$t('oldPassword')" v-model="form.oldPassword" autocomplete="current-password" @keyup.enter="submitPwd"/>
+        <el-input type="password" :placeholder="$t('newPassword')" v-model="form.password" autocomplete="new-password" @keyup.enter="submitPwd"/>
         <el-input type="password" :placeholder="$t('confirmPassword')" v-model="form.newPwd" autocomplete="off" @keyup.enter="submitPwd"/>
         <el-button type="primary" :loading="setPwdLoading" @click="submitPwd">{{$t('save')}}</el-button>
       </div>
@@ -366,6 +367,7 @@ function changeLang(lang) {
 
 const pwdShow = ref(false)
 const form = reactive({
+  oldPassword: '',
   password: '',
   newPwd: '',
 })
@@ -392,6 +394,15 @@ const deleteConfirm = () => {
 function submitPwd() {
 
   if (setPwdLoading.value) return
+
+  if (!form.oldPassword) {
+    ElMessage({
+      message: t('oldPassword'),
+      type: 'error',
+      plain: true,
+    })
+    return
+  }
 
   if (!form.password) {
     ElMessage({
@@ -421,7 +432,7 @@ function submitPwd() {
   }
 
   setPwdLoading.value = true
-  resetPassword(form.password).then(() => {
+  resetPassword(form.password, form.oldPassword).then(() => {
     ElMessage({
       message: t('saveSuccessMsg'),
       type: 'success',
@@ -431,6 +442,7 @@ function submitPwd() {
     setPwdLoading.value = false
     form.password = ''
     form.newPwd = ''
+    form.oldPassword = ''
   }).catch(() => {
     setPwdLoading.value = false
   })

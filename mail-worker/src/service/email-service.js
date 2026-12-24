@@ -10,6 +10,8 @@ import BizError from '../error/biz-error';
 import emailUtils from '../utils/email-utils';
 import fileUtils from '../utils/file-utils';
 import { Resend } from 'resend';
+import { sanitizeProviderError } from '../providers/const';
+import { cleanDisplayName, cleanSubject, cleanMessageId, cleanAttachmentName, cleanContentId } from '../utils/mail-headers';
 import attService from './att-service';
 import { parseHTML } from 'linkedom';
 import userService from './user-service';
@@ -672,7 +674,13 @@ const emailService = {
 		if (!Array.isArray(attachments)) attachments = [];
 		content = content || '';
 		text = text || '';
-		subject = subject || '';
+		// D11：主题/显示名 CRLF 规范化（防邮件头注入）
+		subject = cleanSubject(subject || '');
+		name = cleanDisplayName(name || '');
+		attachments = attachments.map(a => (a && typeof a === 'object')
+			? { ...a, filename: cleanAttachmentName(a.filename || a.name), name: cleanAttachmentName(a.name || a.filename),
+				...(a.contentId ? { contentId: cleanContentId(a.contentId) } : {}) }
+			: a);
 		const takenAddress = new Set((receiveEmail || []).map(item => String(item).toLowerCase()));
 		ccEmail = ccEmail.filter(address => !takenAddress.has(address.toLowerCase()));
 		ccEmail.forEach(address => takenAddress.add(address.toLowerCase()));
@@ -813,7 +821,7 @@ const emailService = {
 			html,
 			attachments: [...imageDataList, ...attachments],
 			sendType,
-			messageId: emailRow.messageId
+			messageId: cleanMessageId(emailRow.messageId)
 		};
 
 		if (imageDataList.length > 10) {
@@ -837,7 +845,7 @@ const emailService = {
 				accountId, userId, name, subject, text, html,
 				sendEmail: accountRow.email,
 				ccEmail, bccEmail,
-				messageId: emailRow.messageId,
+				messageId: cleanMessageId(emailRow.messageId),
 				sendType, useCloudflareEmail, roleRow, r2Domain,
 				imageDataList, attachments
 			}
@@ -913,9 +921,9 @@ const emailService = {
 			try {
 				result = await this.sendByCloudflareEmail(c, { ...sendParams, receiveEmail });
 			} catch (error) {
-				if (!separate) throw error;
-				// 分开发送遇到渠道错误即停止，已成功的记录由入口汇总。
-				yield { error: { message: error.message } };
+				const clean = sanitizeProviderError(error);
+				if (!separate) throw new BizError(`发送失败：${clean}`);
+				yield { error: { message: clean } };
 				return;
 			}
 			const emailResult = await this.saveSentEmail(c, {
@@ -940,12 +948,14 @@ const emailService = {
 				? await this.sendBatchByResend(resendToken, sendParams)
 				: await this.sendByResend(resendToken, sendParams);
 		} catch (error) {
-			if (!separate) throw error;
-			yield { error: { message: error.message } };
+			// D10：第三方错误脱敏；网络异常结果未知，提示勿立即重发
+			const clean = sanitizeProviderError(error);
+			if (!separate) throw new BizError(`发送失败（结果未知，邮件可能已投递，请勿立即重发）：${clean}`);
+			yield { error: { message: clean } };
 			return;
 		}
 		if (result.error) {
-			yield { error: result.error };
+			yield { error: { message: sanitizeProviderError(result.error.message || result.error.name || 'Resend error') } };
 			return;
 		}
 		// 严格校验模式下，批量返回的邮件 ID 按提交顺序对应各收件人。
@@ -1049,7 +1059,7 @@ const emailService = {
 			to: [address],
 			...(params.ccEmail.length > 0 ? { cc: params.ccEmail } : {}),
 			...(params.bccEmail.length > 0 ? { bcc: params.bccEmail } : {})
-		})), { batchValidation: 'strict' });
+		})), { batchValidation: 'strict', idempotencyKey: `cm-${crypto.randomUUID()}` });
 	},
 
 	async sendByCloudflareEmail(c, params) {
@@ -1123,7 +1133,7 @@ const emailService = {
 			};
 		}
 
-		return await resend.emails.send(sendForm);
+		return await resend.emails.send(sendForm, { idempotencyKey: `cm-${crypto.randomUUID()}` });
 	},
 
 	async toCloudflareAttachments(attachments) {
@@ -1385,7 +1395,7 @@ const emailService = {
 	//站内邮件不经过 email 事件，在这里按转发规则推送
 	async forwardOnSiteEmail(c, emailRowList, { sendParams }) {
 
-		const { tgBotStatus, tgChatId, forwardStatus, forwardEmail, webhookStatus, webhookUrl, webhookRetry, webhookSecret, ruleEmail, ruleType } = await settingService.query(c);
+		const { tgBotStatus, tgChatId, forwardStatus, forwardEmail, webhookStatus, webhookUrl, webhookRetry, webhookSecret, webhookFullPayload, ruleEmail, ruleType } = await settingService.query(c);
 
 		if (ruleType === settingConst.ruleType.RULE) {
 			const userIds = [...new Set(emailRowList.map(row => row.userId).filter(Boolean))];
@@ -1406,7 +1416,7 @@ const emailService = {
 
 			//转发到 Webhook
 			if (webhookStatus === settingConst.webhookStatus.OPEN && webhookUrl) {
-				await webhookService.sendEmail(c, emailRow, webhookUrl, webhookRetry, webhookSecret);
+				await webhookService.sendEmail(c, emailRow, webhookUrl, webhookRetry, webhookSecret, webhookFullPayload);
 			}
 
 		}

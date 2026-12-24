@@ -1,6 +1,6 @@
 import BizError from '../error/biz-error';
 import r2Service from './r2-service';
-import { stripInvisible } from '../utils/agent-sanitizer';
+import { stripInvisible, cleanFilename, wrapUntrusted } from '../utils/agent-sanitizer';
 import { userKey, assertUnderLimit, recordHit } from '../utils/rate-limit';
 
 // AI/借鉴第二批：附件文本提取（借鉴 prism-mail 附件提取思路，MIT，原创实现）。
@@ -15,10 +15,30 @@ function extOf(name) {
 	return String(name || '').split('.').pop().toLowerCase();
 }
 
-async function inflate(bytes, format) {
+// D11：流式解压上限防压缩炸弹——边读边计数，超限立即取消，
+// 不把解压后全量载入内存。单流上限 2MB、累计上限 8MB（见 extractPdfText）。
+const PDF_STREAM_CAP = 2 * 1024 * 1024;
+const PDF_TOTAL_CAP = 8 * 1024 * 1024;
+
+async function inflate(bytes, format, cap = PDF_STREAM_CAP) {
 	const ds = new DecompressionStream(format);
-	const stream = new Blob([bytes]).stream().pipeThrough(ds);
-	return new Uint8Array(await new Response(stream).arrayBuffer());
+	const reader = new Blob([bytes]).stream().pipeThrough(ds).getReader();
+	const chunks = [];
+	let total = 0;
+	while (true) {
+		const { done, value } = await reader.read();
+		if (done) break;
+		total += value.byteLength;
+		if (total > cap) {
+			await reader.cancel().catch(() => {});
+			throw new Error('pdf stream too large');
+		}
+		chunks.push(value);
+	}
+	const out = new Uint8Array(total);
+	let off = 0;
+	for (const ch of chunks) { out.set(ch, off); off += ch.byteLength; }
+	return out;
 }
 
 // PDF 字符串解码：(...) 转义与 <...> 十六进制（UTF-16BE 优先）
@@ -47,12 +67,21 @@ async function extractPdfText(buf) {
 	// 逐个 stream...endstream：FlateDecode 解压后找文本算子；未压缩流直接找
 	const re = /stream\r?\n([\s\S]*?)\r?\nendstream/g;
 	let m;
+	let inflatedTotal = 0;
+	let streamCount = 0;
 	while ((m = re.exec(latin)) && chunks.join('').length < MAX_CHARS) {
+		if (++streamCount > 200 || inflatedTotal > PDF_TOTAL_CAP) break;
 		const start = m.index + m[0].indexOf(m[1]);
 		const raw = bytes.slice(start, start + m[1].length);
 		let content = null;
 		for (const fmt of ['deflate', 'deflate-raw', 'gzip']) {
-			try { content = new TextDecoder('latin1').decode(await inflate(raw, fmt)); break; } catch { /* 下一种 */ }
+			try {
+				const inflated = await inflate(raw, fmt,
+					Math.min(PDF_STREAM_CAP, PDF_TOTAL_CAP - inflatedTotal));
+				inflatedTotal += inflated.byteLength;
+				content = new TextDecoder('latin1').decode(inflated);
+				break;
+			} catch { /* 下一种格式/超限跳过该流 */ }
 		}
 		if (!content) content = m[1];
 		if (!content.includes('Tj') && !content.includes('TJ') && !content.includes("'")) continue;
@@ -76,7 +105,7 @@ const attTextService = {
 		const row = await c.env.db.prepare(`SELECT * FROM attachments WHERE att_id=?`).bind(attId).first();
 		if (!row || (!isAdmin && row.user_id !== userId)) throw new BizError('附件不存在或不属于当前用户', 404);
 		if (row.extracted_text) {
-			return { attId, filename: row.filename, text: row.extracted_text, cached: true, extractedAt: row.extracted_at };
+			return { attId, filename: cleanFilename(row.filename), text: row.extracted_text, cached: true, extractedAt: row.extracted_at };
 		}
 		if ((row.size || 0) > MAX_BYTES) throw new BizError(`附件超过 ${MAX_BYTES / 1048576}MB 提取上限，请下载后查看`, 400);
 		// B5 同类：未缓存提取限流（OCR/解析成本），每用户 60 次/小时，缓存命中不计
@@ -130,7 +159,7 @@ const attTextService = {
 		const at = new Date().toISOString().slice(0, 19).replace('T', ' ');
 		await c.env.db.prepare(`UPDATE attachments SET extracted_text=?, extracted_at=? WHERE att_id=?`)
 			.bind(text, at, attId).run();
-		return { attId, filename: row.filename, text, method, cached: false, extractedAt: at };
+		return { attId, filename: cleanFilename(row.filename), text, method, cached: false, extractedAt: at };
 	},
 
 	// AI 摘要喂入：已提取附件文本拼接（上限 4000 字）
@@ -140,7 +169,7 @@ const attTextService = {
 				`SELECT filename, extracted_text FROM attachments WHERE email_id=? AND extracted_text IS NOT NULL AND extracted_text<>'' LIMIT 5`
 			).bind(emailId).all();
 			if (!results?.length) return '';
-			return results.map(r => `【附件 ${r.filename}】\n${r.extracted_text}`).join('\n\n').slice(0, 4000);
+			return results.map(r => `【附件 ${cleanFilename(r.filename)}】\n${wrapUntrusted(String(r.extracted_text).slice(0, 2000), 'ATTACHMENT_TEXT')}`).join('\n\n').slice(0, 4000);
 		} catch { return ''; }
 	},
 };

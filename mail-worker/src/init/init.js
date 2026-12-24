@@ -2,6 +2,48 @@ import userService from '../service/user-service';
 import providerService from '../service/provider-service';
 
 const dbInit = {
+	// C9：迁移后校验期望表/列，缺失时显式报错并列出清单（不再静默 sql skip 后
+	// 在业务查询时才以 no such column 形式爆出）。清单只含生产已确认存在的列
+	// 与本批新增表；setting 表触顶列（如 temp_mail_max 存 fork_setting）不列入。
+	async verifySchema(c) {
+		const expected = {
+			email: ['folder', 'custom_folder_id', 'snooze_until', 'auth_spf', 'auth_dkim',
+				'auth_dmarc', 'risk_score', 'deleted_at', 'prev_folder', 'prev_custom_folder_id',
+				'send_provider', 'verify_link', 'ai_summary', 'ai_summary_time', 'code', 'unread'],
+			setting: ['tg_push_normal', 'tg_push_noone', 'tg_push_spam', 'tg_webhook_secret',
+				'tg_webhook_url', 'recycle_days', 'providers', 'aggregation_enabled',
+				'imap_gateway_domain', 'imap_hb_key', 'webhook_url', 'webhook_secret',
+				'google_client_id', 'google_client_secret', 'ai_summary_enabled'],
+			account: ['all_receive', 'sort', 'is_default', 'pinned'],
+			user: ['avatar_key'],
+			attachments: ['extracted_text', 'extracted_at', 'storage_backend', 'storage_path'],
+			notify_bind: ['token_fingerprint', 'chat_confirmed', 'chat_confirmed_at'],
+			imap_password: ['expire_time'],
+		};
+		const expectedTables = ['mail_folder', 'mail_tag', 'email_tag', 'mail_rule', 'contact',
+			'temp_mailbox', 'fork_setting', 'imap_password', 'notify_bind', 'mcp_api_key',
+			'mail_draft', 'provider_send_log', 'forward_audit'];
+		const missing = [];
+		const { results: tables } = await c.env.db.prepare(
+			`SELECT name FROM sqlite_master WHERE type='table'`).all();
+		const tableSet = new Set((tables || []).map(r => r.name));
+		for (const t of expectedTables) if (!tableSet.has(t)) missing.push(`table:${t}`);
+		for (const [table, cols] of Object.entries(expected)) {
+			if (!tableSet.has(table)) { missing.push(`table:${table}`); continue; }
+			const { results } = await c.env.db.prepare(`PRAGMA table_info(${table})`).all();
+			const have = new Set((results || []).map(r => r.name));
+			for (const col of cols) if (!have.has(col)) missing.push(`${table}.${col}`);
+		}
+		if (missing.length) {
+			console.error(`[migration] schema verification failed, missing: ${missing.join(', ')}`);
+			const err = new Error(`数据库迁移未完成，缺失：${missing.join(', ')}`);
+			err.name = 'BizError';
+			err.code = 502;
+			throw err;
+		}
+		return { ok: true, missing: [] };
+	},
+
 	async init(c) {
 		await this.intDB(c);
 		await this.v2_3DB(c);
@@ -18,6 +60,7 @@ const dbInit = {
 		await this.v3_5DB(c);
 		await this.v3_6DB(c);
 		await this.forkDB(c);
+		await this.verifySchema(c);
 		await userService.initAdmin(c);
 	},
 
@@ -440,6 +483,24 @@ const dbInit = {
 			} catch (e) {
 				console.warn(`sql skip:${e.message}`);
 			}
+		}
+		// 安全修复第3批 D8：转发审计表（规则/全局转发尝试留痕，纯新增）
+		try {
+			await c.env.db.batch([
+				c.env.db.prepare(`CREATE TABLE IF NOT EXISTS forward_audit (
+					audit_id INTEGER PRIMARY KEY AUTOINCREMENT,
+					user_id INTEGER NOT NULL DEFAULT 0,
+					rule_id INTEGER NOT NULL DEFAULT 0,
+					email_id INTEGER NOT NULL DEFAULT 0,
+					forward_to TEXT NOT NULL DEFAULT '',
+					kind TEXT NOT NULL DEFAULT 'rule',
+					result TEXT NOT NULL DEFAULT '',
+					create_time DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL
+				)`),
+				c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_forward_audit_user_time ON forward_audit(user_id, create_time)`),
+			]);
+		} catch (e) {
+			console.warn(`sql skip:${e.message}`);
 		}
 	},
 

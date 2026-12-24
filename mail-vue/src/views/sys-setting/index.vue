@@ -1,5 +1,5 @@
 <template>
-  <div class="settings-container">
+  <div class="settings-container" :class="{'sys-readonly': !canWriteSetting}">
     <div class="loading" :class="firstLoading ? 'loading-show' : 'loading-hide'">
       <loading/>
     </div>
@@ -574,7 +574,7 @@
                  @closed="turnstileForm.secretKey = '';turnstileForm.siteKey = ''">
         <form @submit.prevent>
           <el-input type="text" placeholder="Site key" v-model="turnstileForm.siteKey" @keyup.enter="saveTurnstileKey"/>
-          <el-input type="text" style="margin-top: 15px" placeholder="Secret key" v-model="turnstileForm.secretKey" @keyup.enter="saveTurnstileKey"/>
+          <el-input type="password" show-password autocomplete="off" style="margin-top: 15px" placeholder="Secret key" v-model="turnstileForm.secretKey" @keyup.enter="saveTurnstileKey"/>
           <el-button type="primary" :loading="settingLoading" @click="saveTurnstileKey">{{ $t('save') }}</el-button>
         </form>
       </el-dialog>
@@ -582,7 +582,7 @@
                  @closed="oauthForm.clientId = ''; oauthForm.clientSecret = ''; oauthForm.switch = 1">
         <div class="dialog-content">
           <el-input type="text" :placeholder="$t('clientId')" v-model="oauthForm.clientId"/>
-          <el-input type="text" style="margin-top: 15px" :placeholder="$t('clientSecret')" v-model="oauthForm.clientSecret" @focus="clearMaskedSecret('oauth')"/>
+          <el-input type="password" show-password autocomplete="off" style="margin-top: 15px" :placeholder="$t('clientSecret')" v-model="oauthForm.clientSecret" @focus="clearMaskedSecret('oauth')"/>
         </div>
         <template #footer>
           <div class="dialog-footer">
@@ -641,7 +641,7 @@
           </div>
         </template>
         <div class="forward-set-body">
-          <el-input :placeholder="setting.tgBotToken || $t('tgBotToken')" v-model="tgBotToken" @keyup.enter="tgBotSave"></el-input>
+          <el-input type="password" show-password autocomplete="off" :placeholder="setting.tgBotToken || $t('tgBotToken')" v-model="tgBotToken" @keyup.enter="tgBotSave"></el-input>
           <el-input-tag tag-type="warning" :placeholder="$t('toBotTokenDesc')" v-model="tgChatId"
                         @add-tag="addChatTag"></el-input-tag>
           <el-input tag-type="warning" :placeholder="$t('customDomainDesc')" v-model="customDomain" @keyup.enter="tgBotSave"></el-input>
@@ -759,11 +759,16 @@
         </template>
         <div class="forward-set-body">
           <el-input :placeholder="$t('webhookUrl')" v-model="webhookUrl" @keyup.enter="webhookSave"></el-input>
-          <el-input :placeholder="$t('webhookSecret')" v-model="webhookSecret" @keyup.enter="webhookSave" @focus="clearMaskedSecret('webhook')"></el-input>
+          <el-input type="password" show-password autocomplete="off" :placeholder="$t('webhookSecret')" v-model="webhookSecret" @keyup.enter="webhookSave" @focus="clearMaskedSecret('webhook')"></el-input>
           <div class="tg-msg-label">
             <span>{{ t('webhookRetry') }}</span>
             <el-input-number v-model="webhookRetry" :min="0" :max="5" controls-position="right"/>
           </div>
+          <div class="tg-msg-label">
+            <span>{{ t('webhookFullPayload') }}</span>
+            <el-switch v-model="webhookFullPayload" :active-value="1" :inactive-value="0"/>
+          </div>
+          <div style="color:var(--el-text-color-secondary);font-size:12px">{{ t('webhookFullPayloadDesc') }}</div>
           <div v-show="webhookFormatShow" class="webhook-format">
             <pre>Content-Type: application/json
 Authorization: &lt;secret&gt;</pre>
@@ -914,9 +919,9 @@ Authorization: &lt;secret&gt;</pre>
           <el-input class="dialog-input" type="text" placeholder="Bucket" v-model="s3.bucket" @keyup.enter="saveS3"/>
           <el-input class="dialog-input" type="text" placeholder="Endpoint" v-model="s3.endpoint" @keyup.enter="saveS3"/>
           <el-input class="dialog-input" type="text" placeholder="Region" v-model="s3.region" @keyup.enter="saveS3"/>
-          <el-input class="dialog-input" type="text" :placeholder="setting.s3AccessKey || 'Access key'"
+          <el-input class="dialog-input" type="password" show-password autocomplete="off" :placeholder="setting.s3AccessKey || 'Access key'"
                     v-model="s3.s3AccessKey" @keyup.enter="saveS3"/>
-          <el-input style="margin-bottom: 10px" type="text" :placeholder="setting.s3SecretKey || 'Secret key'" v-model="s3.s3SecretKey" @keyup.enter="saveS3"/>
+          <el-input style="margin-bottom: 10px" type="password" show-password autocomplete="off" :placeholder="setting.s3SecretKey || 'Secret key'" v-model="s3.s3SecretKey" @keyup.enter="saveS3"/>
           <div class="force-path-style">
             <div class="force-path-style-left">
               <span>ForcePathStyle</span>
@@ -963,6 +968,9 @@ Authorization: &lt;secret&gt;</pre>
           </div>
           <div v-if="webdav.allowPrivate === 1" style="margin-bottom:10px;color:var(--el-color-warning);font-size:12px">
             {{ t('webdavAllowPrivateWarn') }}
+          </div>
+          <div v-if="webdav.url && webdav.url.startsWith('http://')" style="margin-bottom:10px;color:var(--el-color-danger);font-size:12px">
+            {{ t('webdavHttpWarn') }}
           </div>
           <div style="margin-bottom:12px;color:var(--el-text-color-secondary);font-size:12px">{{ t('webdavLimitNote') }}</div>
           <div v-if="webdavSteps.length" style="margin-bottom:12px;font-size:13px">
@@ -1144,6 +1152,8 @@ const allSettingGroups = [
   {key: 'notice', labelKey: 'noticeTitle', icon: 'lucide:megaphone', perm: 'setting:query'},
 ]
 const settingGroups = computed(() => allSettingGroups.filter(g => hasPerm(g.perm)))
+// C11：无 setting:set 时写控件隐藏（只读查看），与后端权限对齐
+const canWriteSetting = computed(() => hasPerm('setting:set'))
 const route = useRoute()
 const activeGroup = ref(settingGroups.value.some(g => g.key === route.query.group)
     ? route.query.group : (settingGroups.value[0]?.key || 'basic'))
@@ -1284,10 +1294,12 @@ const webdav = reactive({
   passwordMask: '', root: 'cloud-mail-attachments', allowPrivate: 0
 })
 
+const webdavSavedUrl = ref('')
 function openWebdav() {
   webdavSteps.value = []
   webdavQuery().then(data => {
     Object.assign(webdav, data, {password: ''})
+    webdavSavedUrl.value = data.url || ''
     webdavShow.value = true
   }).catch(() => {})
 }
@@ -1309,10 +1321,27 @@ function testWebdav() {
   }).catch(() => {}).finally(() => { webdavTesting.value = false })
 }
 
-function saveWebdav() {
+async function saveWebdav() {
+  // D7：换主机须重新输入密码 + 二次确认
+  const originOf = (u) => { try { return new URL(u).origin } catch { return '' } }
+  const hostChanged = webdavSavedUrl.value && webdav.url
+    && originOf(webdavSavedUrl.value) !== originOf(webdav.url)
+  let confirmHostChange = false
+  if (hostChanged) {
+    if (!webdav.password) {
+      ElMessage({message: t('webdavHostChangePwd'), type: 'warning', plain: true})
+      return
+    }
+    try {
+      await ElMessageBox.confirm(t('webdavHostChangeConfirm'), t('webdavConfiguration'),
+        {type: 'warning'})
+      confirmHostChange = true
+    } catch { return }
+  }
   webdavSaving.value = true
-  webdavSave(webdavForm()).then(data => {
+  webdavSave({...webdavForm(), confirmHostChange}).then(data => {
     Object.assign(webdav, data, {password: ''})
+    webdavSavedUrl.value = data.url || ''
     ElMessage({message: t('webdavSaved'), type: 'success', plain: true})
     getSettings()
   }).catch(() => {}).finally(() => { webdavSaving.value = false })
@@ -1379,6 +1408,7 @@ const forwardStatus = ref(0)
 const webhookUrl = ref('')
 const webhookStatus = ref(1)
 const webhookRetry = ref(0)
+const webhookFullPayload = ref(0)
 const webhookSecret = ref('')
 const webhookFormatShow = ref(false)
 const webhookPayloadExample = `{
@@ -1387,11 +1417,8 @@ const webhookPayloadExample = `{
   "sendName": "hello",
   "toEmail": "admin@example.com",
   "toName": "admin",
-  "subject": "Hello",
-  "text": "Hello",
-  "content": "<div>Hello</div>",
-  "code": "123456",
-  "createTime": "2099-12-30 23:59:59"
+  "subject": "hello",
+  "createTime": "2026-01-01 00:00:00"
 }`
 const ruleType = ref(0)
 const ruleEmail = ref([])
@@ -1578,6 +1605,7 @@ function openWebhookSetting() {
   webhookStatus.value = setting.value.webhookStatus
   webhookUrl.value = setting.value.webhookUrl || ''
   webhookRetry.value = setting.value.webhookRetry ?? 0
+  webhookFullPayload.value = setting.value.webhookFullPayload ?? 0
   webhookSecret.value = setting.value.webhookSecret || ''
   webhookShow.value = true
 }
@@ -1745,7 +1773,8 @@ function webhookSave() {
   const form = {
     webhookStatus: webhookStatus.value,
     webhookUrl: url,
-    webhookRetry: retry
+    webhookRetry: retry,
+    webhookFullPayload: webhookFullPayload.value
   }
   // 掩码不回写：仍为掩码时不发送，保留原密钥；清空发送空值清除
   if (!webhookSecret.value.includes('******')) {
@@ -2663,6 +2692,13 @@ form .el-button {
 }
 @media (max-width: 640px) {
   .clean-scope-fields { grid-template-columns: 1fr; }
+}
+/* C11 只读模式：隐藏写控件（开关/选择/数字/操作按钮），保留搜索/主题/外链 */
+.sys-readonly .card-grid .el-switch,
+.sys-readonly .card-grid .el-select,
+.sys-readonly .card-grid .el-input-number,
+.sys-readonly .card-grid .opt-button {
+  display: none !important;
 }
 </style>
 

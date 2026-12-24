@@ -62,7 +62,12 @@ app.onError((err, c) => {
 		return c.json(result.fail('请按照文档更新数据库<br/>Please update the database as documented',502));
 	}
 
-	return c.json(result.fail(err.message, err.code));
+	// A10：BizError 是面向用户的业务文案可回显；其余异常（DB/第三方/
+	// 运行时错误）只回通用文案，细节仅记服务端日志，防信息泄露。
+	if (err.name === 'BizError') {
+		return c.json(result.fail(err.message, err.code || 501));
+	}
+	return c.json(result.fail('服务器内部错误，请稍后重试', 500));
 });
 
 export default app;

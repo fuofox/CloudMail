@@ -69,16 +69,16 @@ export function isMaskedValue(value) {
 		&& (value.includes('******') || value.includes('••••') || /^\*+$/.test(value.trim()));
 }
 
-async function encryptField(c, plain) {
+async function encryptField(c, plain, field = 'setting') {
 	if (!plain) return plain || '';
-	return ENC_PREFIX + await encryptSecret(c, plain);
+	return ENC_PREFIX + await encryptSecret(c, plain, `setting:${field}`);
 }
 
-async function decryptField(c, stored) {
+async function decryptField(c, stored, field = 'setting') {
 	if (!stored) return stored || '';
 	if (!String(stored).startsWith(ENC_PREFIX)) return stored; // 存量明文双读
 	try {
-		return await decryptSecret(c, String(stored).slice(ENC_PREFIX.length));
+		return await decryptSecret(c, String(stored).slice(ENC_PREFIX.length), `setting:${field}`);
 	} catch {
 		// jwt_secret 变更等导致解密失败：运行时视未配置，密文保留不覆盖
 		console.warn('[setting] secret decrypt failed, treated as unconfigured');
@@ -105,7 +105,7 @@ const FIELD_SPEC = {
 	aiSummaryEnabled: 'int01', tempMailEnabled: 'int01', tempMailMax: 'int',
 	forwardStatus: 'int01', ruleType: 'int01', tgBotStatus: 'int01',
 	tgPushNormal: 'int01', tgPushNoone: 'int01', tgPushSpam: 'int01',
-	webhookStatus: 'int01', webhookRetry: 'int', googleSwitch: 'int01',
+	webhookStatus: 'int01', webhookRetry: 'int', webhookFullPayload: 'int01', googleSwitch: 'int01',
 	forcePathStyle: 'int01', notice: 'int01', noticeDuration: 'int',
 	noticeOffset: 'int', noticeWidth: 'int', loginOpacity: 'float',
 	recycleDays: 'int', autoCleanDays: 'int',
@@ -133,7 +133,7 @@ const HIGH_RISK_FIELDS = new Set([
 	'secretKey', 'siteKey', 'tgBotToken', 'tgWebhookSecret', 'tgChatId',
 	'googleClientId', 'googleClientSecret', 'googleSwitch',
 	's3AccessKey', 's3SecretKey', 'bucket', 'region', 'endpoint', 'forcePathStyle',
-	'customDomain', 'webhookUrl', 'webhookSecret', 'webhookStatus',
+	'customDomain', 'webhookUrl', 'webhookSecret', 'webhookStatus', 'webhookFullPayload',
 	'forwardEmail', 'forwardStatus', 'ruleEmail', 'ruleType',
 	'register', 'regKey', 'noRecipient', 'loginDomain',
 	'cleanSentEnabled', 'cleanInboxEnabled', 'cleanSpamEnabled', 'cleanNooneEnabled',
@@ -206,13 +206,20 @@ const settingService = {
 		for (const field of SECRET_FIELDS) {
 			const stored = settingRow[field];
 			if (stored && !String(stored).startsWith(ENC_PREFIX)) {
-				const cipher = await encryptField(c, stored);
+				const cipher = await encryptField(c, stored, field);
 				migratePatch[field] = cipher;
 				kvSecrets[field] = cipher;
 				// settingRow[field] 保持明文供运行时使用
 			} else {
-				kvSecrets[field] = stored || '';
-				settingRow[field] = await decryptField(c, stored);
+				settingRow[field] = await decryptField(c, stored, field);
+				// D6 双读迁移：旧 v1 密文在 refresh 时重加密为 v2（分钥+AAD）
+				if (stored && settingRow[field] && !String(stored).startsWith(ENC_PREFIX + 'v2:')) {
+					const cipher = await encryptField(c, settingRow[field], field);
+					migratePatch[field] = cipher;
+					kvSecrets[field] = cipher;
+				} else {
+					kvSecrets[field] = stored || '';
+				}
 			}
 		}
 		if (Object.keys(migratePatch).length) {
@@ -227,12 +234,14 @@ const settingService = {
 		// setting 表 100 列触顶：临时邮箱设置存 fork_setting 键值表，合并进缓存对象
 		settingRow.tempMailEnabled = 1;
 		settingRow.tempMailMax = 10;
+		settingRow.webhookFullPayload = 0; // D8 默认最小正文，存 fork_setting
 		try {
 			const { results } = await c.env.db.prepare(
-				`SELECT key, value FROM fork_setting WHERE key IN ('temp_mail_enabled','temp_mail_max')`).all();
+				`SELECT key, value FROM fork_setting WHERE key IN ('temp_mail_enabled','temp_mail_max','webhook_full_payload')`).all();
 			for (const r of results || []) {
 				if (r.key === 'temp_mail_enabled') settingRow.tempMailEnabled = Number(r.value) === 1 ? 1 : 0;
 				if (r.key === 'temp_mail_max') settingRow.tempMailMax = Math.min(100, Math.max(1, Math.floor(Number(r.value)) || 10));
+			if (r.key === 'webhook_full_payload') settingRow.webhookFullPayload = Number(r.value) === 1 ? 1 : 0;
 			}
 		} catch { /* 表未建时用默认值 */ }
 		settingRow.version = constant.SETTING_VERSION;
@@ -252,13 +261,23 @@ const settingService = {
 		const setting = await c.env.kv.get(KvConst.SETTING, { type: 'json' });
 
 		if (setting?.version !== constant.SETTING_VERSION) {
-			await dbInit.init(c);
-			return this.refresh(c);
+			// C9：迁移只由已鉴权请求或健康路径触发，匿名请求不能驱动 DDL；
+			// 有旧缓存时匿名/收信/cron 先用旧配置（不锁死登录与收信），
+			// 待管理员登录或访问 /health 后完成迁移。无缓存（首装）才直接初始化。
+			const path = c.req?.path || '';
+			const canMigrate = path === '/health'
+				|| !setting
+				|| !!(c.req && await userContext.getSessionUser(c).catch(() => null));
+			if (canMigrate) {
+				await dbInit.init(c);
+				return this.refresh(c);
+			}
+			console.warn('[migration] pending: waiting for authenticated request or /health');
 		}
 
 		// D5：KV 中 secret 为密文，读出后解密到请求内存
 		for (const field of SECRET_FIELDS) {
-			setting[field] = await decryptField(c, setting[field]);
+			setting[field] = await decryptField(c, setting[field], field);
 		}
 		return this.load(c, setting);
 	},
@@ -328,7 +347,7 @@ const settingService = {
 			'cleanSpamEnabled', 'cleanSpamDays', 'cleanSpamExclude',
 			'cleanNooneEnabled', 'cleanNooneDays', 'cleanNooneExclude',
 			'recycleDays', 'imapGatewayDomain', 'aiSummaryEnabled',
-			'aggregationEnabled', 'tempMailEnabled', 'tempMailMax',
+			'aggregationEnabled', 'tempMailEnabled', 'tempMailMax', 'webhookFullPayload',
 			'domainList', 'projectLink'
 		];
 		const out = {};
@@ -470,10 +489,19 @@ const settingService = {
 			}
 		}
 
+		// D8：出站 webhook URL 保存时校验 HTTPS + 非内网（发送时再校验一次）
+		if (clean.webhookUrl) {
+			const { validateOutboundWebhookUrl } = await import('./webhook-service');
+			if (!validateOutboundWebhookUrl(clean.webhookUrl)) {
+				throw new BizError('Webhook URL 必须为 HTTPS 且不能指向内网/保留地址', 400);
+			}
+		}
+
 		// 临时邮箱设置写 fork_setting，不进 setting 表 update
 		const forkParams = {};
 		if (clean.tempMailEnabled !== undefined) { forkParams.temp_mail_enabled = String(clean.tempMailEnabled); delete clean.tempMailEnabled; }
 		if (clean.tempMailMax !== undefined) { forkParams.temp_mail_max = String(clean.tempMailMax); delete clean.tempMailMax; }
+		if (clean.webhookFullPayload !== undefined) { forkParams.webhook_full_payload = String(clean.webhookFullPayload); delete clean.webhookFullPayload; }
 		for (const [k, v] of Object.entries(forkParams)) {
 			await c.env.db.prepare(`CREATE TABLE IF NOT EXISTS fork_setting (key TEXT PRIMARY KEY, value TEXT NOT NULL DEFAULT '')`).run();
 			await c.env.db.prepare(`INSERT INTO fork_setting (key, value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value`).bind(k, v).run();
@@ -493,7 +521,7 @@ const settingService = {
 		// D5：secret 加密后入库
 		for (const field of SECRET_FIELDS) {
 			if (clean[field] !== undefined) {
-				clean[field] = clean[field] ? await encryptField(c, clean[field]) : '';
+				clean[field] = clean[field] ? await encryptField(c, clean[field], field) : '';
 			}
 		}
 
@@ -583,12 +611,12 @@ const settingService = {
 	async ensureImapHbKey(c) {
 		const settingRow = await orm(c).select().from(setting).get();
 		// D5：心跳密钥加密存储，读出解密；存量明文由 refresh 迁移
-		const exist = String(await decryptField(c, settingRow.imapHbKey) || '').trim();
+		const exist = String(await decryptField(c, settingRow.imapHbKey, 'imapHbKey') || '').trim();
 		if (exist) return exist;
 		const buf = new Uint8Array(32);
 		crypto.getRandomValues(buf);
 		const key = [...buf].map(b => b.toString(16).padStart(2, '0')).join('');
-		await orm(c).update(setting).set({ imapHbKey: await encryptField(c, key) }).run();
+		await orm(c).update(setting).set({ imapHbKey: await encryptField(c, key, 'imapHbKey') }).run();
 		await this.refresh(c);
 		return key;
 	},
@@ -598,7 +626,7 @@ const settingService = {
 	async touchImapHeartbeat(c, params) {
 		// 直读 D1：管理员刚生成密钥就部署网关时，KV 缓存可能还没传播到新密钥
 		const settingRow = await orm(c).select().from(setting).get();
-		const expect = String(await decryptField(c, settingRow.imapHbKey) || '').trim();
+		const expect = String(await decryptField(c, settingRow.imapHbKey, 'imapHbKey') || '').trim();
 		const got = String(params?.key || '').trim();
 		if (!expect || !got || !safeEqual(expect, got)) {
 			throw new BizError(t('unauthorized'), 401);
@@ -622,7 +650,9 @@ const settingService = {
 	async websiteConfig(c) {
 
 		const settingRow = await this.get(c);
-		const token = await userContext.getToken(c);
+		// A10：域名列表下发须完整会话校验（JWT+KV 会话+用户状态），
+		// 已登出/吊销的旧 token 不再能拿到域名列表。
+		const sessionUser = await userContext.getSessionUser(c);
 
 		return {
 			register: settingRow.register,
@@ -631,20 +661,15 @@ const settingService = {
 			addEmail: settingRow.addEmail,
 			autoRefresh: settingRow.autoRefresh,
 			addEmailVerify: settingRow.addEmailVerify,
-			registerVerify: settingRow.registerVerify,
-			loginVerify: settingRow.loginVerify,
 			send: settingRow.send,
-			r2Domain: settingRow.r2Domain,
 			siteKey: settingRow.siteKey,
 			background: settingRow.background,
 			loginOpacity: settingRow.loginOpacity,
-			domainList: settingRow.loginDomain === 1 && !token ? [] : settingRow.domainList,
+			domainList: settingRow.loginDomain === 1 && !sessionUser ? [] : settingRow.domainList,
 			regKey: settingRow.regKey,
 			recycleDays: settingRow.recycleDays ?? 30,
 			aiSummaryEnabled: Number(settingRow.aiSummaryEnabled ?? 1) === 1 ? 1 : 0,
 			tempMailEnabled: Number(settingRow.tempMailEnabled ?? 1) === 1 ? 1 : 0,
-			tempMailMax: Number(settingRow.tempMailMax ?? 10),
-			imapGatewayDomain: settingRow.imapGatewayDomain || '',
 			regVerifyOpen: settingRow.regVerifyOpen,
 			addVerifyOpen: settingRow.addVerifyOpen,
 			loginVerifyOpen: settingRow.loginVerifyOpen,

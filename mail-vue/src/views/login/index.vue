@@ -242,8 +242,7 @@ const show = ref('login')
 const oauthKeys = ['google']
 
 const oauthProvider = computed(() => {
-  const fromState = route.query.state
-  if (oauthKeys.includes(fromState)) return fromState
+  // A10：provider 只认本地 sessionStorage 记录，state 须与发起时随机值一致（见 oauthGetUser）
   const fromStore = sessionStorage.getItem('oauthProvider')
   return oauthKeys.includes(fromStore) ? fromStore : null
 })
@@ -389,12 +388,28 @@ const getEmailName = (email) => {
   return email.split('@')[0]
 }
 
-function oauthLogin(provider) {
+function randomB64Url(bytes) {
+  const buf = new Uint8Array(bytes)
+  crypto.getRandomValues(buf)
+  return btoa(String.fromCharCode(...buf)).replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_')
+}
+
+async function oauthLogin(provider) {
   const clientId = settingStore.settings[provider + 'ClientId']
   const redirectUri = encodeURIComponent(window.location.origin + '/login')
+  // A10：随机 state（防 CSRF）+ nonce（防 id_token 重放）+ PKCE S256（防 code 截获）
+  const state = randomB64Url(24)
+  const nonce = randomB64Url(24)
+  const codeVerifier = randomB64Url(48)
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(codeVerifier))
+  const codeChallenge = btoa(String.fromCharCode(...new Uint8Array(digest)))
+    .replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_')
   sessionStorage.setItem('oauthProvider', provider)
+  sessionStorage.setItem('oauthState', state)
+  sessionStorage.setItem('oauthNonce', nonce)
+  sessionStorage.setItem('oauthCodeVerifier', codeVerifier)
   const authorizeUrls = {
-    google: `https://accounts.google.com/o/oauth2/v2/auth?client_id=${clientId}&redirect_uri=${redirectUri}&response_type=code&scope=openid+profile+email&state=${provider}`,
+    google: `https://accounts.google.com/o/oauth2/v2/auth?client_id=${clientId}&redirect_uri=${redirectUri}&response_type=code&scope=openid+profile+email&state=${state}&nonce=${nonce}&code_challenge=${codeChallenge}&code_challenge_method=S256`,
   }
   window.location.href = authorizeUrls[provider]
 }
@@ -412,11 +427,22 @@ async function oauthGetUser() {
   if (!code || !oauthProvider.value) return
 
   const provider = oauthProvider.value
-  oauthLoading.value = true
+  // A10：回调 state 必须与发起时保存的随机值一致，否则拒绝（防登录 CSRF）
+  const expectState = sessionStorage.getItem('oauthState')
+  const nonce = sessionStorage.getItem('oauthNonce') || ''
+  const codeVerifier = sessionStorage.getItem('oauthCodeVerifier') || ''
   sessionStorage.removeItem('oauthProvider')
+  sessionStorage.removeItem('oauthState')
+  sessionStorage.removeItem('oauthNonce')
+  sessionStorage.removeItem('oauthCodeVerifier')
   window.history.replaceState({}, '', window.location.origin + window.location.pathname)
+  if (!expectState || params.get('state') !== expectState || !codeVerifier || !nonce) {
+    ElMessage({message: 'OAuth 校验失败，请重新登录', type: 'error', duration: 4000, plain: true})
+    return
+  }
+  oauthLoading.value = true
 
-  loginFns[provider](code, window.location.origin + '/login').then(data => {
+  loginFns[provider](code, window.location.origin + '/login', codeVerifier, nonce).then(data => {
 
     bindForm.oauthUserId = data.userInfo.oauthUserId;
     bindForm.bindTicket = data.bindTicket || '';

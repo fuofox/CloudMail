@@ -17,8 +17,8 @@
       <el-tooltip v-if="emailStore.contentData.delType === 'recycle'" effect="dark" placement="bottom" :show-after="300" :content="$t('recycleRestore')">
         <Icon class="icon" icon="lucide:undo-2" width="18" height="18" @click="handleRecycleRestore"/>
       </el-tooltip>
-      <el-tooltip effect="dark" placement="bottom" :show-after="300" :content="emailStore.contentData.delType === 'recycle' ? $t('recycleDelete') : $t('delete')">
-        <Icon v-perm="'email:delete'" class="icon" icon="lucide:trash-2" width="17" height="17" @click="handleDelete"/>
+      <el-tooltip v-if="canDelete" effect="dark" placement="bottom" :show-after="300" :content="emailStore.contentData.delType === 'recycle' ? $t('recycleDelete') : $t('delete')">
+        <Icon class="icon" icon="lucide:trash-2" width="17" height="17" @click="handleDelete"/>
       </el-tooltip>
       <el-tooltip v-if="canOrganize" effect="dark" placement="bottom" :show-after="300" :content="email.isStar ? $t('unstar') : $t('star')">
         <span class="star">
@@ -270,6 +270,7 @@ import {cvtR2Url,toOssDomain} from "@/utils/convert.js";
 import {getIconByName} from "@/utils/icon-utils.js";
 import {useSettingStore} from "@/store/setting.js";
 import {allEmailDelete} from "@/request/all-email.js";
+import {hasPerm} from "@/perm/perm.js";
 import {useUiStore} from "@/store/ui.js";
 import {useI18n} from "vue-i18n";
 import {EmailUnreadEnum} from "@/enums/email-enum.js";
@@ -310,6 +311,9 @@ const ccText = computed(() => formateReceive(email.value.cc))
 // 导致星标/稍后/归档/垃圾/文件夹/标签/回复/转发全部消失）。
 // 他人邮件/无人收件只保留权限内动作（复制/删除/全屏/关闭/回复/转发），后端归属校验不变。
 const OWN_SOURCES = ['email','send','star','archive','spam','snoozed','folder','custom-folder','tag','search','recycle']
+// C11：无人收件（delType=physics）删除挂 all-email:delete，其余 email:delete
+const canDelete = computed(() => emailStore.contentData.delType === 'physics'
+  ? hasPerm('all-email:delete') : hasPerm('email:delete'))
 const isRecycle = computed(() => emailStore.contentData.delType === 'recycle' || emailStore.contentData.source === 'recycle')
 const isOwnEmail = computed(() => {
   if (OWN_SOURCES.includes(emailStore.contentData.source)) return true

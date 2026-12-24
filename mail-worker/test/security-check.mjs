@@ -53,7 +53,7 @@ assert.ok(SECRET_FIELDS.includes('tgBotToken') && SECRET_FIELDS.includes('imapHb
 console.log('ok D2 mask');
 
 // A2 绑定票据签名/过期/scope
-const cJwt = { env: { jwt_secret: 'test-secret' } };
+const cJwt = { env: { jwt_secret: 'test-secret-0123456789abcdef-XYZ-!@#%long' } };
 const ticket = await jwtUtils.generateToken(cJwt, { scope: 'oauth-bind', sub: '123', platform: 'google' }, 600);
 const verified = await jwtUtils.verifyToken(cJwt, ticket);
 assert.equal(verified.sub, '123');

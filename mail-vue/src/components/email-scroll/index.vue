@@ -16,9 +16,9 @@
         <Icon class="icon" icon="lucide:undo-2" width="19" height="19" :title="$t('recycleRestore')"
               v-if="props.type === 'recycle' && getSelectedMailsIds().length > 0"
               @click="handleRecycleRestore(getSelectedMailsIds())"/>
-        <Icon v-perm="'email:delete'" class="icon delete" icon="lucide:trash-2" width="16" height="16"
+        <Icon class="icon delete" icon="lucide:trash-2" width="16" height="16"
               :title="props.type === 'recycle' ? $t('recycleDelete') : $t('delete')"
-              v-if="getSelectedMailsIds().length > 0"
+              v-if="getSelectedMailsIds().length > 0 && canDelete"
               @click="handleDelete"/>
         <Icon v-perm="'email:delete'" class="icon delete" icon="lucide:mail-open" width="21" height="21"
               v-if="getSelectedMailsIds().length > 0 && (showUnread || ['star','send','search'].includes(props.type))"
@@ -187,6 +187,7 @@ import {Icon} from "@iconify/vue";
 import skeletonBlock from "@/components/email-scroll/skeleton/index.vue"
 import {computed, onActivated, reactive, ref, watch, nextTick, onMounted, onUnmounted } from "vue";
 import {useEmailStore} from "@/store/email.js";
+import {hasPerm} from "@/perm/perm.js";
 import {useUiStore} from "@/store/ui.js";
 import {useSettingStore} from "@/store/setting.js";
 import {sleep} from "@/utils/time-utils.js"
@@ -259,6 +260,9 @@ const props = defineProps({
   }
 })
 
+// C11：无人收件/全部邮件删除挂 all-email:delete，其余挂 email:delete，与后端对齐
+const canDelete = computed(() => ['noone', 'all-email'].includes(props.type)
+  ? hasPerm('all-email:delete') : hasPerm('email:delete'))
 const emit = defineEmits(['jump', 'refresh-before', 'refresh-success', 'delete-draft', 'right-search', 'direction-change'])
 
 const {t} = useI18n()
@@ -546,8 +550,10 @@ const rightMenuItems = computed(() => {
     add('block', 'lucide:ban', t('blockSender'), () => blockSender(item))
   }
   if (isRecycle) add('restore', 'lucide:undo-2', t('recycleRestore'), () => handleRecycleRestore([item.emailId]))
-  add('delete', 'lucide:trash-2', t(isRecycle ? 'recycleDelete' : 'delete'),
-      () => isDraft ? rightDeleteDraft(item) : rightDelete(item.emailId))
+  if (isDraft || canDelete.value) {
+    add('delete', 'lucide:trash-2', t(isRecycle ? 'recycleDelete' : 'delete'),
+        () => isDraft ? rightDeleteDraft(item) : rightDelete(item.emailId))
+  }
   return items
 })
 

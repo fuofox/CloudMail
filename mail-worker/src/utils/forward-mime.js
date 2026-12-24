@@ -1,5 +1,6 @@
+import { cleanDisplayName, cleanSubject, cleanMessageId, cleanAttachmentName, cleanContentId } from './mail-headers';
 function encodeMimeWord(value = '') {
-	const text = String(value).replace(/[\r\n]+/g, ' ');
+	const text = cleanSubject(value, 500);
 	if (!text || /^[\x20-\x7E]*$/.test(text)) {
 		return text;
 	}
@@ -16,7 +17,7 @@ function formatAddressList(list) {
 		if (typeof item === 'string') {
 			return item;
 		}
-		return formatMailbox(item.address || item.email, item.name);
+		return formatMailbox(item.address || item.email, cleanDisplayName(item.name || ''));
 	}).filter(Boolean);
 }
 
@@ -56,7 +57,8 @@ function mimePart(contentType, body, extraHeaders = []) {
 	].join('\r\n');
 }
 
-function filenameParam(filename = 'file') {
+function filenameParam(rawFilename = 'file') {
+	const filename = cleanAttachmentName(rawFilename);
 	if (/^[\x20-\x7E]*$/.test(filename) && !/["\\]/.test(filename)) {
 		return `filename="${filename}"`;
 	}
@@ -70,14 +72,15 @@ const forwardMime = {
 		const recipients = formatAddressList(params.receiveEmail);
 		const cc = formatAddressList(params.ccEmail);
 		const headers = [
-			`From: ${formatMailbox(params.accountEmail, params.name)}`,
+			`From: ${formatMailbox(params.accountEmail, cleanDisplayName(params.name || ''))}`,
 			`To: ${recipients.join(', ')}`,
 			...(cc.length > 0 ? [`Cc: ${cc.join(', ')}`] : []),
 			`Subject: ${encodeMimeWord(params.subject || '')}`,
 			'MIME-Version: 1.0'
 		];
-		if (params.sendType === 'reply' && params.messageId) {
-			headers.push(`In-Reply-To: ${params.messageId}`, `References: ${params.messageId}`);
+		const mid = cleanMessageId(params.messageId);
+		if (params.sendType === 'reply' && mid) {
+			headers.push(`In-Reply-To: ${mid}`, `References: ${mid}`);
 		}
 
 		const alt = `alt_${crypto.randomUUID().replace(/-/g, '')}`;
@@ -104,11 +107,11 @@ const forwardMime = {
 			alternative.replace(/\r\n$/, '')
 		];
 		for (const attachment of attachments) {
-			const extra = [`Content-Disposition: ${attachment.disposition || 'attachment'}; ${filenameParam(attachment.filename)}`];
+			const extra = [`Content-Disposition: ${attachment.disposition === 'inline' ? 'inline' : 'attachment'}; ${filenameParam(attachment.filename)}`];
 			if (attachment.contentId) {
-				extra.push(`Content-ID: <${attachment.contentId}>`);
+				const cid = cleanContentId(attachment.contentId); if (cid) extra.push(`Content-ID: <${cid}>`);
 			}
-			parts.push(`--${mixed}`, mimePart(attachment.type || 'application/octet-stream', attachment.content, extra));
+			parts.push(`--${mixed}`, mimePart(/^[\w.+-]+\/[\w.+-]+$/.test(attachment.type || '') ? attachment.type : 'application/octet-stream', attachment.content, extra));
 		}
 		parts.push(`--${mixed}--`, '');
 		return `${headers.join('\r\n')}\r\n\r\n${parts.join('\r\n')}`;

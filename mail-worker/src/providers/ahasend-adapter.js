@@ -1,4 +1,4 @@
-import { ProviderError, attMeta, replyHeaders, throwHttp } from './const';
+import { ProviderError, attMeta, replyHeaders, cleanSendParams, throwHttp, providerFetch, readCappedText } from './const';
 
 // AhaSend 适配器（官方 API v2：
 // - 普通发送 POST /v2/accounts/{accountId}/messages，recipients[] 每人一封；
@@ -10,7 +10,8 @@ import { ProviderError, attMeta, replyHeaders, throwHttp } from './const';
 export default {
 	key: 'ahasend',
 	supportsCcBcc: true,
-	async send({ apiKey, accountId, sendParams, toBase64 }) {
+	async send({ apiKey, accountId, sendParams, toBase64, idempotencyKey }) {
+		sendParams = cleanSendParams(sendParams);
 		if (!accountId) throw new ProviderError('AhaSend 未配置 Account ID', 'unsupported');
 		const conversation = sendParams.ccEmail.length > 0 || sendParams.bccEmail.length > 0;
 		const form = {
@@ -48,20 +49,27 @@ export default {
 		if (attachments.length > 0) form.attachments = attachments;
 
 		const url = `https://api.ahasend.com/v2/accounts/${encodeURIComponent(accountId)}/messages${conversation ? '/conversation' : ''}`;
-		const response = await fetch(url, {
+		const response = await providerFetch(url, {
 			method: 'POST',
-			headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+			headers: {
+				Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json',
+				...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {})
+			},
 			body: JSON.stringify(form)
 		});
 		if (!response.ok) await throwHttp(response);
-		const data = await response.json().catch(() => ({}));
+		const data = JSON.parse(await readCappedText(response).catch(() => '{}') || '{}');
 		const rows = Array.isArray(data?.data) ? data.data : [];
-		const okRows = rows.filter(row => row?.id && row?.status !== 'error');
-		const errRows = rows.filter(row => !row?.id || row?.status === 'error');
+		// D10：响应收件人核对（conversation 含 cc/bcc）
+		const expected = new Set([...sendParams.receiveEmail, ...sendParams.ccEmail, ...sendParams.bccEmail]
+			.map(e => String(e).toLowerCase()));
+		const okRows = rows.filter(row => row?.id && row?.status !== 'error'
+			&& (!row?.recipient?.email || expected.has(String(row.recipient.email).toLowerCase())));
+		const errRows = rows.filter(row => !okRows.includes(row));
 		if (okRows.length === 0) {
 			const first = errRows[0];
 			const detail = first?.error?.message || first?.error || first?.message || '全部收件人被拒绝';
-			throw new ProviderError(`AhaSend: ${typeof detail === 'string' ? detail : JSON.stringify(detail)}`, 'error', response.status);
+			throw new ProviderError(`AhaSend: ${typeof detail === 'string' ? detail : JSON.stringify(detail)}`, rows.length ? 'error' : 'unknown', response.status);
 		}
 		const partialError = errRows.length
 			? `部分收件人失败：${errRows.map(r => r?.recipient?.email || '?').join('、')}`

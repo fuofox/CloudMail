@@ -1,6 +1,7 @@
 // 安全修复第2批 A9/B6：HMAC-SHA256 签名 URL（图片代理 + 附件下载）。
 // 密钥由 jwt_secret 按用途标签派生（域分离），jwt_secret 变更后旧签名失效，
 // 重新打开邮件即重新签发，不影响存量数据。
+import { assertStrongMasterSecret, isStrongMasterSecret, masterSecret } from './master-key';
 const enc = new TextEncoder();
 const keyCache = new Map();
 
@@ -13,7 +14,7 @@ function b64url(buf) {
 }
 
 async function hmacKey(c, label) {
-	const secret = String(c.env.jwt_secret || 'cloud-mail');
+	const secret = assertStrongMasterSecret(c);
 	const cacheKey = `${label}:${secret}`;
 	if (keyCache.has(cacheKey)) return keyCache.get(cacheKey);
 	const material = await crypto.subtle.importKey('raw', enc.encode(secret), 'HKDF', false, ['deriveKey']);
@@ -58,6 +59,7 @@ export async function signedProxyPath(c, emailId, url) {
 }
 
 export async function verifyProxySign(c, emailId, url, exp, sig) {
+	if (!isStrongMasterSecret(masterSecret(c))) return false;
 	if (!freshExp(exp) || !sig) return false;
 	const expect = await sign(c, 'proxy', `${emailId}\n${url}\n${Number(exp)}`);
 	return safeEqual(expect, String(sig));
@@ -71,6 +73,7 @@ export async function signedOssPath(c, key) {
 }
 
 export async function verifyOssSign(c, key, exp, sig) {
+	if (!isStrongMasterSecret(masterSecret(c))) return false;
 	if (!freshExp(exp) || !sig) return false;
 	const expect = await sign(c, 'oss', `${key}\n${Number(exp)}`);
 	return safeEqual(expect, String(sig));

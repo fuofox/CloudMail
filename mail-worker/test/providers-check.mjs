@@ -14,7 +14,7 @@ import plunkAdapter from '../src/providers/plunk-adapter.js';
 import ahasendAdapter from '../src/providers/ahasend-adapter.js';
 import resendAdapter from '../src/providers/resend-adapter.js';
 
-const c = { env: { jwt_secret: 'test-secret', domain: ['example.com'] } };
+const c = { env: { jwt_secret: 'test-secret-0123456789abcdef-XYZ-!@#%long', domain: ['example.com'] } };
 const sendParams = {
 	name: 'Tester', accountEmail: 'admin@example.com',
 	receiveEmail: ['a@x.com', 'b@x.com'], ccEmail: [], bccEmail: [],
@@ -25,9 +25,9 @@ const sendParams = {
 const toBase64 = async att => att.content;
 
 // 加密往返 + 掩码不含明文
-const enc = await encryptSecret(c, 'sk_test_1234567890');
-assert.ok(enc.startsWith('v1:') && !enc.includes('sk_test'));
-assert.equal(await decryptSecret(c, enc), 'sk_test_1234567890');
+const enc = await encryptSecret(c, 'sk_test_1234567890', 'provider-api-key');
+assert.ok(enc.startsWith('v2:') && !enc.includes('sk_test'));
+assert.equal(await decryptSecret(c, enc, 'provider-api-key'), 'sk_test_1234567890');
 assert.equal(maskSecret('sk_test_1234567890'), 'sk_test_1234******');
 console.log('ok crypto');
 
@@ -124,7 +124,7 @@ const fakeDb = {
 		};
 	}
 };
-const aggC = { env: { jwt_secret: 'test-secret', domain: ['example.com'], db: fakeDb } };
+const aggC = { env: { jwt_secret: 'test-secret-0123456789abcdef-XYZ-!@#%long', domain: ['example.com'], db: fakeDb } };
 globalThis.fetch = async (url) => {
 	if (String(url).includes('useplunk')) {
 		return new Response(JSON.stringify({ message: 'invalid api key' }), { status: 401 });

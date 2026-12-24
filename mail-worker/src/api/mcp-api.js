@@ -126,7 +126,7 @@ async function handleRpc(c, ctx, req) {
 				} catch (e) {
 					console.log(`[mcp] key=${ctx.keyId} user=${ctx.userId} tool=${name} error=${e.message}`);
 					return rpcResult(id, {
-						content: [{ type: 'text', text: e.message || '工具执行失败' }],
+						content: [{ type: 'text', text: e instanceof BizError ? e.message : '工具执行失败，请稍后重试' }],
 						isError: true,
 					});
 				}
@@ -137,7 +137,7 @@ async function handleRpc(c, ctx, req) {
 		}
 	} catch (e) {
 		if (isNotification) return null;
-		return rpcError(id, -32603, e.message || 'Internal error');
+		return rpcError(id, -32603, e instanceof BizError ? e.message : 'Internal error');
 	}
 }
 

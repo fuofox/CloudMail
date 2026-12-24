@@ -1,4 +1,4 @@
-import { ProviderError, attMeta, replyHeaders, throwHttp } from './const';
+import { ProviderError, attMeta, replyHeaders, cleanSendParams, throwHttp, providerFetch, readCappedText } from './const';
 
 // Plunk 适配器（官方 API：POST https://next-api.useplunk.com/v1/send，
 // Bearer secret key sk_*；from 为 {name,email}；body 为 HTML、纯文本由 Plunk
@@ -15,7 +15,8 @@ function escapeHtml(text) {
 export default {
 	key: 'plunk',
 	supportsCcBcc: false,
-	async send({ apiKey, sendParams, toBase64 }) {
+	async send({ apiKey, sendParams, toBase64, idempotencyKey }) {
+		sendParams = cleanSendParams(sendParams);
 		if (sendParams.ccEmail.length > 0 || sendParams.bccEmail.length > 0) {
 			throw new ProviderError('Plunk 不支持抄送/密送', 'unsupported');
 		}
@@ -42,18 +43,27 @@ export default {
 		}
 		if (attachments.length > 0) form.attachments = attachments;
 
-		const response = await fetch('https://next-api.useplunk.com/v1/send', {
+		const response = await providerFetch('https://next-api.useplunk.com/v1/send', {
 			method: 'POST',
-			headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+			headers: {
+				Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json',
+				...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {})
+			},
 			body: JSON.stringify(form)
 		});
 		if (!response.ok) await throwHttp(response);
-		const data = await response.json().catch(() => ({}));
+		const data = JSON.parse(await readCappedText(response).catch(() => '{}') || '{}');
 		const rows = Array.isArray(data?.data?.emails) ? data.data.emails : [];
 		const items = [];
 		const skipped = [];
+		const expected = new Set(sendParams.receiveEmail.map(e => String(e).toLowerCase()));
 		rows.forEach((row, index) => {
 			const email = row?.contact?.email || sendParams.receiveEmail[index] || sendParams.receiveEmail[0];
+			// D10：响应收件人核对，不在请求名单内的记录不计成功
+			if (!expected.has(String(email).toLowerCase())) {
+				skipped.push(`${email}: 响应收件人与请求不一致`);
+				return;
+			}
 			if (row?.status && row.status !== 'queued' && row.status !== 'scheduled') {
 				skipped.push(`${email}: ${row.status}`);
 				return;
@@ -65,8 +75,8 @@ export default {
 			const fallbackId = data?.data?.id || data?.id || '';
 			if (fallbackId) return { items: [{ to: [...sendParams.receiveEmail], id: String(fallbackId) }] };
 			throw new ProviderError(
-				skipped.length ? `Plunk 未接受任何收件人（${skipped.join('；')}）` : 'Plunk 响应无邮件记录',
-				'error'
+				skipped.length ? `Plunk 未接受任何收件人（${skipped.join('；')}）` : 'Plunk 响应无邮件记录（结果未知）',
+				skipped.length ? 'error' : 'unknown'
 			);
 		}
 		return { items, partialError: skipped.length ? `部分收件人未发送：${skipped.join('；')}` : '' };

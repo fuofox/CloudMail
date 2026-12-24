@@ -3,6 +3,7 @@ import settingService from './setting-service';
 import accountService from './account-service';
 import userService from './user-service';
 import roleService from './role-service';
+import { settingConst } from '../const/entity-const';
 
 // AI/借鉴第二批：临时邮箱 TTL（借鉴 ashvvvvv/prism-mail 临时邮箱思路，MIT，原创实现）。
 // 模型：temp_mailbox 独立表，不占正式 account 名额；有效期内收信进主人收件箱并打「临时」标签；
@@ -11,6 +12,24 @@ import roleService from './role-service';
 export const TEMP_TTLS = { '1h': 3600e3, '1d': 86400e3, '7d': 7 * 86400e3, '30d': 30 * 86400e3 };
 const RESERVE_MS = 30 * 86400e3;
 const PREFIX_RE = /^[a-z0-9][a-z0-9._-]{1,30}$/;
+// C7：敏感前缀黑名单（防冒充站点官方地址收信）。仅拦新建/回收他人地址；
+// Jeremy 现有临时地址续期/重开不受影响（见 add 中 own-existing 豁免）。
+export const SENSITIVE_PREFIXES = new Set([
+	'postmaster', 'abuse', 'support', 'admin', 'administrator', 'root',
+	'webmaster', 'hostmaster', 'security', 'noreply', 'no-reply',
+	'mailer-daemon', 'info', 'contact', 'help', 'billing', 'sales',
+	'legal', 'privacy', 'dmarc', 'spf', 'dkim', 'system', 'service',
+	'official', 'team', 'staff', 'owner', 'ceo', 'hr', 'finance',
+	'register', 'login', 'verify', 'verification', 'auth', 'account',
+	'mail', 'email', 'smtp', 'imap', 'pop3', 'dns', 'ssl', 'cert'
+]);
+export function isSensitivePrefix(prefix) {
+	const p = String(prefix || '').toLowerCase();
+	if (SENSITIVE_PREFIXES.has(p)) return true;
+	// admin-xxx / support.xxx 等分隔变体同样拦
+	const head = p.split(/[._-]/)[0];
+	return SENSITIVE_PREFIXES.has(head) && head.length >= 4;
+}
 
 function rowOut(r, now = Date.now()) {
 	const expired = r.status === 'active' && r.expire_at <= now;
@@ -47,6 +66,11 @@ const tempMailService = {
 	async add(c, params, userId) {
 		const setting = await settingService.query(c);
 		if (Number(setting.tempMailEnabled ?? 1) !== 1) throw new BizError('临时邮箱功能已被管理员关闭', 403);
+		// C7：临时邮箱与正式加账号同门槛——addEmail/manyEmail 关闭时不可开通
+		// （account:add 权限在 security 层校验；数量上限 tempMailMax 见下方原子计数）
+		if (!(setting.addEmail === settingConst.addEmail.OPEN && setting.manyEmail === settingConst.manyEmail.OPEN)) {
+			throw new BizError('添加邮箱功能已被管理员关闭，临时邮箱不可开通', 403);
+		}
 		await this.expireDue(c);
 		const ttl = TEMP_TTLS[params?.ttl] || TEMP_TTLS['7d'];
 		const domains = (setting.domainList || []).map(d => String(d).replace(/^@/, '').toLowerCase());
@@ -78,6 +102,15 @@ const tempMailService = {
 			}
 			if (!PREFIX_RE.test(prefix) || prefix.includes('..')) throw new BizError('前缀需 2-31 位小写字母/数字/._-，且以字母或数字开头', 400);
 			const email = `${prefix}@${domain}`;
+			// C7 敏感前缀/管理员前缀过滤：本人已有该地址（续期重开）豁免，不误伤存量
+			const sensitive = isSensitivePrefix(prefix)
+				|| (setting.emailPrefixFilter || []).some(f => f && prefix.includes(String(f).toLowerCase()));
+			if (sensitive) {
+				const own = await c.env.db.prepare(
+					`SELECT temp_id FROM temp_mailbox WHERE email=? COLLATE NOCASE AND user_id=?`
+				).bind(email, userId).first();
+				if (!own) throw new BizError('该前缀为保留/敏感前缀，不可用于临时邮箱', 403);
+			}
 			const account = await accountService.selectByEmailIncludeDel(c, email);
 			if (account) throw new BizError('该地址已被正式邮箱账号占用', 400);
 			const exist = await c.env.db.prepare(`SELECT * FROM temp_mailbox WHERE email=? COLLATE NOCASE`).bind(email).first();

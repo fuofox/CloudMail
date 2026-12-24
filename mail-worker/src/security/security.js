@@ -16,6 +16,7 @@ import app from '../hono/hono';
 
 // 匿名放行（各自在 handler 内完成鉴权/校验）：精确方法+路径
 const publicRoutes = [
+	['GET', '/health'],
 	['POST', '/login'],
 	['POST', '/register'],
 	['GET', '/setting/websiteConfig'],
@@ -56,7 +57,7 @@ function matchPath(pattern, path) {
 // PUT webdavSave / POST webdavTest=setting:set。
 // C4：/setting/imapGateway 含心跳密钥明文，改挂 setting:set（原 setting:query）。
 const permRoutes = {
-	'email:delete': [['DELETE', '/email/delete']],
+	'email:delete': [['DELETE', '/email/delete'], ['DELETE', '/email/recycleDelete'], ['DELETE', '/email/recycleEmpty'], ['DELETE', '/imap/password/:id']],
 	'email:send': [['POST', '/email/send']],
 	'account:add': [['POST', '/account/add']],
 	'account:query': [['GET', '/account/list']],
@@ -98,6 +99,70 @@ const permRoutes = {
 const routePermKey = new Map();
 for (const [key, routes] of Object.entries(permRoutes)) {
 	for (const [m, p] of routes) routePermKey.set(`${m} ${p}`, key);
+}
+
+// 安全修复第3批 C7：需多权限键同时具备的接口。
+// 建/重置 IMAP 应用密码等于发放「可发信+可删信」的长期凭据，
+// 须同时持有 email:send 与 email:delete；临时邮箱开通/续期挂 account:add。
+const multiPermRoutes = [
+	['POST', '/imap/password', ['email:send', 'email:delete']],
+	['POST', '/imap/password/reset/:id', ['email:send', 'email:delete']],
+	['POST', '/temp-mail/add', ['account:add']],
+	['PUT', '/temp-mail/renew', ['account:add']],
+];
+// C11：/role/selectUse 只给能用到角色下拉的管理权限（用户/注册密钥），
+// 普通登录用户不再能枚举全部角色名。
+const anyPermRoutes = [
+	['GET', '/role/selectUse', ['user:query', 'user:add', 'reg-key:query', 'reg-key:add', 'role:query']],
+];
+
+// 安全修复第3批 C10：个人接口白名单（本人作用域，handler 内校验归属）。
+// 未登记在 public/perm/multi/any/personal 任一表中的接口默认 403，
+// 新增接口必须显式登记，杜绝「只要登录就能调」的遗漏面。
+const personalRoutes = [
+	['PUT', '/account/setAllReceive'], ['PUT', '/account/setAsTop'],
+	['PUT', '/account/setDefault'], ['PUT', '/account/setName'],
+	['GET', '/contact/list'], ['POST', '/contact/add'], ['POST', '/contact/batchAdd'],
+	['PUT', '/contact/update'], ['DELETE', '/contact/delete'],
+	['GET', '/draft/list'], ['PUT', '/draft/update/:id'], ['DELETE', '/draft/delete/:id'],
+	['GET', '/email/list'], ['GET', '/email/latest'], ['GET', '/email/detail'],
+	['GET', '/email/attList'], ['GET', '/email/storage'],
+	['PUT', '/email/read'], ['PUT', '/email/unread'], ['PUT', '/email/move'],
+	['PUT', '/email/moveToFolder'], ['PUT', '/email/tag'], ['PUT', '/email/snooze'],
+	['POST', '/email/spam'], ['POST', '/email/aiSummary'], ['POST', '/email/attText'],
+	['PUT', '/email/recycleRestore'],
+	['GET', '/folder/list'], ['POST', '/folder/add'], ['PUT', '/folder/update'],
+	['DELETE', '/folder/delete'],
+	['GET', '/tag/list'], ['POST', '/tag/add'], ['PUT', '/tag/update'],
+	['DELETE', '/tag/delete'],
+	['GET', '/rule/list'], ['POST', '/rule/add'], ['PUT', '/rule/update'],
+	['PUT', '/rule/toggle'], ['DELETE', '/rule/delete'],
+	['GET', '/imap/accounts'], ['GET', '/imap/password/list'], ['GET', '/imap/status'],
+	['PUT', '/imap/password/status/:id'], ['PUT', '/imap/password/name/:id'],
+	['DELETE', '/logout'],
+	['GET', '/mcp/keys'], ['POST', '/mcp/keys'], ['PUT', '/mcp/keys/:id'],
+	['DELETE', '/mcp/keys/:id'],
+	['GET', '/my/loginUserInfo'], ['PUT', '/my/resetPassword'],
+	['POST', '/my/avatar'], ['DELETE', '/my/avatar'],
+	['GET', '/notify/mine'], ['POST', '/notify/save'], ['POST', '/notify/switches'],
+	['POST', '/notify/detect'], ['POST', '/notify/test'],
+	['POST', '/notify/cmd/install'], ['POST', '/notify/cmd/uninstall'],
+	['POST', '/notify/delete'],
+	['GET', '/star/list'], ['POST', '/star/add'], ['DELETE', '/star/cancel'],
+	['GET', '/temp-mail/list'], ['PUT', '/temp-mail/disable'],
+];
+
+function matchRouteList(list, method, path) {
+	return list.find(([m, p]) => m === method && matchPath(p, path)) || null;
+}
+
+function permKeyFor(method, path) {
+	const direct = routePermKey.get(`${method} ${path}`);
+	if (direct) return direct;
+	for (const [key, routes] of Object.entries(permRoutes)) {
+		if (routes.some(([m, p]) => m === method && p.includes(':') && matchPath(p, path))) return key;
+	}
+	return null;
 }
 
 // 批次 A：imap token（应用密码换出）的方法+路径最小集白名单。
@@ -173,6 +238,16 @@ app.use('*', async (c, next) => {
 			|| (pwRow.expire_time && pwRow.expire_time <= nowUtc)) {
 			throw new BizError(t('authExpired'), 401);
 		}
+		// C7：imap token 的发信/删信同样挂角色权限键（env.admin 除外），
+		// 无 email:send/email:delete 的用户即使持有应用密码也不能经网关发/删。
+		const imapNeedPerm = (method === 'POST' && path === '/email/send') ? 'email:send'
+			: (method === 'DELETE' && path === '/email/delete') ? 'email:delete' : null;
+		if (imapNeedPerm && !(c.env.admin && String(result.email || '').toLowerCase() === String(c.env.admin).toLowerCase())) {
+			const keys = await permService.userPermKeys(c, result.userId);
+			if (!keys.includes(imapNeedPerm)) {
+				throw new BizError(t('unauthorized'), 403);
+			}
+		}
 		c.set('user', {
 			userId: result.userId,
 			accountId,
@@ -194,10 +269,25 @@ app.use('*', async (c, next) => {
 		throw new BizError(t('authExpired'), 401);
 	}
 
-	const needPerm = routePermKey.get(`${method} ${path}`);
-	if (needPerm && authInfo.user.email !== c.env.admin) {
+	// C10 默认拒绝：接口必须登记在 perm/multi/any/personal 表中（或 /oss 读），
+	// 未登记一律 403（原 /test 等遗留放行已随此收口，test-api 为空文件无路由）。
+	const isOssRead = method === 'GET' && path.startsWith('/oss/');
+	const needPerm = permKeyFor(method, path);
+	const multiPerm = matchRouteList(multiPermRoutes, method, path);
+	const anyPerm = matchRouteList(anyPermRoutes, method, path);
+	const isPersonal = !!matchRouteList(personalRoutes, method, path);
+	if (!isOssRead && !needPerm && !multiPerm && !anyPerm && !isPersonal) {
+		throw new BizError(t('unauthorized'), 403);
+	}
+	if ((needPerm || multiPerm || anyPerm) && authInfo.user.email !== c.env.admin) {
 		const permKeys = await permService.userPermKeys(c, authInfo.user.userId);
-		if (!permKeys.includes(needPerm)) {
+		if (needPerm && !permKeys.includes(needPerm)) {
+			throw new BizError(t('unauthorized'), 403);
+		}
+		if (multiPerm && !multiPerm[2].every(k => permKeys.includes(k))) {
+			throw new BizError(t('unauthorized'), 403);
+		}
+		if (anyPerm && !anyPerm[2].some(k => permKeys.includes(k))) {
 			throw new BizError(t('unauthorized'), 403);
 		}
 	}

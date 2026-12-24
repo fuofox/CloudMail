@@ -8,6 +8,8 @@ import jwtUtils from '../utils/jwt-utils';
 import domainUtils from '../utils/domain-uitls';
 import emailMsgTemplate from '../template/email-msg';
 import { userKey, assertUnderLimit, recordHit, assertCooldown } from '../utils/rate-limit';
+import { encryptSecret, decryptSecret } from '../utils/secret-crypto';
+import { assertStrongMasterSecret } from '../utils/master-key';
 
 // 批次 B：用户级 Telegram 绑定（参考 kxx4988/cloud-mail-hongchen notify-bind-service，MIT；适配重写）
 // - 每用户一条绑定，用自己的 bot 只收自己账号邮件；token AES-GCM 加密入库（密钥由 jwt_secret 派生），
@@ -43,7 +45,7 @@ let cachedKey = null;
 let cachedSecret = null;
 
 async function getKey(c) {
-	const secret = String(c.env.jwt_secret || 'cloud-mail');
+	const secret = assertStrongMasterSecret(c);
 	if (cachedKey && cachedSecret === secret) return cachedKey;
 	const material = await crypto.subtle.importKey('raw', enc.encode(secret), 'PBKDF2', false, ['deriveKey']);
 	cachedKey = await crypto.subtle.deriveKey(
@@ -58,17 +60,16 @@ async function getKey(c) {
 }
 
 async function encryptToken(c, token) {
-	const key = await getKey(c);
-	const iv = crypto.getRandomValues(new Uint8Array(12));
-	const cipher = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, enc.encode(token));
-	const buf = new Uint8Array(iv.length + cipher.byteLength);
-	buf.set(iv, 0);
-	buf.set(new Uint8Array(cipher), iv.length);
-	return btoa(String.fromCharCode(...buf));
+	// D6：v2 分钥 + AAD（旧无前缀密文在 decryptToken 双读）
+	return encryptSecret(c, token, 'notify-bind-token');
 }
 
 export async function decryptToken(c, cipherText) {
 	if (!cipherText) return null;
+	if (String(cipherText).startsWith('v2:')) {
+		return decryptSecret(c, cipherText, 'notify-bind-token');
+	}
+	// 双读旧格式（PBKDF2 固定盐、无前缀）
 	const raw = Uint8Array.from(atob(cipherText), ch => ch.charCodeAt(0));
 	const iv = raw.slice(0, 12);
 	const data = raw.slice(12);
@@ -79,7 +80,7 @@ export async function decryptToken(c, cipherText) {
 
 // B5：token 指纹（HMAC-SHA256，jwt_secret 派生标签），唯一索引防同一 bot 多绑
 export async function tokenFingerprint(c, token) {
-	const material = await crypto.subtle.importKey('raw', enc.encode(String(c.env.jwt_secret || 'cloud-mail')), 'HKDF', false, ['deriveKey']);
+	const material = await crypto.subtle.importKey('raw', enc.encode(assertStrongMasterSecret(c)), 'HKDF', false, ['deriveKey']);
 	const key = await crypto.subtle.deriveKey(
 		{ name: 'HKDF', hash: 'SHA-256', salt: enc.encode('cloud-mail/notify-bind'), info: enc.encode('token-fingerprint') },
 		material, { name: 'HMAC', hash: 'SHA-256', length: 256 }, false, ['sign']);
@@ -116,14 +117,24 @@ export async function tgApiRaw(token, method, payload) {
 	}
 }
 
-// webhook 域名校验（管理员层与用户层共用）：https + 本站域名（或子域名）/workers.dev
+// webhook 域名校验（管理员层与用户层共用）：https + 本站入口精确域名。
+// C8：不再放行任意子域名与 *.workers.dev——只允许 mail.<本站域名>（9 个入口），
+// 或当前请求 host 本身的 workers.dev 精确入口（确为本站时才成立，
+// 攻击者自己的 workers.dev 子域与当前 host 不一致会被拒）。
 export function validateWebhookOrigin(c, originValue) {
 	let origin;
 	try { origin = new URL(String(originValue || '')); } catch { throw new BizError('origin 不合法'); }
 	if (origin.protocol !== 'https:') throw new BizError('webhook 必须使用 https 域名');
-	const domains = (Array.isArray(c.env.domain) ? c.env.domain : JSON.parse(c.env.domain || '[]')).map(d => String(d).toLowerCase());
+	if (origin.username || origin.password || (origin.port && origin.port !== '443')) {
+		throw new BizError('origin 不合法');
+	}
+	let domains = c.env.domain;
+	if (typeof domains === 'string') { try { domains = JSON.parse(domains); } catch { domains = []; } }
+	const siteHosts = (Array.isArray(domains) ? domains : []).map(d => `mail.${String(d).toLowerCase()}`);
 	const host = origin.hostname.toLowerCase();
-	const allowed = domains.some(d => host === d || host.endsWith('.' + d)) || host.endsWith('.workers.dev');
+	const reqHost = String(c.req?.header?.('host') || '').toLowerCase().split(':')[0];
+	const allowed = siteHosts.includes(host)
+		|| (host.endsWith('.workers.dev') && host === reqHost);
 	if (!allowed) throw new BizError('webhook 域名不在本站域名列表内');
 	return origin.origin;
 }
@@ -131,7 +142,7 @@ export function validateWebhookOrigin(c, originValue) {
 // 用户 bot webhook secret：SHA-256 派生（jwt_secret + bindId + bot token），不入库；
 // 换 token 后 secret 自动变化，旧 webhook 在保存时已拆除。
 export async function userWebhookSecret(c, bindId, token) {
-	const data = enc.encode(`tg-user-webhook:${c.env.jwt_secret}:${bindId}:${token}`);
+	const data = enc.encode(`tg-user-webhook:${assertStrongMasterSecret(c)}:${bindId}:${token}`);
 	const digest = await crypto.subtle.digest('SHA-256', data);
 	return Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, '0')).join('');
 }

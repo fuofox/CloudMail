@@ -3,6 +3,11 @@ import result from '../model/result';
 import settingService from '../service/setting-service';
 import userContext from "../security/user-context";
 
+// C9 健康路径：可触发迁移（见 setting-service.query），只回状态不回配置
+app.get('/health', async (c) => {
+	return c.json(result.ok({ status: 'ok' }));
+});
+
 app.put('/setting/set', async (c) => {
 	await settingService.set(c, await c.req.json());
 	return c.json(result.ok());

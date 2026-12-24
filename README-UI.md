@@ -1056,3 +1056,77 @@ TG webhook 无 secret 403；超大 body 413。未做登录态实测（不冒用�
 登录（旧哈希升级）、列表阅读远程图片/附件预览下载、MCP 只读需 Jeremy
 登录后确认一遍。注意：部署机无 pnpm，wrangler 的 [build] 命令用 shim
 转 npm 构建（依赖已装、install 跳过），产物与 pnpm 构建一致。
+
+## 安全修复第3批（2026-12-24，剩余 Medium/Low）
+
+部署前已备份 D1 到 `backups/d1-before-security-batch3-20261224.sql`（本地不提交）；
+SETTING_VERSION 314，新表 `forward_audit`（转发审计）；新设置
+`webhook_full_payload` 走 fork_setting。生产 jwt_secret 已配置且为高熵
+（仅校验长度/熵，未输出、未改值）。
+
+- **A10**：非 BizError 统一通用文案不回显 err.message（MCP 同）；客户端 IP
+  只信 CF-Connecting-IP，无则 Unknown 不信 XFF；websiteConfig 域名列表
+  需完整会话校验（签名+authGen+KV 会话+未封禁）才下发；Google OAuth
+  随机 state/nonce + PKCE S256，后端验 id_token（JWKS RS256/iss/aud/exp/
+  nonce）与 userinfo sub 一致，redirectUri 限本站 /login。Google 登录
+  生产未启用，启用后需 Jeremy 实测一次。
+- **C7**：IMAP 建/重置应用密码需 email:send+email:delete 双键，删应用
+  密码挂 email:delete，token 发信/删除按角色权限再校验；临时邮箱挂
+  account:add 且受 addEmail/manyEmail 开关、数量上限与敏感前缀黑名单
+  （postmaster/abuse/support/admin 等含分隔变体），本人已有临时地址
+  续期/重开豁免黑名单、续期不受 addEmail 关闭影响；回收站永久删/清空
+  挂 email:delete；规则 forwardTo 限单个合法外邮、本站域名拒绝（存量
+  同值编辑其他字段豁免）；本人改密验旧密码（前端加旧密码框）。
+- **C8**：providerTest 收件限管理员本人、from 固定 admin@域名、计额度
+  与 banEmail/sendType 校验；TG origin 只允许 9 个 mail.* 精确域名，
+  workers.dev 仅当与当前请求 host 精确一致（本站入口）才放行。
+- **C9**：迁移后 verifySchema 显式报错并列缺失表/列清单；迁移触发限
+  /api/health、首次安装或完整会话请求，匿名/收信/cron 用旧缓存不锁死；
+  initAdmin 自动重建打 ALERT 日志并写 fork_setting 标记/计数。
+- **C10**：默认拒绝——未登记接口登录后也 403，现有个人接口逐一登记
+  白名单（路由登记完整性有测试守卫）；删 /test 放行与空 test-api。
+- **C11**：系统设置无 setting:set 时写控件隐藏；无人收件/全部邮件删除
+  按钮按 all-email:delete 显隐（列表/阅读区/右键）；/role/selectUse
+  限相关管理权限任一；websiteConfig 去未用字段（registerVerify/
+  loginVerify/r2Domain/tempMailMax/imapGatewayDomain）。
+- **D6**：主密钥强制高熵（≥32 位、熵≥96bit、禁公开回退 cloud-mail），
+  缺失/弱密钥拒绝敏感加密/签名并明确报错，普通登录/收信不锁死；秘密
+  加密 v2 HKDF 分钥（按 purpose）+ AES-GCM AAD，v1 旧密文双读，
+  setting 秘密刷新时机会性重加密为 v2。
+- **D7**：WebDAV 换主机强制重输密码+前端确认，存量密码不发往新主机
+  （含测试连接）；默认仅 HTTPS，http 仅内网开关开启时允许并红色警告；
+  重定向限同源（禁降级/跨主机/跨端口）且路径不越出配置根路径；IP
+  分类补 IPv6 映射/兼容、NAT64、6to4、保留/文档/组播段与可疑后缀。
+- **D8**：出站 webhook 强制 HTTPS+非私网校验（保存与发送双验）、HMAC
+  签名头 X-Webhook-Timestamp/X-Webhook-Signature（设 secret 时；旧
+  Authorization 头保留兼容）、默认最小正文（仅元信息，不含正文/验证码，
+  设置里可开完整正文）、响应上限 64KB、超时/禁重定向/重试≤5；规则
+  delete/spam 阻断 forwardTo、全局转发、全局 webhook 与 TG 外发；
+  转发限速 60/小时/人/收件人 + forward_audit 审计。所有权验证靠
+  Cloudflare 已验证目标地址兜底 + 本站域名拦截，未另建确认信流程。
+- **D9**：MCP/AI 外部字段逐字段不可信框定（subject/from/preview/code/
+  verify_link 随机 nonce 标记），code/链接先校验再框定；wait_for_code
+  返回 SPF/DKIM/DMARC，默认只接受认证通过（DMARC pass 或 SPF+DKIM
+  pass），allow_unauthenticated=true 可放宽并带风险警告；AI 摘要/验证码
+  识别输入清洗框定、摘要链接校验、附件文件名清洗。
+- **D10**：第三方错误脱敏截断（Authorization/Bearer/key/token URL 不入
+  库不回显）；聚合区分确定未接受（可降级）与结果未知（停降级防重复
+  投递并提示勿立即重发）；幂等键（Resend SDK 已确认支持，Plunk/
+  AhaSend 发通用 Idempotency-Key 头、支持与否未独立确认）；响应收件人
+  核对；fetch 30 秒超时 + redirect:'error' + 响应 64KB 上限。
+- **D11**：邮件头 CRLF 规范化（显示名/主题/Message-ID/附件名/
+  Content-ID/disposition/content-type，发信入口+三渠道+MIME 转发统一）；
+  PDF 解压流式上限（单流 2MB/累计 8MB/≤200 流）防压缩炸弹；secret
+  字段改 password 输入框（Turnstile/OAuth/TG/webhook/S3）。
+
+验证（2026-12-24 已部署，Worker Version `8775ea85`）：本地五套模拟
+测试全过（security-check/2/3、providers-check、webdav-check，新增
+security-check3 覆盖主密钥/v2 双读/IP/TG origin/敏感前缀/WebDAV IP/
+webhook URL/MCP 框定/错误脱敏/头注入/路由登记完整性）；前端构建成功；
+9 个 mail.* 入口 /login 全部 200、双 cron 在；/api/health 触发迁移成功
+（forward_audit 已建）；匿名 websiteConfig 域名列表为空且已去冗余字段；
+未登录 email/list、setting/query、user/list、role/selectUse、
+temp-mail/list、imap/password、/test、未知路径均 401；MCP 未授权 401；
+TG webhook 无 secret 403。未做登录态实测（不冒用管理员密码）：登录后
+列表/设置/MCP 只读、webhook 接收端最小正文兼容、wait_for_code 认证
+默认、Google 登录（如启用）需 Jeremy 确认。

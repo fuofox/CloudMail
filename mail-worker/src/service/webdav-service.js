@@ -45,33 +45,80 @@ async function writeRaw(c, patch) {
 }
 
 // ---------- SSRF 防护 ----------
-function isPrivateHost(hostname) {
-	const h = String(hostname || '').toLowerCase().replace(/^\[|\]$/g, '');
+// D7：IP 分类完善——IPv4 全保留段、IPv6 映射/NAT64/6to4 内嵌 IPv4 递归判定。
+export function ipv4Private(a, b, c2, d) {
+	if (a === 0 || a === 10 || a === 127) return true;               // 本网/私网/回环
+	if (a === 100 && b >= 64 && b <= 127) return true;               // CGNAT
+	if (a === 169 && b === 254) return true;                         // 链路本地/元数据
+	if (a === 172 && b >= 16 && b <= 31) return true;                // 私网
+	if (a === 192 && b === 168) return true;                         // 私网
+	if (a === 192 && b === 0 && (c2 === 0 || c2 === 2)) return true; // IETF 特殊/TEST-NET-1
+	if (a === 192 && b === 88 && c2 === 99) return true;             // 6to4 中继（已弃用）
+	if (a === 198 && (b === 18 || b === 19)) return true;            // 基准测试
+	if (a === 198 && b === 51 && c2 === 100) return true;            // TEST-NET-2
+	if (a === 203 && b === 0 && c2 === 113) return true;             // TEST-NET-3
+	if (a >= 224) return true;                                       // 组播/保留/广播
+	return false;
+}
+
+function parseIpv6Groups(h) {
+	let addr = h.split('%')[0]; // 去 zone id
+	const v4Tail = addr.match(/(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+	let tailGroups = [];
+	if (v4Tail) {
+		const [a, b, c2, d] = v4Tail.slice(1).map(Number);
+		tailGroups = [(a << 8) | b, (c2 << 8) | d];
+		addr = addr.slice(0, addr.length - v4Tail[0].length).replace(/:$/, '');
+	}
+	const [left, right] = addr.split('::');
+	const leftGroups = left ? left.split(':').filter(Boolean).map(x => parseInt(x, 16)) : [];
+	const rightGroups = right ? right.split(':').filter(Boolean).map(x => parseInt(x, 16)) : [];
+	if (addr.includes('::')) {
+		const missing = 8 - leftGroups.length - rightGroups.length - tailGroups.length;
+		if (missing < 0) return null;
+		return [...leftGroups, ...Array(missing).fill(0), ...rightGroups, ...tailGroups];
+	}
+	const groups = [...leftGroups, ...tailGroups];
+	return groups.length === 8 ? groups : null;
+}
+
+export function isPrivateHost(hostname) {
+	const h = String(hostname || '').toLowerCase().replace(/^\[|\]$/g, '').replace(/\.+$/, '');
 	if (!h) return true;
 	if (h === 'localhost' || h.endsWith('.localhost') || h.endsWith('.local') ||
-		h.endsWith('.internal') || h.endsWith('.lan') || h.endsWith('.home')) return true;
-	// IPv4
+		h.endsWith('.internal') || h.endsWith('.lan') || h.endsWith('.home') ||
+		h.endsWith('.corp') || h.endsWith('.intranet')) return true;
 	const m = h.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
 	if (m) {
-		const [a, b] = [Number(m[1]), Number(m[2])];
-		if (a === 0 || a === 10 || a === 127) return true;
-		if (a === 172 && b >= 16 && b <= 31) return true;
-		if (a === 192 && b === 168) return true;
-		if (a === 169 && b === 254) return true; // 含云元数据 169.254.169.254
-		if (a === 100 && b >= 64 && b <= 127) return true; // CGNAT，含阿里云元数据段
-		if (a >= 224) return true; // 组播/保留
-		return false;
+		const parts = m.slice(1).map(Number);
+		if (parts.some(n => n > 255)) return true;
+		return ipv4Private(...parts);
 	}
-	// IPv6：回环/链路本地/唯一本地/未指定
 	if (h.includes(':')) {
-		if (h === '::1' || h === '::') return true;
-		if (/^fe[89ab]/.test(h)) return true;
-		if (/^f[cd]/.test(h)) return true;
-		if (h.startsWith('::ffff:')) return isPrivateHost(h.slice(7));
+		const g = parseIpv6Groups(h);
+		if (!g || g.some(n => !Number.isInteger(n) || n < 0 || n > 0xffff)) return true;
+		if (g.every(n => n === 0)) return true;                        // :: 未指定
+		if (g.slice(0, 7).every(n => n === 0) && g[7] === 1) return true; // ::1 回环
+		if ((g[0] & 0xffc0) === 0xfe80) return true;                   // fe80::/10 链路本地
+		if ((g[0] & 0xfe00) === 0xfc00) return true;                   // fc00::/7 唯一本地
+		if ((g[0] & 0xff00) === 0xff00) return true;                   // ff00::/8 组播
+		if (g[0] === 0x2001 && g[1] === 0x0db8) return true;           // 文档段
+		if (g[0] === 0x0100 && (g[1] & 0xffc0) === 0) return true;     // 100::/64 丢弃段近似
+		// IPv4 映射 ::ffff:a.b.c.d 与兼容 ::a.b.c.d
+		if (g.slice(0, 5).every(n => n === 0) && (g[5] === 0xffff || g[5] === 0)) {
+			return ipv4Private(g[6] >> 8, g[6] & 0xff, g[7] >> 8, g[7] & 0xff);
+		}
+		// NAT64 64:ff9b::/96 与 64:ff9b:1::/48：内嵌 IPv4 判定
+		if (g[0] === 0x0064 && g[1] === 0xff9b) {
+			return ipv4Private(g[6] >> 8, g[6] & 0xff, g[7] >> 8, g[7] & 0xff);
+		}
+		// 6to4 2002::/16：内嵌 IPv4 在 g[1],g[2]
+		if (g[0] === 0x2002) {
+			return ipv4Private(g[1] >> 8, g[1] & 0xff, g[2] >> 8, g[2] & 0xff);
+		}
 		return false;
 	}
-	// 无点主机名视为内网名
-	if (!h.includes('.')) return true;
+	if (!h.includes('.')) return true; // 无点主机名视为内网名
 	return false;
 }
 
@@ -82,6 +129,11 @@ export function validateWebdavUrl(value, allowPrivate) {
 	try { url = new URL(v); } catch { throw new BizError('WebDAV URL 格式不正确', 400); }
 	if (!['http:', 'https:'].includes(url.protocol)) {
 		throw new BizError('WebDAV URL 只支持 http/https', 400);
+	}
+	// D7：默认仅 HTTPS（Basic Auth 凭据不明文传输）；http 只在开启
+	// 「允许内网地址」时放行（内网 NAS 场景，前端同步警告）。
+	if (url.protocol === 'http:' && !allowPrivate) {
+		throw new BizError('WebDAV 默认只允许 HTTPS；内网 http 需开启「允许内网地址」（凭据将明文传输）', 400);
 	}
 	if (url.username || url.password) {
 		throw new BizError('URL 中不要带账号密码，请填到用户名/密码栏', 400);
@@ -152,6 +204,20 @@ const webdavService = {
 			: (enabled || backend === 'webdav' ? validateWebdavUrl(cfg.url, allowPrivate) : cfg.url);
 		const username = params.username !== undefined ? String(params.username).trim() : cfg.username;
 		const root = normalizeRoot(params.root !== undefined ? params.root : cfg.root);
+		// D7：换主机（origin 变化）强制重新输入密码并确认，防已存凭据被
+		// 静默改投到新主机；同主机改路径/开关不受影响。
+		const originOf = (u) => { try { return new URL(u).origin; } catch { return ''; } };
+		const hostChanged = !!(cfg.url && url && originOf(cfg.url) !== originOf(url));
+		const newPassword = params.password && !isMaskedSecret(params.password)
+			? String(params.password) : '';
+		if (hostChanged && cfg.passwordEnc && !params.clearPassword) {
+			if (!newPassword) {
+				throw new BizError('WebDAV 主机已变更，请重新输入密码后再保存', 400);
+			}
+			if (params.confirmHostChange !== true && params.confirmHostChange !== 1) {
+				throw new BizError('WebDAV 主机已变更，请确认新主机可信后再保存', 400);
+			}
+		}
 		const patch = {
 			webdav_enabled: enabled ? '1' : '0',
 			webdav_url: url || '',
@@ -164,7 +230,7 @@ const webdavService = {
 			patch.webdav_password_enc = '';
 			patch.webdav_password_mask = '';
 		} else if (params.password && !isMaskedSecret(params.password)) {
-			patch.webdav_password_enc = await encryptSecret(c, String(params.password));
+			patch.webdav_password_enc = await encryptSecret(c, String(params.password), 'webdav-password');
 			patch.webdav_password_mask = maskSecret(String(params.password));
 		}
 		const hasPassword = patch.webdav_password_enc !== undefined
@@ -191,7 +257,13 @@ const webdavService = {
 				? String(params.username).trim() : cfg.username;
 			let password = '';
 			if (params.password && !isMaskedSecret(params.password)) password = String(params.password);
-			else if (cfg.passwordEnc) password = await decryptSecret(c, cfg.passwordEnc).catch(() => '');
+			else if (cfg.passwordEnc) {
+				// D7：已存密码只发往已保存主机，测试新主机必须重新输入密码
+				let sameHost = false;
+				try { sameHost = new URL(url).origin === new URL(cfg.url).origin; } catch { sameHost = false; }
+				if (!sameHost) throw new BizError('测试新主机请重新输入密码（已存密码不会发往新主机）', 400);
+				password = await decryptSecret(c, cfg.passwordEnc, 'webdav-password').catch(() => '');
+			}
 			if (!username || !password) throw new BizError('请填写用户名和密码', 400);
 			conn = { url, username, password, root: normalizeRoot(params.root ?? cfg.root), allowPrivate };
 		} catch (e) {
@@ -237,7 +309,7 @@ const webdavService = {
 		if (!cfg.url || !cfg.username || !cfg.passwordEnc) {
 			throw new BizError('WebDAV 未配置完整', 400);
 		}
-		const password = await decryptSecret(c, cfg.passwordEnc).catch(() => '');
+		const password = await decryptSecret(c, cfg.passwordEnc, 'webdav-password').catch(() => '');
 		if (!password) throw new BizError('WebDAV 密码无法解密（jwt_secret 可能已变更），请重新填写', 400);
 		return { url: validateWebdavUrl(cfg.url, cfg.allowPrivate), username: cfg.username,
 			password, root: cfg.root, allowPrivate: cfg.allowPrivate };
@@ -260,15 +332,26 @@ const webdavService = {
 			headers['Content-Length'] = String(body.byteLength ?? body.length ?? 0);
 		}
 		let target = this.fileUrl(conn, path);
+		const baseUrl = new URL(conn.url);
+		const basePath = baseUrl.pathname.replace(/\/+$/, '');
 		for (let hop = 0; hop < 4; hop++) {
-			const resp = await fetch(target, { method, headers, body, redirect: 'manual' });
+			const resp = await fetch(target, {
+				method, headers, body, redirect: 'manual',
+				// 非 GET 请求超时防挂死；GET 流式下载不设总超时防大文件中断
+				...(method === 'GET' ? {} : { signal: AbortSignal.timeout(60000) })
+			});
 			if ([301, 302, 307, 308].includes(resp.status)) {
 				const loc = resp.headers.get('location');
 				if (!loc) return resp;
 				const next = new URL(loc, target);
-				// 重定向只允许同主机（或同为已校验地址），防 SSRF 跳转
-				if (next.hostname !== new URL(target).hostname) {
-					throw new BizError('WebDAV 重定向到其他主机，已拦截', 502);
+				// D7：重定向只允许同源（协议+主机+端口全同，禁 https 降级/
+				// 跨端口），且路径限于配置根路径之内，防 SSRF 跳转与凭据外泄
+				if (next.origin !== baseUrl.origin) {
+					throw new BizError('WebDAV 重定向到其他源，已拦截', 502);
+				}
+				if (basePath && next.pathname !== basePath
+					&& !next.pathname.startsWith(basePath + '/')) {
+					throw new BizError('WebDAV 重定向超出配置根路径，已拦截', 502);
 				}
 				validateWebdavUrl(next.origin, conn.allowPrivate);
 				target = next.toString();

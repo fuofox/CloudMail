@@ -12,7 +12,7 @@ import userService from '../service/user-service';
 import telegramService from '../service/telegram-service';
 import aiService from '../service/ai-service';
 import webhookService from '../service/webhook-service';
-import ruleService from '../service/rule-service';
+import ruleService, { auditForward, forwardRateOk } from '../service/rule-service';
 import { parseAuthenticationResults, collectAuthHeader } from '../utils/auth-assess';
 import { notifyMailWs } from '../websocket/notify';
 import { extractVerifyLink } from '../utils/verify-link';
@@ -32,6 +32,7 @@ export async function email(message, env, ctx) {
 			webhookUrl,
 			webhookRetry,
 			webhookSecret,
+			webhookFullPayload,
 			ruleEmail,
 			ruleType,
 			r2Domain,
@@ -195,7 +196,10 @@ export async function email(message, env, ctx) {
 		}
 
 		// fork 新增（第二批）：收信规则（入库后、推送/转发通知前执行，不影响验证码识别）
-		await ruleService.applyOnReceive({ env }, emailRow, message);
+		const ruleResult = await ruleService.applyOnReceive({ env }, emailRow, message);
+		// D8：规则 delete/spam 阻断一切外发（TG/全局转发/webhook），
+		// 被删/判垃圾邮件不外泄；站内 WS 通知不受影响。
+		const blockExternal = !!(ruleResult?.deleted || ruleResult?.spam);
 
 		// 有账号才推个人收件箱；无人收件（无 account / userId=0）只推全部邮件。
 		notifyMailWs(env, ctx, emailRow);
@@ -210,19 +214,27 @@ export async function email(message, env, ctx) {
 		}
 
 		//转发到TG（红尘第 4 批：分类开关/规则删除不推在 sendEmailToBot 内判断）
-		await telegramService.sendEmailToBot({ env }, emailRow)
+		if (!blockExternal) {
+			await telegramService.sendEmailToBot({ env }, emailRow)
+		}
 
-		//转发到其他邮箱
-		if (forwardStatus === settingConst.forwardStatus.OPEN && forwardEmail) {
+		//转发到其他邮箱（D8：审计 + 限速；所有权由 CF 已验证目的地兜底）
+		if (!blockExternal && forwardStatus === settingConst.forwardStatus.OPEN && forwardEmail) {
 
-			const emails = forwardEmail.split(',');
+			const emails = forwardEmail.split(',').map(e => e.trim()).filter(Boolean);
 
 			await Promise.all(emails.map(async email => {
 
 				try {
+					if (!(await forwardRateOk({ env }, emailRow.userId, email))) {
+						await auditForward({ env }, emailRow, email, 'global', 'rate-limited');
+						return;
+					}
 					await message.forward(email);
+					await auditForward({ env }, emailRow, email, 'global', 'ok');
 				} catch (e) {
 					console.error(`转发邮箱 ${email} 失败：`, e);
+					await auditForward({ env }, emailRow, email, 'global', 'failed');
 				}
 
 			}));
@@ -230,8 +242,8 @@ export async function email(message, env, ctx) {
 		}
 
 		//转发到 Webhook
-		if (webhookStatus === settingConst.webhookStatus.OPEN && webhookUrl) {
-			await webhookService.sendEmail({ env }, emailRow, webhookUrl, webhookRetry, webhookSecret);
+		if (!blockExternal && webhookStatus === settingConst.webhookStatus.OPEN && webhookUrl) {
+			await webhookService.sendEmail({ env }, emailRow, webhookUrl, webhookRetry, webhookSecret, webhookFullPayload);
 		}
 
 	} catch (e) {

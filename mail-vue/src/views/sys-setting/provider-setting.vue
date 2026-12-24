@@ -61,10 +61,10 @@
 
       <div class="provider-grid provider-test">
         <el-form-item :label="t('providerTestFrom')" label-position="top">
-          <el-input v-model="testFrom"/>
+          <el-input :model-value="'admin@' + domain" disabled/>
         </el-form-item>
         <el-form-item :label="t('providerTestTo')" label-position="top">
-          <el-input v-model="testTo" placeholder="you@example.com"/>
+          <el-input :model-value="testTo" disabled/>
         </el-form-item>
       </div>
       <div class="provider-desc">{{ t('providerTestDesc') }}</div>
@@ -105,6 +105,7 @@ import {computed, reactive, ref} from 'vue'
 import {useI18n} from 'vue-i18n'
 import {ElMessage, ElMessageBox} from 'element-plus'
 import {providersQuery, providersSave, providerTest} from '@/request/setting.js'
+import {useUserStore} from '@/store/user.js'
 
 const {t} = useI18n()
 const emit = defineEmits(['changed'])
@@ -117,8 +118,8 @@ const saving = ref(false)
 const testing = ref('')
 const dirty = ref(false)
 const domain = ref('')
-const testFrom = ref('')
-const testTo = ref('')
+const userStore = useUserStore()
+const testTo = computed(() => userStore.user?.email || '')
 const keyInputs = reactive({})
 const webhookInputs = reactive({resend: '', plunk: '', ahasend: ''})
 const clearedKeys = reactive({})
@@ -143,7 +144,6 @@ function applyData(data) {
   if (!domain.value || !form.domainList.includes(domain.value)) {
     domain.value = form.domainList[0] || ''
   }
-  testFrom.value = domain.value ? `admin@${domain.value}` : ''
   Object.keys(keyInputs).forEach(k => delete keyInputs[k])
   Object.keys(clearedKeys).forEach(k => delete clearedKeys[k])
   Object.keys(clearedWebhooks).forEach(k => delete clearedWebhooks[k])
@@ -167,7 +167,6 @@ function open() {
 defineExpose({open})
 
 function onDomainChange() {
-  testFrom.value = domain.value ? `admin@${domain.value}` : ''
 }
 
 function move(index, delta) {
@@ -234,7 +233,7 @@ async function testSend(key) {
   await ElMessageBox.confirm(t('providerTestDesc'), t('providerTestSend'), {type: 'warning'})
   testing.value = key
   try {
-    await providerTest({domain: domain.value, provider: key, fromEmail: testFrom.value, to: testTo.value})
+    await providerTest({domain: domain.value, provider: key, to: testTo.value})
     ElMessage({message: t('providerTestOk', {provider: labels[key]}), type: 'success', plain: true})
     await load()
   } finally {

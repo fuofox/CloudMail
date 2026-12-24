@@ -49,4 +49,42 @@ export function wrapUntrusted(text, label = 'EMAIL_CONTENT') {
 	return `<<<UNTRUSTED_${cleanLabel}_${nonce}>>>\n${stripInvisible(text)}\n<<<END_UNTRUSTED_${cleanLabel}_${nonce}>>>`;
 }
 
-export default { stripInvisible, htmlToSafeText, mailBodyText, safePreview, wrapUntrusted, UNTRUSTED_NOTICE };
+// D9：逐字段不可信框定（subject/from/preview/code/verify_link 等外部字段）
+export function frameField(label, value, maxLen = 500) {
+	const v = stripInvisible(String(value ?? '')).slice(0, maxLen);
+	if (!v) return '';
+	return wrapUntrusted(v, label);
+}
+
+// D9：验证码严格字符集校验（防注入文本冒充验证码返回给 Agent）
+export function safeCode(value) {
+	const v = stripInvisible(String(value ?? '')).trim();
+	return /^[A-Za-z0-9]{3,8}$/.test(v) ? v : '';
+}
+
+// D9：验证链接校验——仅 http/https、无凭据、长度上限、剥不可见字符
+export function safeVerifyLink(value) {
+	const v = stripInvisible(String(value ?? '')).trim().slice(0, 2048);
+	if (!v) return '';
+	try {
+		const url = new URL(v);
+		if (!['http:', 'https:'].includes(url.protocol)) return '';
+		if (url.username || url.password) return '';
+		if (!url.hostname.includes('.')) return '';
+		return url.toString();
+	} catch {
+		return '';
+	}
+}
+
+// D9：附件文件名清洗（去路径/CRLF/控制字符，限长）
+export function cleanFilename(value) {
+	const v = stripInvisible(String(value ?? ''))
+		.replace(/[\\/\r\n\u0000-\u001f\u007f]/g, '_')
+		.replace(/^\.+/, '')
+		.trim()
+		.slice(0, 120);
+	return v || 'attachment';
+}
+
+export default { stripInvisible, htmlToSafeText, mailBodyText, safePreview, wrapUntrusted, frameField, safeCode, safeVerifyLink, cleanFilename, UNTRUSTED_NOTICE };

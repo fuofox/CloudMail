@@ -10,7 +10,7 @@ import proxyService from '../src/service/proxy-service.js';
 import attService from '../src/service/att-service.js';
 import app from '../src/hono/hono.js';
 
-const c = { env: { jwt_secret: 'test-secret', domain: ['example.com'] } };
+const c = { env: { jwt_secret: 'test-secret-0123456789abcdef-XYZ-!@#%long', domain: ['example.com'] } };
 
 // A6 PBKDF2 新哈希 + 旧 SHA-256 双验
 const { salt, hash } = await cryptoUtils.hashPassword('correct horse');

@@ -22,7 +22,7 @@ const db = {
 };
 const cache = {};
 const c = {
-	env: { jwt_secret: 'test-secret', db },
+	env: { jwt_secret: 'test-secret-0123456789abcdef-XYZ-!@#%long', db },
 	get: k => cache[k],
 	set: (k, v) => { cache[k] = v; },
 };
