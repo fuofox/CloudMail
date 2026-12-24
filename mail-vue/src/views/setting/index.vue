@@ -31,8 +31,10 @@
                       <div class="cm-avatar-edit">
                         <span class="cm-avatar-preview"><img v-if="userStore.user.avatarUrl" :src="userStore.user.avatarUrl" alt=""/><template v-else>{{ avatarInitial }}</template></span>
                         <span class="cm-avatar-actions">
-                          <el-button :loading="avatarLoading" @click="avatarInput?.click()">{{$t('avatarUpload')}}</el-button>
-                          <el-button v-if="userStore.user.avatarUrl" :loading="avatarLoading" @click="removeAvatar">{{$t('avatarRemove')}}</el-button>
+                          <span class="cm-avatar-buttons">
+                            <el-button :loading="avatarLoading" @click="avatarInput?.click()">{{$t('avatarUpload')}}</el-button>
+                            <el-button v-if="userStore.user.avatarUrl" :loading="avatarLoading" @click="removeAvatar">{{$t('avatarRemove')}}</el-button>
+                          </span>
                           <span class="cm-avatar-hint">{{$t('avatarHint')}}</span>
                         </span>
                         <input ref="avatarInput" type="file" accept="image/png,image/jpeg,image/webp" hidden @change="onAvatarChange"/>
