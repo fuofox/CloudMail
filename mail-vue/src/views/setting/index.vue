@@ -26,7 +26,7 @@
                 <div class="ps-panel">
                   <div class="container">
                     <div class="title">{{$t('profile')}}</div>
-                    <div class="item setting-row setting-item">
+                    <div class="item setting-row setting-item cm-avatar-row">
                       <div>{{$t('avatar')}}</div>
                       <div class="cm-avatar-edit">
                         <span class="cm-avatar-preview"><img v-if="userStore.user.avatarUrl" :src="userStore.user.avatarUrl" alt=""/><template v-else>{{ avatarInitial }}</template></span>
@@ -570,6 +570,17 @@ function submitPwd() {
   @media (max-width: 767px) {
     grid-template-columns: 120px minmax(0, 1fr);
     column-gap: 24px;
+  }
+}
+
+/* 头像行内容列放宽：默认 220px 扣除头像 56px 与间距后只剩 150px，
+   两按钮（约 184px）必然换行上下错位；放宽至剩余宽度后左右并排 */
+.setting-row.cm-avatar-row {
+  grid-template-columns: 120px minmax(0, 1fr);
+
+  @media (max-width: 767px) {
+    grid-template-columns: 72px minmax(0, 1fr);
+    column-gap: 16px;
   }
 }
 
