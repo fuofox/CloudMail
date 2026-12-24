@@ -1130,7 +1130,7 @@ const imapInstallCommand = computed(() => {
   const domain = (imapGatewayDomainInput.value || '').trim() || 'imap.ciceng.org'
   const origin = window.location.origin
   const hbKey = imapGateway.value?.hbKey || ''
-  return `curl -fsSL https://raw.githubusercontent.com/fuofox/cloud-mail-imap/main/install.sh | sudo bash -s -- --worker ${origin} --domain ${domain} --hb-url ${origin} --hb-key ${hbKey}`
+  return `curl -fsSL https://raw.githubusercontent.com/fuofox/CloudMail/main/gateway/install.sh | sudo bash -s -- --worker ${origin} --domain ${domain} --hb-url ${origin} --hb-key ${hbKey}`
 })
 function formatImapUtc(v) {
   if (!v) return ''

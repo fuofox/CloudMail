@@ -1,8 +1,8 @@
 # cloud-mail-hongchen IMAP / SMTP 网关（主项目:[kxx4988/cloud-mail-hongchen](https://github.com/kxx4988/cloud-mail-hongchen))
 ## 驰骋邮箱（fuofox/CloudMail）对接说明
 
-本仓库是 [kxx4988/cloud-mail-imap](https://github.com/kxx4988/cloud-mail-imap) 的 fork，未改网关核心代码，
-供驰骋邮箱主程序 [fuofox/CloudMail](https://github.com/fuofox/CloudMail) 对接 IMAP/SMTP 网关使用。
+本目录是驰骋邮箱 [fuofox/CloudMail](https://github.com/fuofox/CloudMail) monorepo 的 `gateway/`（原 fuofox/cloud-mail-imap 已 subtree 并入并归档），
+源自 [kxx4988/cloud-mail-imap](https://github.com/kxx4988/cloud-mail-imap) fork，未改网关核心代码。
 主程序侧已实现应用密码、网关鉴权（imap token 路径白名单）、`/email/detail` 与 `/email/spam` 适配接口和网关心跳；
 **网关本身尚未部署**，需 Jeremy 后期自行在一台 VPS 上部署，部署前第三方客户端不可用，网页端收发完全不受影响。
 
@@ -16,7 +16,7 @@
 4. **一条命令部署**（在 VPS 上执行；`--worker` 填主程序地址，任一 `mail.*` 入口均可，如 `https://mail.ciceng.org`）：
 
    ```bash
-   curl -fsSL https://raw.githubusercontent.com/fuofox/cloud-mail-imap/main/install.sh \
+   curl -fsSL https://raw.githubusercontent.com/fuofox/CloudMail/main/gateway/install.sh \
      | sudo bash -s -- --worker https://mail.ciceng.org --domain imap.ciceng.org
    ```
 

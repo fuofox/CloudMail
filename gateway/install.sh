@@ -3,7 +3,7 @@
 # cloud-mail IMAP/SMTP 网关一键安装脚本  v0.2.34
 #
 # 用法（由 cloud-mail 网页端「设置 → 第三方客户端」自动生成，域名已填好）：
-#   curl -fsSL https://raw.githubusercontent.com/kxx4988/cloud-mail-imap/main/install.sh \
+#   curl -fsSL https://raw.githubusercontent.com/fuofox/CloudMail/main/gateway/install.sh \
 #     | sudo bash -s -- --worker https://mail.example.com --domain imap.example.com
 #   站点启用「网关状态」后，生成的命令还会自动带 --hb-url / --hb-key（心跳上报）。
 #
@@ -19,8 +19,8 @@
 # ============================================================
 set -u
 
-REPO_RAW="${REPO_RAW:-https://raw.githubusercontent.com/kxx4988/cloud-mail-imap/main}"
-REPO_CLONE="${REPO_CLONE:-https://github.com/kxx4988/cloud-mail-imap.git}"
+REPO_RAW="${REPO_RAW:-https://raw.githubusercontent.com/fuofox/CloudMail/main/gateway}"
+REPO_CLONE="${REPO_CLONE:-https://github.com/fuofox/CloudMail.git}"
 INSTALL_DIR="${INSTALL_DIR:-/opt/cloud-mail-imap}"
 IMAGE="ghcr.io/kxx4988/cloud-mail-imap:latest"
 MAX_WAIT="${MAX_WAIT:-600}"            # 通用关卡单轮上限：10 分钟（到点不退出，改为继续等）
@@ -442,8 +442,8 @@ else
   echo "   ⏳ GHCR 拉取失败（网络/限流），回退本地构建…"
   if [ ! -f Dockerfile ]; then
     git clone --depth 1 "$REPO_CLONE" "$INSTALL_DIR/repo" >/dev/null 2>&1 \
-      && cp -R "$INSTALL_DIR/repo/src" "$INSTALL_DIR/repo/patches" "$INSTALL_DIR/repo/scripts" "$INSTALL_DIR/" \
-      && cp "$INSTALL_DIR/repo/Dockerfile" "$INSTALL_DIR/repo/package.json" "$INSTALL_DIR/" \
+      && cp -R "$INSTALL_DIR/repo/gateway/src" "$INSTALL_DIR/repo/gateway/patches" "$INSTALL_DIR/repo/gateway/scripts" "$INSTALL_DIR/" \
+      && cp "$INSTALL_DIR/repo/gateway/Dockerfile" "$INSTALL_DIR/repo/gateway/package.json" "$INSTALL_DIR/" \
       && mark_done "已克隆源码（用于本地构建）" \
       || { echo "   ❌ 镜像拉取 + 源码克隆都失败——终止，检查网络后重跑。"; exit 1; }
   fi

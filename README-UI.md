@@ -443,7 +443,7 @@ kxx4988/cloud-mail-hongchen 并收紧）。**网关尚未部署、网关域名�
   0 回收件箱）；`/email/read` 兼容网关 `unread:1/0` 双向已读语义。
   归档/自定义文件夹邮件不在 IMAP 四文件夹内；每文件夹客户端最多最近
   250 封（网关 50/页 × 5 页上限），使用说明已注明。
-- 网关同步 GitHub：fork [fuofox/cloud-mail-imap](https://github.com/fuofox/cloud-mail-imap)
+- 网关已 monorepo 并入本仓 `gateway/`（subtree 保留历史，旧仓 fuofox/cloud-mail-imap 归档）；安装命令指向 `gateway/install.sh`
   （未改网关核心代码），README 顶部加驰骋邮箱对接说明：主程序地址填法、
   应用密码生成位置、`imap.ciceng.org` 灰云 A 记录、端口 80/993/2465、
   install.sh 一条命令、后期 Jeremy 自行部署 VPS。
