@@ -205,7 +205,7 @@
                 </div>
                 <div class="forward">
                   <span>{{ setting.aggregationEnabled === 1 ? $t('aggregationOn') : $t('aggregationOff') }}</span>
-                  <el-button class="opt-button" style="margin-top: 0" @click="providerSettingRef?.open()" size="small"
+                  <el-button class="opt-button" style="margin-top: 0" @click="activeGroup = 'providers'" size="small"
                              type="primary">
                     <Icon icon="lucide:settings" width="16" height="16"/>
                   </el-button>
@@ -556,6 +556,7 @@
             </div>
           </div>
           <!-- 并入系统设置：用户列表 / 权限控制 / 注册密钥 -->
+          <div v-if="activeGroup === 'providers'"><ProviderSetting @changed="onProvidersChanged"/></div>
           <div v-if="activeGroup === 'users'" class="sys-embed"><UserList/></div>
           <div v-if="activeGroup === 'permissions'" class="sys-embed"><RoleList/></div>
           <div v-if="activeGroup === 'regkey'" class="sys-embed"><RegKeyList/></div>
@@ -569,7 +570,6 @@
           <el-button type="primary" :loading="settingLoading" @click="saveTitle">{{ $t('save') }}</el-button>
         </form>
       </el-dialog>
-      <ProviderSetting ref="providerSettingRef" @changed="onProvidersChanged"/>
       <el-dialog v-model="turnstileShow" :title="$t('addTurnstileSecret')" width="340"
                  @closed="turnstileForm.secretKey = '';turnstileForm.siteKey = ''">
         <form @submit.prevent>
@@ -1143,6 +1143,7 @@ const allSettingGroups = [
   {key: 'basic', labelKey: 'websiteSetting', icon: 'lucide:settings', perm: 'setting:query'},
   {key: 'appearance', labelKey: 'customization', icon: 'lucide:palette', perm: 'setting:query'},
   {key: 'mail', labelKey: 'emailSetting', icon: 'lucide:mail', perm: 'setting:query'},
+  {key: 'providers', labelKey: 'sendProviders', icon: 'lucide:send', perm: 'setting:query'},
   {key: 'push', labelKey: 'emailPush', icon: 'lucide:bell', perm: 'setting:query'},
   {key: 'oss', labelKey: 'oss', icon: 'lucide:database', perm: 'setting:query'},
   {key: 'security', labelKey: 'securityLogin', icon: 'lucide:shield', perm: 'setting:query'},
@@ -1165,7 +1166,8 @@ const settingSearch = ref('')
 const settingSearchIndex = [
   {group: 'basic', keys: ['websiteReg','loginDomain','regKey','addAccount','multipleEmail','syncDelete','emailPrefix']},
   {group: 'appearance', keys: ['customization','websiteTitle','themeStyle','loginBoxOpacity','loginBackground']},
-  {group: 'mail', keys: ['receiveEmail','autoRefresh','sendEmail','noRecipientTitle','sendProviders','aggregation','resendToken','cloudflareEmailSending','blackList','autoClean','recycleBin','recycleDays','imapGatewaySetting','imapGatewayDomain','thirdPartyClient']},
+  {group: 'mail', keys: ['receiveEmail','autoRefresh','sendEmail','noRecipientTitle','cloudflareEmailSending','blackList','autoClean','recycleBin','recycleDays','imapGatewaySetting','imapGatewayDomain','thirdPartyClient']},
+  {group: 'providers', keys: ['sendProviders','aggregation','resendToken','providerApiKey']},
   {group: 'push', keys: ['emailPush','tgBot','otherEmail','webhook','forwardingRules']},
   {group: 'oss', keys: ['oss','s3Configuration','storageType','webdavConfiguration','attStorageType']},
   {group: 'security', keys: ['securityLogin','turnstileSetting','signUpVerification','loginVerification','addEmailVerification','codeRecognition','oauthLogin']},
@@ -1178,7 +1180,7 @@ let searchHighlightTimer = null
 function onSettingSearch(value) {
   const q = (value || '').trim().toLowerCase()
   if (!q) return
-  const extra = {token: 'mail', resend: 'mail', plunk: 'mail', ahasend: 'mail', '发信渠道': 'mail', '聚合': 'mail', '主题': 'appearance', theme: 'appearance', oauth: 'security', turnstile: 'security', ai: 'security', s3: 'oss', r2: 'oss', webdav: 'oss', '附件存储': 'oss', telegram: 'push', tg: 'push', '用户': 'users', user: 'users', '权限': 'permissions', role: 'permissions', '注册密钥': 'regkey', '密钥': 'regkey', invite: 'regkey', imap: 'mail', smtp: 'mail', '网关': 'mail', gateway: 'mail'}
+  const extra = {token: 'providers', api: 'providers', resend: 'providers', plunk: 'providers', ahasend: 'providers', '发信渠道': 'providers', '聚合': 'providers', '主题': 'appearance', theme: 'appearance', oauth: 'security', turnstile: 'security', ai: 'security', s3: 'oss', r2: 'oss', webdav: 'oss', '附件存储': 'oss', telegram: 'push', tg: 'push', '用户': 'users', user: 'users', '权限': 'permissions', role: 'permissions', '注册密钥': 'regkey', '密钥': 'regkey', invite: 'regkey', imap: 'mail', smtp: 'mail', '网关': 'mail', gateway: 'mail'}
   let group = extra[q]
   if (!group) {
     for (const entry of settingSearchIndex) {
@@ -1234,7 +1236,6 @@ const cleanScopes = [
 const cleanForm = reactive({})
 const autoCleanEnabledCount = computed(() => cleanScopes.filter(scope => Number(setting.value[scope.enabled]) === 1).length)
 // 批次 A：IMAP/SMTP 网关（邮箱设置组）
-const providerSettingRef = ref(null)
 function onProvidersChanged(data) { setting.value.aggregationEnabled = data.aggregationEnabled }
 const imapGatewayShow = ref(false)
 const imapGateway = ref(null)

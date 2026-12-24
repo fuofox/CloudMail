@@ -1,12 +1,32 @@
 <template>
-  <el-dialog v-model="show" :title="t('sendProviders')" width="880" class="provider-dialog" @open="load">
-    <div v-loading="loading" class="provider-body">
+  <div class="settings-card provider-panel">
+    <div class="card-title provider-title-row">
+      <span>{{ t('sendProviders') }}</span>
+      <span class="provider-title-actions">
+        <el-button type="primary" size="small" @click="openKeyDialog()">{{ t('providerAddKey') }}</el-button>
+        <el-button size="small" :loading="saving" @click="save">{{ t('save') }}</el-button>
+      </span>
+    </div>
+    <div v-loading="loading" class="provider-body card-content">
       <div class="provider-row provider-agg">
         <div>
           <div class="provider-label">{{ t('aggregation') }}</div>
           <div class="provider-desc">{{ t('aggregationDesc') }}</div>
         </div>
         <el-switch v-model="form.aggregationEnabled" :active-value="1" :inactive-value="0" @change="dirty = true"/>
+      </div>
+
+      <div class="provider-section">{{ t('providerKeyList') }}</div>
+      <div v-if="!configuredKeys.length" class="provider-desc">{{ t('providerLogEmpty') }}</div>
+      <div v-for="row in configuredKeys" :key="row.domain + ':' + row.provider" class="provider-key-row">
+        <span class="provider-name">{{ row.domain }}</span>
+        <el-tag size="small">{{ labels[row.provider] }}</el-tag>
+        <code class="provider-mask">{{ row.mask || '******' }}</code>
+        <el-tag size="small" :type="row.enabled ? 'success' : 'info'">{{ row.enabled ? t('providerEnabled') : t('disabled') }}</el-tag>
+        <span class="provider-usage">{{ t('providerUsage', {day: row.dayUsed, month: row.monthUsed}) }}</span>
+        <span class="provider-spacer"/>
+        <el-button size="small" @click="openKeyDialog(row.domain, row.provider)">{{ t('providerEditKey') }}</el-button>
+        <el-button size="small" type="danger" plain @click="deleteKey(row.domain, row.provider)">{{ t('providerDeleteKey') }}</el-button>
       </div>
 
       <div class="provider-row">
@@ -93,15 +113,39 @@
         <span v-if="log.error" class="provider-log-error">{{ log.error }}</span>
       </div>
     </div>
-    <template #footer>
-      <el-button @click="show = false">{{ t('cancel') }}</el-button>
-      <el-button type="primary" :loading="saving" @click="save">{{ t('save') }}</el-button>
-    </template>
-  </el-dialog>
+    <el-dialog v-model="keyDialogShow" :title="keyForm.editing ? t('providerEditKey') : t('providerAddKey')" width="440">
+      <el-form label-position="top">
+        <el-form-item :label="t('providerDomain')">
+          <el-select v-model="keyForm.domain" style="width: 100%">
+            <el-option v-for="d in form.domainList" :key="d" :label="d" :value="d"/>
+          </el-select>
+        </el-form-item>
+        <el-form-item :label="t('providerChannel')">
+          <el-select v-model="keyForm.provider" style="width: 100%">
+            <el-option v-for="k in providerKeys" :key="k" :label="labels[k]" :value="k"/>
+          </el-select>
+        </el-form-item>
+        <el-form-item :label="t('providerApiKey')">
+          <el-input v-model="keyForm.apiKey" type="password" show-password autocomplete="new-password"
+                    :placeholder="keyForm.mask || t('providerKeyPlaceholder')"/>
+        </el-form-item>
+        <el-form-item v-if="keyForm.provider === 'ahasend'" :label="t('providerAccountId')">
+          <el-input v-model="keyForm.accountId" placeholder="account_id"/>
+        </el-form-item>
+        <el-form-item :label="t('providerEnabled')">
+          <el-switch v-model="keyForm.enabled" :active-value="1" :inactive-value="0"/>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="keyDialogShow = false">{{ t('cancel') }}</el-button>
+        <el-button type="primary" :loading="saving" @click="saveKeyDialog">{{ t('save') }}</el-button>
+      </template>
+    </el-dialog>
+  </div>
 </template>
 
 <script setup>
-import {computed, reactive, ref} from 'vue'
+import {computed, onMounted, reactive, ref} from 'vue'
 import {useI18n} from 'vue-i18n'
 import {ElMessage, ElMessageBox} from 'element-plus'
 import {providersQuery, providersSave, providerTest} from '@/request/setting.js'
@@ -112,7 +156,8 @@ const emit = defineEmits(['changed'])
 const labels = {resend: 'Resend', plunk: 'Plunk', ahasend: 'AhaSend'}
 const providerKeys = ['resend', 'plunk', 'ahasend']
 
-const show = ref(false)
+const keyDialogShow = ref(false)
+const keyForm = reactive({domain: '', provider: 'resend', apiKey: '', accountId: '', enabled: 1, mask: '', editing: false})
 const loading = ref(false)
 const saving = ref(false)
 const testing = ref('')
@@ -161,10 +206,56 @@ async function load() {
   }
 }
 
-function open() {
-  show.value = true
+const configuredKeys = computed(() => {
+  const rows = []
+  for (const d of form.domainList) {
+    const cfg = form.domains[d]
+    if (!cfg) continue
+    for (const k of providerKeys) {
+      const ch = cfg.channels[k]
+      if (ch?.hasKey) rows.push({domain: d, provider: k, mask: ch.mask, enabled: ch.enabled, dayUsed: ch.dayUsed, monthUsed: ch.monthUsed})
+    }
+  }
+  return rows
+})
+function openKeyDialog(d, k) {
+  const ch = d && k ? form.domains[d]?.channels[k] : null
+  keyForm.domain = d || domain.value || form.domainList[0] || ''
+  keyForm.provider = k || 'resend'
+  keyForm.apiKey = ''
+  keyForm.accountId = ch?.accountId || ''
+  keyForm.enabled = ch?.enabled ?? 1
+  keyForm.mask = ch?.mask || ''
+  keyForm.editing = !!ch?.hasKey
+  keyDialogShow.value = true
 }
-defineExpose({open})
+async function saveKeyDialog() {
+  const cfg = form.domains[keyForm.domain]
+  if (!cfg) return
+  const ch = cfg.channels[keyForm.provider]
+  if (!ch.hasKey && !keyForm.apiKey.trim()) {
+    ElMessage({message: t('providerKeyRequired'), type: 'warning', plain: true})
+    return
+  }
+  if (keyForm.apiKey.trim()) {
+    keyInputs[keyForm.domain + ':' + keyForm.provider] = keyForm.apiKey.trim()
+    delete clearedKeys[keyForm.domain + ':' + keyForm.provider]
+  }
+  ch.accountId = keyForm.accountId
+  ch.enabled = keyForm.enabled
+  domain.value = keyForm.domain
+  dirty.value = true
+  await save()
+  keyDialogShow.value = false
+}
+async function deleteKey(d, k) {
+  await ElMessageBox.confirm(t('providerDeleteConfirm', {domain: d, provider: labels[k]}), t('providerDeleteKey'), {type: 'warning'})
+  clearedKeys[d + ':' + k] = true
+  keyInputs[d + ':' + k] = ''
+  dirty.value = true
+  await save()
+}
+onMounted(load)
 
 function onDomainChange() {
 }
@@ -243,7 +334,11 @@ async function testSend(key) {
 </script>
 
 <style scoped>
-.provider-body { display: flex; flex-direction: column; gap: 14px; max-height: 72vh; overflow-y: auto; padding-right: 4px; }
+.provider-body { display: flex; flex-direction: column; gap: 14px; }
+.provider-title-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.provider-title-actions { display: flex; gap: 8px; }
+.provider-key-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; border: 1px solid var(--el-border-color); border-radius: 10px; padding: 10px 14px; }
+.provider-mask { font-size: 12px; opacity: .8; }
 .provider-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .provider-label { font-weight: 600; }
 .provider-desc { font-size: 12px; opacity: .72; line-height: 1.6; }
@@ -260,7 +355,5 @@ async function testSend(key) {
 .provider-url { font-size: 12px; word-break: break-all; }
 .provider-log { display: flex; align-items: center; gap: 10px; font-size: 12px; flex-wrap: wrap; }
 .provider-log-error { opacity: .72; word-break: break-all; }
-@media (max-width: 820px) {
-  .provider-dialog { width: 94vw !important; }
-}
+
 </style>

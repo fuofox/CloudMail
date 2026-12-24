@@ -1152,3 +1152,8 @@ TG webhook 无 secret 403。未做登录态实测（不冒用管理员密码）�
   （40 条，id 一致）。git 历史密钥模式扫描（gitleaks 无工具，grep 替代，
   55 commits）：仅占位与 dev/test jwt_secret（已验证与生产不同），无真实密钥迹象。
   pnpm audit 因 registry 审计端点连接重置未能完成，标 needs_validation。
+
+## 发信渠道二级菜单 + API Key 增删改（2026-12-24）
+- 发信渠道从邮件设置弹窗提为邮箱设置左侧二级菜单「发信渠道」（邮件设置行按钮跳转该菜单）；页面内嵌聚合开关、已配置 API Key 列表（域名/渠道/掩码/启用/用量）、按域名渠道卡片、Webhook、日志。
+- 新增「新增 API Key」按钮：弹窗选域名+渠道（Resend/Plunk/AhaSend）填 Key（AhaSend 含 Account ID）保存；已配置列表可编辑（留空不改）/删除（确认后清除）。secret 只回掩码+configured，权限与高危限制不变。
+- 设置搜索「发信渠道/API/Resend」直达该菜单。部署验证 9 入口 200，三域名 Resend Key 加密数据在库。
