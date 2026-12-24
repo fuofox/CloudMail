@@ -481,6 +481,24 @@ const userService = {
 			return;
 		}
 
+		// 默认邮箱同步为主邮箱后，env.admin 可能只是某用户的一个域名邮箱
+		// （account 表），user 主邮箱已改走。此时不是首装，绝不能重建管理员：
+		// 否则 insert account 撞唯一约束，迁移抛错导致全部认证请求 500。
+		const owned = await c.env.db.prepare(
+			'SELECT account_id FROM account WHERE lower(email) = lower(?) LIMIT 1'
+		).bind(email).first().catch(() => null);
+		if (owned) {
+			return;
+		}
+		// 已有任意用户时同样不是首装，不自动创建管理员。
+		const anyUser = await c.env.db.prepare(
+			'SELECT user_id FROM user LIMIT 1'
+		).first().catch(() => null);
+		if (anyUser) {
+			console.error(`[initAdmin] ALERT: env.admin ${email} not found but users exist, skip auto-create`);
+			return;
+		}
+
 		// C9：管理员账号不存在而自动重建（首装或被物理删除后）必须告警留痕：
 		// 服务端日志 + fork_setting 标记（admin_init_at / admin_init_count），
 		// 便于事后审计是否发生过非预期重建。标记写入失败不阻断初始化。
