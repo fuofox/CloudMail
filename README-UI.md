@@ -1331,3 +1331,19 @@ SETTING_VERSION 317，新表 `notify_channel` / `webpush_subscription`（forkDB 
   弹窗、徽标、导航与设置二级选中态、主题卡、登录表单同档对齐。
   例外仅圆形头像/圆点（50%）与齐边拼接（编辑器/工具栏文字按钮，0）。
   后续新增样式禁止再写硬编码 border-radius 数值。
+
+## 「全部邮件」权限标签改名无人收件（2026-12-24，Jeremy 核查）
+
+- `all-email:query/delete` 自安全修复 C6 起后端强制仅无人收件
+  （`status=NOONE`：全站所有域名下收件人不存在的 catch-all 邮件；
+  不是某域名、也不是某用户、更不是整个邮局的全部邮件）。
+  列表/最新/删除三入口均强制 NOONE 过滤。
+- 权限树标签「全部邮件」误导，改名「无人收件 / 无人收件查看 /
+  无人收件删除」（中英文，forkDB 幂等 UPDATE 存量 perm 行，
+  权限键不变、已赋权不受影响）。
+- 残留收窄：WebSocket all-email 通道此前对全站每封新邮件都推
+  到达元数据（emailId/accountId/userId）给持 all-email:query 的
+  订阅者，现只推无人收件邮件。
+- 管理角色未勾选该权限时，非 env.admin 的管理用户看不到无人收件
+  入口且接口 403（勾选即恢复）；env.admin（超级管理员）恒全权，
+  不受角色勾选影响。

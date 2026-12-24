@@ -565,6 +565,19 @@ const dbInit = {
 			console.warn(`my:delete perm cleanup skip:${e.message}`);
 		}
 
+		// 权限标签改名（2026-12-24）：all-email:* 自 C6 起后端强制仅无人收件
+		// （status=NOONE，全站所有域名下收件人不存在的邮件），原「全部邮件」标签误导，
+		// 改为「无人收件」与实际范围一致；幂等 UPDATE，权限键不变不影响已赋权。
+		try {
+			await c.env.db.batch([
+				c.env.db.prepare(`UPDATE perm SET name='无人收件' WHERE perm_id=27 AND pid=0`),
+				c.env.db.prepare(`UPDATE perm SET name='无人收件查看' WHERE perm_key='all-email:query'`),
+				c.env.db.prepare(`UPDATE perm SET name='无人收件删除' WHERE perm_key='all-email:delete'`),
+			]);
+		} catch (e) {
+			console.warn(`noone perm rename skip:${e.message}`);
+		}
+
 		// 通知集成（2026-12-24）：Bark/ntfy/企业微信/飞书/钉钉渠道（配置加密）+ Web Push 订阅。
 		// 统一偏好与 VAPID 密钥存 fork_setting（私钥加密），不加 setting 列。
 		try {
@@ -1067,9 +1080,9 @@ const dbInit = {
 					(24, '邮箱删除', 'account:delete', 21, 2, 2),
 					(25, '用户添加', 'user:add', 6, 2, 1),
 					(26, '发件重置', 'user:reset-send', 6, 2, 6),
-					(27, '邮件列表', '', 0, 1, 4),
-					(28, '邮件查看', 'all-email:query', 27, 2, 0),
-					(29, '邮件删除', 'all-email:delete', 27, 2, 0),
+					(27, '无人收件', '', 0, 1, 4),
+					(28, '无人收件查看', 'all-email:query', 27, 2, 0),
+					(29, '无人收件删除', 'all-email:delete', 27, 2, 0),
 					(30, '身份添加', 'role:add', 13, 2, -1),
 					(31, '分析页', NULL, 0, 1, 2.1),
 					(32, '数据查看', 'analysis:query', 31, 2, 1),
