@@ -1419,3 +1419,9 @@ SETTING_VERSION 317，新表 `notify_channel` / `webpush_subscription`（forkDB 
 - 验证：前端构建成功，剥离临时配置部署 Worker Version `a6db8ef2`，9 入口 /login 全 200、双 cron 在、/api/health ok。未做登录态浏览器实测。
 - 一键直达（Jeremy 要求）：加载图片点击直接加载；AI 摘要点击直接生成并显示（已生成直接显示）；翻译一律点击自动译中文、再点恢复原文；验证链接点击直接跳转；仅安全评估保留明细面板。图标状态同步（生成/翻译中旋转、已译/已加载色点）。
 - 验证：前端构建成功，剥离临时配置部署 Worker Version `e6db4ff5`，9 入口 /login 全 200、双 cron 在、/api/health ok。未做登录态浏览器实测。
+
+## AI 摘要报错修复（2026-12-24）
+- 根因：GLM-4.7-Flash 是推理模型，摘要 max_tokens=800 全被思考耗尽，finish=length、content 为空，解析失败抛 503（临时 Worker 实测原参数 26 秒失败、reasoning 1819 字）。
+- 修复：摘要与翻译调用加 `chat_template_kwargs:{enable_thinking:false}`，摘要 max_tokens 800→1200；实测关思考 1.7 秒正常返回 JSON，neurons 约降至 1/7。
+- 报错去重：aiSummary/aiTranslate/attText 请求加 noMsg，拦截器不再与组件各弹一次，只保留组件单次提示。
+- 验证：前端构建成功，剥离临时配置部署 Worker Version `0ddfc2fa`，9 入口 /login 全 200、双 cron 在、/api/health ok、未登录摘要接口 401；临时 AI Worker 实测后已删除。Jeremy 登录后点 AI 摘要确认。

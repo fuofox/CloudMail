@@ -55,15 +55,15 @@ export function emailStorage() {
 
 // AI 批次：AI 摘要（手动触发，服务端缓存；force 重新生成）
 export function emailAiSummary(emailId, force = false) {
-    return http.post('/email/aiSummary', {emailId, force}, {timeout: 60 * 1000})
+    return http.post('/email/aiSummary', {emailId, force}, {timeout: 60 * 1000, noMsg: true})
 }
 
 // AI/借鉴第二批：附件文本提取（文本/PDF/图片OCR，服务端缓存）
 export function emailAttText(attId) {
-    return http.post('/email/attText', {attId}, {timeout: 90 * 1000})
+    return http.post('/email/attText', {attId}, {timeout: 90 * 1000, noMsg: true})
 }
 
 // AI 翻译：target auto/zh/en，服务端缓存
 export function emailAiTranslate(emailId, target = 'auto') {
-    return http.post('/email/aiTranslate', {emailId, target}, {timeout: 120 * 1000})
+    return http.post('/email/aiTranslate', {emailId, target}, {timeout: 120 * 1000, noMsg: true})
 }

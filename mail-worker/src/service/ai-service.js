@@ -134,7 +134,10 @@ const aiService = {
 					}
 				],
 				temperature: 0.2,
-				max_tokens: 800
+				max_tokens: 1200,
+				// GLM-4.7-Flash 是推理模型：不关思考时思考耗尽 token 预算，
+				// content 为空 finish=length（实测 800 全耗思考、26 秒才失败）
+				chat_template_kwargs: { enable_thinking: false }
 			});
 			content = typeof result === 'string' ? result : (result?.choices?.[0]?.message?.content ?? result?.response ?? '');
 		} catch (e) {
@@ -226,7 +229,8 @@ const aiService = {
 					{ role: 'user', content: wrapUntrusted(input, 'EMAIL_TRANSLATE') }
 				],
 				temperature: 0.2,
-				max_tokens: 2400
+				max_tokens: 2400,
+				chat_template_kwargs: { enable_thinking: false }
 			});
 			return stripInvisible(typeof result === 'string' ? result
 				: (result?.choices?.[0]?.message?.content ?? result?.response ?? ''))
