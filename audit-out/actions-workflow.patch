@@ -1,0 +1,67 @@
+From 978871b84aa6d77b519f97b1a1d19d789678a7f5 Mon Sep 17 00:00:00 2001
+From: fuofox <fuo@me.com>
+Date: Thu, 24 Dec 2026 02:46:28 +0000
+Subject: [PATCH] security: least-privilege Actions permissions, secrets-only
+ sensitive env
+
+---
+ .github/workflows/deploy-cloudflare.yml | 26 ++++++++++---------------
+ 1 file changed, 10 insertions(+), 16 deletions(-)
+
+diff --git a/.github/workflows/deploy-cloudflare.yml b/.github/workflows/deploy-cloudflare.yml
+index 3ef3c9a..5ddaf82 100644
+--- a/.github/workflows/deploy-cloudflare.yml
++++ b/.github/workflows/deploy-cloudflare.yml
+@@ -1,5 +1,8 @@
+ name: 🚀 Deploy cloud-mail to Cloudflare Workers
+ 
++permissions:
++  contents: read
++
+ on:
+   push:
+     branches: [ main ]
+@@ -17,13 +20,13 @@ jobs:
+       NAME: ${{ secrets.NAME || vars.NAME || 'cloud-mail' }}
+       DOMAIN: ${{ secrets.DOMAIN || vars.DOMAIN }}
+       ADMIN: ${{ secrets.ADMIN || vars.ADMIN }}
+-      PASSWORD: ${{ secrets.PASSWORD || vars.PASSWORD }}
+-      JWT_SECRET: ${{ secrets.JWT_SECRET || vars.JWT_SECRET }}
+-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN || vars.CLOUDFLARE_API_TOKEN }}
+-      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || vars.CLOUDFLARE_ACCOUNT_ID }}
+-      D1_DATABASE_ID: ${{ secrets.D1_DATABASE_ID || vars.D1_DATABASE_ID }}
+-      KV_NAMESPACE_ID: ${{ secrets.KV_NAMESPACE_ID || vars.KV_NAMESPACE_ID }}
+-      R2_BUCKET_NAME: ${{ secrets.R2_BUCKET_NAME || vars.R2_BUCKET_NAME }}
++      PASSWORD: ${{ secrets.PASSWORD }}
++      JWT_SECRET: ${{ secrets.JWT_SECRET }}
++      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
++      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
++      D1_DATABASE_ID: ${{ secrets.D1_DATABASE_ID }}
++      KV_NAMESPACE_ID: ${{ secrets.KV_NAMESPACE_ID }}
++      R2_BUCKET_NAME: ${{ secrets.R2_BUCKET_NAME }}
+       PROJECT_LINK: ${{ secrets.PROJECT_LINK || vars.PROJECT_LINK }}
+       AI_MODEL: ${{ secrets.AI_MODEL || vars.AI_MODEL || '@cf/meta/llama-3.1-8b-instruct-fast' }}
+       EMAIL: ${{ secrets.EMAIL || vars.EMAIL }}
+@@ -116,9 +119,6 @@ jobs:
+           sed -i "s|\${PROJECT_LINK}|${PROJECT_LINK}|g" "$CONFIG_FILE"
+           sed -i "s|\${ANALYSIS_CACHE}|${ANALYSIS_CACHE}|g" "$CONFIG_FILE"
+           sed -i "s|\${AI_MODEL}|${AI_MODEL}|g" "$CONFIG_FILE"
+-          sed -i "s|\${LINUXDO_CLIENT_ID}|${LINUXDO_CLIENT_ID}|g" "$CONFIG_FILE"
+-          sed -i "s|\${LINUXDO_CLIENT_SECRET}|${LINUXDO_CLIENT_SECRET}|g" "$CONFIG_FILE"
+-          sed -i "s|\${LINUXDO_CALLBACK_URL}|${LINUXDO_CALLBACK_URL}|g" "$CONFIG_FILE"
+           
+           echo "✅ Environment setup completed."
+ 
+@@ -223,9 +223,3 @@ jobs:
+           echo "worker_url=$WORKER_URL" >> $GITHUB_OUTPUT
+           echo "✅ Setup completed."
+ 
+-      - name: 🗑️ Delete workflow runs
+-        uses: GitRML/delete-workflow-runs@main
+-        continue-on-error: true
+-        with:
+-          retain_days: '1'
+-          keep_minimum_runs: '0'
+-- 
+2.43.0
+

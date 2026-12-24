@@ -1,0 +1,510 @@
+{
+  "generated": "2026-12-24",
+  "scope": "fork increment 20662c5..HEAD plus follow-up",
+  "findings": [
+    {
+      "id": "A1",
+      "status": "fixed",
+      "severity": "Critical",
+      "title": "KV backend /oss anonymous read of setting/session/public token",
+      "source_location": "mail-worker/src/index.js:39",
+      "fix_commits": [
+        "6ac77e6",
+        "1e3431c",
+        "fa70667"
+      ],
+      "notes": "See README-UI.md security batches 2026-12-24"
+    },
+    {
+      "id": "A2",
+      "status": "fixed",
+      "severity": "High",
+      "title": "OAuth bindUser did not verify identity ownership",
+      "source_location": "mail-worker/src/service/oauth-service.js:13",
+      "fix_commits": [
+        "6ac77e6",
+        "1e3431c",
+        "fa70667"
+      ],
+      "notes": "See README-UI.md security batches 2026-12-24"
+    },
+    {
+      "id": "A3",
+      "status": "fixed",
+      "severity": "High",
+      "title": "Telegram preview body style injection XSS",
+      "source_location": "mail-worker/src/template/email-html.js:67",
+      "fix_commits": [
+        "6ac77e6",
+        "1e3431c",
+        "fa70667"
+      ],
+      "notes": "See README-UI.md security batches 2026-12-24"
+    },
+    {
+      "id": "A6",
+      "status": "fixed",
+      "severity": "Medium",
+      "title": "Credential endpoints no rate limit, user enumeration, fast hash",
+      "source_location": "mail-worker/src/service/login-service.js:230",
+      "fix_commits": [
+        "6ac77e6",
+        "1e3431c",
+        "fa70667"
+      ],
+      "notes": "See README-UI.md security batches 2026-12-24"
+    },
+    {
+      "id": "A7",
+      "status": "fixed",
+      "severity": "Medium",
+      "title": "MCP batch/auth-failure rate limits and body limits missing",
+      "source_location": "mail-worker/src/api/mcp-api.js:80",
+      "fix_commits": [
+        "6ac77e6",
+        "1e3431c",
+        "fa70667"
+      ],
+      "notes": "See README-UI.md security batches 2026-12-24"
+    },
+    {
+      "id": "A9",
+      "status": "fixed",
+      "severity": "Low",
+      "title": "Image proxy planted-URL trigger and body oracle",
+      "source_location": "mail-worker/src/service/proxy-service.js:45",
+      "fix_commits": [
+        "6ac77e6",
+        "1e3431c",
+        "fa70667"
+      ],
+      "notes": "See README-UI.md security batches 2026-12-24"
+    },
+    {
+      "id": "A10",
+      "status": "fixed",
+      "severity": "Low",
+      "title": "Error echo, XFF trust, revoked token config, fixed OAuth state",
+      "source_location": "mail-worker/src/hono/hono.js:8",
+      "fix_commits": [
+        "6ac77e6",
+        "1e3431c",
+        "fa70667"
+      ],
+      "notes": "See README-UI.md security batches 2026-12-24"
+    },
+    {
+      "id": "B1",
+      "status": "fixed",
+      "severity": "High",
+      "title": "Temp mailbox hijack via formal account registration",
+      "source_location": "mail-worker/src/service/account-service.js:50",
+      "fix_commits": [
+        "6ac77e6",
+        "1e3431c",
+        "fa70667"
+      ],
+      "notes": "See README-UI.md security batches 2026-12-24"
+    },
+    {
+      "id": "B2",
+      "status": "fixed",
+      "severity": "Medium",
+      "title": "Credentials not revoked on disable/delete (MCP/TG/IMAP/session)",
+      "source_location": "mail-worker/src/service/mcp-service.js:155",
+      "fix_commits": [
+        "6ac77e6",
+        "1e3431c",
+        "fa70667"
+      ],
+      "notes": "See README-UI.md security batches 2026-12-24"
+    },
+    {
+      "id": "B3",
+      "status": "fixed",
+      "severity": "Medium",
+      "title": "IMAP token cross-account list via global/allReceive",
+      "source_location": "mail-worker/src/security/security.js:180",
+      "fix_commits": [
+        "6ac77e6",
+        "1e3431c",
+        "fa70667"
+      ],
+      "notes": "See README-UI.md security batches 2026-12-24"
+    },
+    {
+      "id": "B4",
+      "status": "fixed",
+      "severity": "Medium",
+      "title": "Plus-address registration interception",
+      "source_location": "mail-worker/src/service/login-service.js:83",
+      "fix_commits": [
+        "6ac77e6",
+        "1e3431c",
+        "fa70667"
+      ],
+      "notes": "See README-UI.md security batches 2026-12-24"
+    },
+    {
+      "id": "B5",
+      "status": "fixed",
+      "severity": "Low",
+      "title": "Reply reference, batch/rate limits, races, false success, oracles",
+      "source_location": "mail-worker/src/service/email-service.js:759",
+      "fix_commits": [
+        "6ac77e6",
+        "1e3431c",
+        "fa70667"
+      ],
+      "notes": "See README-UI.md security batches 2026-12-24"
+    },
+    {
+      "id": "B6",
+      "status": "fixed",
+      "severity": "Medium",
+      "title": "Attachment capability URL and cross-user key reuse",
+      "source_location": "mail-worker/src/service/att-service.js:151",
+      "fix_commits": [
+        "6ac77e6",
+        "1e3431c",
+        "fa70667"
+      ],
+      "notes": "See README-UI.md security batches 2026-12-24"
+    },
+    {
+      "id": "C1",
+      "status": "fixed",
+      "severity": "Critical",
+      "title": "setting:query prefix collision writes WebDAV and steals password",
+      "source_location": "mail-worker/src/security/security.js:107",
+      "fix_commits": [
+        "6ac77e6",
+        "1e3431c",
+        "fa70667"
+      ],
+      "notes": "See README-UI.md security batches 2026-12-24"
+    },
+    {
+      "id": "C2",
+      "status": "fixed",
+      "severity": "High",
+      "title": "Single delegated permission takes over site",
+      "source_location": "mail-worker/src/service/user-service.js:313",
+      "fix_commits": [
+        "6ac77e6",
+        "1e3431c",
+        "fa70667"
+      ],
+      "notes": "See README-UI.md security batches 2026-12-24"
+    },
+    {
+      "id": "C3",
+      "status": "fixed",
+      "severity": "High",
+      "title": "setting:set mass assignment and cleanup mass delete",
+      "source_location": "mail-worker/src/service/setting-service.js:297",
+      "fix_commits": [
+        "6ac77e6",
+        "1e3431c",
+        "fa70667"
+      ],
+      "notes": "See README-UI.md security batches 2026-12-24"
+    },
+    {
+      "id": "C4",
+      "status": "fixed",
+      "severity": "High",
+      "title": "setting/query plaintext secrets and gateway heartbeat key",
+      "source_location": "mail-worker/src/service/setting-service.js:130",
+      "fix_commits": [
+        "6ac77e6",
+        "1e3431c",
+        "fa70667"
+      ],
+      "notes": "See README-UI.md security batches 2026-12-24"
+    },
+    {
+      "id": "C5",
+      "status": "fixed",
+      "severity": "High",
+      "title": "User list exposed password hash and salt",
+      "source_location": "mail-worker/src/service/user-service.js:206",
+      "fix_commits": [
+        "6ac77e6",
+        "1e3431c",
+        "fa70667"
+      ],
+      "notes": "See README-UI.md security batches 2026-12-24"
+    },
+    {
+      "id": "C6",
+      "status": "fixed",
+      "severity": "Medium",
+      "title": "all-email:query backend was full-site mail read",
+      "source_location": "mail-worker/src/api/all-email-api.js:6",
+      "fix_commits": [
+        "6ac77e6",
+        "1e3431c",
+        "fa70667"
+      ],
+      "notes": "See README-UI.md security batches 2026-12-24"
+    },
+    {
+      "id": "C7",
+      "status": "fixed",
+      "severity": "Medium",
+      "title": "IMAP/temp-mail/recycle bypass permission keys and prefix limits",
+      "source_location": "mail-worker/src/api/imap-api.js:44",
+      "fix_commits": [
+        "6ac77e6",
+        "1e3431c",
+        "fa70667"
+      ],
+      "notes": "See README-UI.md security batches 2026-12-24"
+    },
+    {
+      "id": "C8",
+      "status": "fixed",
+      "severity": "Medium",
+      "title": "Provider/TG test impersonation and webhook origin redirect",
+      "source_location": "mail-worker/src/service/provider-service.js:367",
+      "fix_commits": [
+        "6ac77e6",
+        "1e3431c",
+        "fa70667"
+      ],
+      "notes": "See README-UI.md security batches 2026-12-24"
+    },
+    {
+      "id": "C9",
+      "status": "fixed",
+      "severity": "Medium",
+      "title": "Migration triggered by anonymous request, failure lockout",
+      "source_location": "mail-worker/src/init/init.js:5",
+      "fix_commits": [
+        "6ac77e6",
+        "1e3431c",
+        "fa70667"
+      ],
+      "notes": "See README-UI.md security batches 2026-12-24"
+    },
+    {
+      "id": "C10",
+      "status": "fixed",
+      "severity": "Medium",
+      "title": "Default login-only routes plus prefix matching",
+      "source_location": "mail-worker/src/security/security.js:14",
+      "fix_commits": [
+        "6ac77e6",
+        "1e3431c",
+        "fa70667"
+      ],
+      "notes": "See README-UI.md security batches 2026-12-24"
+    },
+    {
+      "id": "C11",
+      "status": "fixed",
+      "severity": "Low",
+      "title": "Frontend visibility vs backend mismatch, info exposure",
+      "source_location": "mail-vue/src/views/sys-setting/index.vue:1",
+      "fix_commits": [
+        "6ac77e6",
+        "1e3431c",
+        "fa70667"
+      ],
+      "notes": "See README-UI.md security batches 2026-12-24"
+    },
+    {
+      "id": "D1",
+      "status": "fixed",
+      "severity": "High",
+      "title": "Plaintext secret issuance and over-wide masking (see C4)",
+      "source_location": "mail-worker/src/service/setting-service.js:130",
+      "fix_commits": [
+        "6ac77e6",
+        "1e3431c",
+        "fa70667"
+      ],
+      "notes": "See README-UI.md security batches 2026-12-24"
+    },
+    {
+      "id": "D2",
+      "status": "fixed",
+      "severity": "High",
+      "title": "TG webhook secret mask write-back becomes known value",
+      "source_location": "mail-worker/src/service/setting-service.js:154",
+      "fix_commits": [
+        "6ac77e6",
+        "1e3431c",
+        "fa70667"
+      ],
+      "notes": "See README-UI.md security batches 2026-12-24"
+    },
+    {
+      "id": "D3",
+      "status": "fixed",
+      "severity": "High",
+      "title": "Resend webhook fail-open when unconfigured",
+      "source_location": "mail-worker/src/service/agg-webhook-service.js:48",
+      "fix_commits": [
+        "6ac77e6",
+        "1e3431c",
+        "fa70667"
+      ],
+      "notes": "See README-UI.md security batches 2026-12-24"
+    },
+    {
+      "id": "D4",
+      "status": "fixed",
+      "severity": "High",
+      "title": "Telegram view link permanent bearer",
+      "source_location": "mail-worker/src/service/telegram-service.js:82",
+      "fix_commits": [
+        "6ac77e6",
+        "1e3431c",
+        "fa70667"
+      ],
+      "notes": "See README-UI.md security batches 2026-12-24"
+    },
+    {
+      "id": "D5",
+      "status": "fixed",
+      "severity": "High",
+      "title": "System secrets plaintext in D1 and KV cache",
+      "source_location": "mail-worker/src/service/setting-service.js:49",
+      "fix_commits": [
+        "6ac77e6",
+        "1e3431c",
+        "fa70667"
+      ],
+      "notes": "See README-UI.md security batches 2026-12-24"
+    },
+    {
+      "id": "D6",
+      "status": "fixed",
+      "severity": "Medium",
+      "title": "jwt_secret public fallback, one key many uses, no AAD",
+      "source_location": "mail-worker/src/utils/secret-crypto.js:11",
+      "fix_commits": [
+        "6ac77e6",
+        "1e3431c",
+        "fa70667"
+      ],
+      "notes": "See README-UI.md security batches 2026-12-24"
+    },
+    {
+      "id": "D7",
+      "status": "fixed",
+      "severity": "Medium",
+      "title": "WebDAV host change leaks old password, downgrade, SSRF surface",
+      "source_location": "mail-worker/src/service/webdav-service.js:78",
+      "fix_commits": [
+        "6ac77e6",
+        "1e3431c",
+        "fa70667"
+      ],
+      "notes": "See README-UI.md security batches 2026-12-24"
+    },
+    {
+      "id": "D8",
+      "status": "fixed",
+      "severity": "Medium",
+      "title": "Outbound webhook no SSRF check, full body exfil, delete still forwards",
+      "source_location": "mail-worker/src/service/webhook-service.js:5",
+      "fix_commits": [
+        "6ac77e6",
+        "1e3431c",
+        "fa70667"
+      ],
+      "notes": "See README-UI.md security batches 2026-12-24"
+    },
+    {
+      "id": "D9",
+      "status": "fixed",
+      "severity": "Medium",
+      "title": "MCP/AI prompt-injection framing inconsistent, code unverified",
+      "source_location": "mail-worker/src/service/mcp-service.js:322",
+      "fix_commits": [
+        "6ac77e6",
+        "1e3431c",
+        "fa70667"
+      ],
+      "notes": "See README-UI.md security batches 2026-12-24"
+    },
+    {
+      "id": "D10",
+      "status": "fixed",
+      "severity": "Medium",
+      "title": "Third-party errors stored/echoed, aggregation duplicate send",
+      "source_location": "mail-worker/src/service/provider-service.js:243",
+      "fix_commits": [
+        "6ac77e6",
+        "1e3431c",
+        "fa70667"
+      ],
+      "notes": "See README-UI.md security batches 2026-12-24"
+    },
+    {
+      "id": "D11",
+      "status": "fixed",
+      "severity": "Low",
+      "title": "CRLF headers, PDF decompression limits, secret text inputs",
+      "source_location": "mail-worker/src/providers/const.js:49",
+      "fix_commits": [
+        "6ac77e6",
+        "1e3431c",
+        "fa70667"
+      ],
+      "notes": "See README-UI.md security batches 2026-12-24"
+    },
+    {
+      "id": "E1",
+      "status": "fixed",
+      "severity": "Low",
+      "title": "wrangler.toml tracked and not gitignored (accidental secret push)",
+      "source_location": ".gitignore:31",
+      "fix_commits": [],
+      "notes": "Security follow-up 2026-12-24"
+    },
+    {
+      "id": "E2",
+      "status": "fixed",
+      "severity": "Medium",
+      "title": "CORS wildcard and missing main-site security headers",
+      "source_location": "mail-worker/src/hono/hono.js:8",
+      "fix_commits": [],
+      "notes": "Security follow-up 2026-12-24"
+    },
+    {
+      "id": "E3",
+      "status": "patch_ready_pending_workflow_scope",
+      "severity": "Medium",
+      "title": "GitHub Actions broad permissions and vars fallback for secrets",
+      "source_location": ".github/workflows/deploy-cloudflare.yml:3",
+      "fix_commits": [],
+      "notes": "Security follow-up 2026-12-24"
+    },
+    {
+      "id": "E4",
+      "status": "fixed",
+      "severity": "Low",
+      "title": "DOMPurify retained email style fixed/sticky visual deception",
+      "source_location": "mail-vue/src/utils/email-html.js:11",
+      "fix_commits": [],
+      "notes": "Security follow-up 2026-12-24"
+    },
+    {
+      "id": "E5",
+      "status": "fixed",
+      "severity": "Medium",
+      "title": "Provider dialog double-unwrapped response, configured keys showed unconfigured",
+      "source_location": "mail-vue/src/views/sys-setting/provider-setting.vue:157",
+      "fix_commits": [],
+      "notes": "Security follow-up 2026-12-24"
+    }
+  ],
+  "scans": {
+    "gitleaks": "tool unavailable; grep-pattern substitute over 55 commits: 3 hits, all placeholders/dev-test jwt_secret (not production, verified unequal), no Resend/GitHub/AWS/TG/private-key patterns",
+    "pnpm_audit": "needs_validation: registry.npmjs.org audit endpoint ECONNRESET repeatedly; npmmirror has no audit endpoint"
+  }
+}

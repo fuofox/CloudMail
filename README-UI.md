@@ -1130,3 +1130,25 @@ temp-mail/list、imap/password、/test、未知路径均 401；MCP 未授权 401
 TG webhook 无 secret 403。未做登录态实测（不冒用管理员密码）：登录后
 列表/设置/MCP 只读、webhook 接收端最小正文兼容、wait_for_code 认证
 默认、Google 登录（如启用）需 Jeremy 确认。
+
+## 安全补做（2026-12-24，外部审计方案对照后）
+
+- **wrangler.toml 防误推**：移出 git 跟踪并加入 .gitignore（backups/ 同），
+  仓库保留 `mail-worker/wrangler.example.toml` 占位版；本地文件与部署不受影响。
+- **CORS 收窄 + 安全头**：CORS 只放行本站 9 个 mail.* 入口与当前 host 的
+  workers.dev 备用入口（无 Origin 的 MCP/webhook/TG 服务端调用不受影响，
+  浏览器跨站调 API 不再放行）；主站 HTML 与 API 响应加 CSP
+  frame-ancestors 'none'、X-Frame-Options DENY、nosniff、Referrer-Policy。
+- **Actions 最小化**：permissions contents:read、敏感 env 只用 secrets、
+  删 delete-workflow-runs 与 LinuxDo 残留。补丁在
+  `audit-out/actions-workflow.patch`，因当前 GitHub 授权缺 workflow scope
+  未能推送，需 Jeremy 刷新授权或手动应用。
+- **DOMPurify style 作用域化**：阅读区剥离邮件 CSS 的 position:fixed/sticky
+  与极值 z-index（>999），保留普通排版。
+- **发信渠道弹窗修复**：axios 拦截器已解包 data，弹窗又解构一层导致 load
+  抛错、域名为空显示未配置；生产 providers 数据完好（3 域名 Resend 已配置），
+  修复解构后正常显示。
+- **审计台账**：`audit-out/findings.json` / `INDEX.md` / `coverage_ledger.json`
+  （40 条，id 一致）。git 历史密钥模式扫描（gitleaks 无工具，grep 替代，
+  55 commits）：仅占位与 dev/test jwt_secret（已验证与生产不同），无真实密钥迹象。
+  pnpm audit 因 registry 审计端点连接重置未能完成，标 needs_validation。

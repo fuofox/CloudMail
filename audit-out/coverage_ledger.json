@@ -1,0 +1,30 @@
+{
+  "generated": "2026-12-24",
+  "areas": [
+    {
+      "area": "fork increment diff + auth/routes/storage/send/webhook",
+      "status": "read",
+      "notes": "47 commits, four trust boundaries, 33 findings"
+    },
+    {
+      "area": "Wave E deployment/supply chain",
+      "status": "read",
+      "notes": "Actions, lockfiles, git history pattern scan, CORS/CSP"
+    },
+    {
+      "area": "DOMPurify/attachments/CID/SQL/Turnstile/domain allowlist",
+      "status": "read",
+      "notes": "follow-up review 2026-12-24"
+    },
+    {
+      "area": "dependency CVE",
+      "status": "needs_validation",
+      "notes": "pnpm audit registry unreachable"
+    },
+    {
+      "area": "production runtime/login-state",
+      "status": "not_read",
+      "notes": "no admin credential use; anonymous checks only"
+    }
+  ]
+}
