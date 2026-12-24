@@ -1,3 +1,5 @@
+# Copy to wrangler.toml and fill in your own bindings/secrets.
+# wrangler.toml is gitignored: never commit real secrets.
 name = "cloud-mail"
 main = "src/index.js"
 compatibility_date = "2025-06-04"
