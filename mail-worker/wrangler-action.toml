@@ -50,6 +50,7 @@ analysis_cache = "${ANALYSIS_CACHE}"
 domain = "${DOMAIN}"
 admin = "${ADMIN}"
 project_link = "${PROJECT_LINK}"
+release_sha = "${RELEASE_SHA}"
 
 [build]
 command = "pnpm --prefix ../mail-vue install && pnpm --prefix ../mail-vue run build"

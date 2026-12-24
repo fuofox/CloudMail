@@ -445,7 +445,7 @@ const userService = {
 
 	async initAdmin(c) {
 		const email = c.env.admin;
-		const password = c.env.password;
+		const password = c.env.CLOUD_MAIL_BOOTSTRAP_PASSWORD ?? c.env.password;
 
 		if (!email || !password) {
 			return;

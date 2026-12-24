@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
+import { prepareProduction } from '../scripts/prepare-production.mjs';
 
 const read = path => fs.readFileSync(new URL('../' + path, import.meta.url), 'utf8');
 function load(path, bindings, suffix = '') {
@@ -163,17 +164,84 @@ test('production template/workflow cannot substitute secrets into ordinary vars'
 
 test('deployment gate rejects plain-text/missing secrets and never outputs their values', async () => {
   const source = read('scripts/check-secret-bindings.mjs');
+  for (const names of [['jwt_secret', 'password'], ['CLOUD_MAIL_MASTER_SECRET', 'CLOUD_MAIL_BOOTSTRAP_PASSWORD']]) {
   for (const type of ['plain_text', 'secret_text', null]) {
     const messages = [];
     const context = vm.createContext({ AbortSignal, encodeURIComponent,
       process: { env: { CLOUDFLARE_ACCOUNT_ID: 'test', CLOUDFLARE_API_TOKEN: 'test', NAME: 'test' } },
       console: { log: value => messages.push(value) },
       fetch: async () => ({ ok: true, json: async () => ({ success: true, result: { bindings: type
-        ? ['jwt_secret', 'password'].map(name => ({ name, type, text: 'SENSITIVE-MARKER' })) : [] } }) })
+        ? names.map(name => ({ name, type, text: 'SENSITIVE-MARKER' })) : [] } }) })
     });
     const task = vm.runInContext('(async () => {' + source + '})()', context);
     if (type === 'secret_text') await task;
     else await assert.rejects(task, /must be migrated/);
     assert.ok(messages.every(message => !message.includes('SENSITIVE-MARKER')));
   }
+  }
+});
+
+test('release preparation preserves current secret values and records recovery before writes', async () => {
+  const events = [], masks = [];
+  let hasColumn = false, secretWrites = 0;
+  const bindings = [{ name: 'db', type: 'd1', id: 'database' },
+    { name: 'jwt_secret', type: 'plain_text', text: 'SYNTHETIC-MASTER' },
+    { name: 'password', type: 'plain_text', text: 'SYNTHETIC-BOOTSTRAP' }];
+  const fetchImpl = async (url, options) => {
+    const route = new URL(url).pathname;
+    let result;
+    if (route.endsWith('/settings')) result = { bindings };
+    else if (route.endsWith('/deployments')) result = { deployments: [{ versions: [{ version_id: 'previous', percentage: 100 }] }] };
+    else if (route.endsWith('/time_travel/bookmark')) result = { bookmark: 'recovery-point' };
+    else if (route.endsWith('/secrets')) {
+      assert.equal(events[0], 'recovery');
+      const body = JSON.parse(options.body);
+      assert.equal(body.type, 'secret_text');
+      assert.equal(body.text, body.name === 'CLOUD_MAIL_MASTER_SECRET' ? 'SYNTHETIC-MASTER' : 'SYNTHETIC-BOOTSTRAP');
+      secretWrites++; events.push('secret'); result = { name: body.name, type: body.type };
+    } else if (route.endsWith('/query')) {
+      const { sql } = JSON.parse(options.body);
+      if (sql.startsWith('ALTER TABLE')) {
+        assert.equal(events[0], 'recovery');
+        assert.match(sql, /credential_version INTEGER NOT NULL DEFAULT 1$/);
+        hasColumn = true; events.push('schema');
+      }
+      result = [{ success: true, results: [{ name: 'imap_password_id' }, ...(hasColumn ? [{ name: 'credential_version' }] : [])] }];
+    } else assert.fail('Unexpected endpoint');
+    return Response.json({ success: true, result });
+  };
+  const options = { env: { CLOUDFLARE_ACCOUNT_ID: 'account', CLOUDFLARE_API_TOKEN: 'test', NAME: 'worker' },
+    fetchImpl, record: data => { assert.equal(data.previousVersion, 'previous');
+      assert.equal(JSON.stringify(data).includes('SYNTHETIC'), false); events.push('recovery'); }, mask: value => masks.push(value) };
+  const result = await prepareProduction(options);
+  assert.equal(result.schemaAdded, true);
+  assert.equal(secretWrites, 2);
+  assert.equal(masks.length, 2);
+  // Subsequent releases already have canonical Secrets and the new schema.
+  bindings.splice(1, 2, { name: 'CLOUD_MAIL_MASTER_SECRET', type: 'secret_text' },
+    { name: 'CLOUD_MAIL_BOOTSTRAP_PASSWORD', type: 'secret_text' });
+  const again = await prepareProduction(options);
+  assert.equal(again.schemaAdded, false);
+  assert.equal(secretWrites, 2);
+  assert.equal(again.copiedSecrets.length, 0);
+});
+
+test('release preparation refuses to mutate without a known single-version recovery point', async () => {
+  let mutations = 0;
+  const fetchImpl = async (url, options) => {
+    if (options.method) mutations++;
+    const result = url.endsWith('/settings')
+      ? { bindings: [{ name: 'db', type: 'd1', id: 'database' }] }
+      : { deployments: [{ versions: [{ version_id: 'one', percentage: 50 }, { version_id: 'two', percentage: 50 }] }] };
+    return Response.json({ success: true, result });
+  };
+  await assert.rejects(prepareProduction({ env: { CLOUDFLARE_ACCOUNT_ID: 'account', CLOUDFLARE_API_TOKEN: 'test', NAME: 'worker' }, fetchImpl }), /split deployment/);
+  assert.equal(mutations, 0);
+});
+
+test('canonical master secret takes precedence while legacy Secret remains compatible', () => {
+  const ctx = load('src/utils/master-key.js', {}, '\nglobalThis.secret=masterSecret;');
+  assert.equal(ctx.secret({ env: { CLOUD_MAIL_MASTER_SECRET: 'canonical', jwt_secret: 'legacy' } }), 'canonical');
+  assert.equal(ctx.secret({ env: { jwt_secret: 'legacy' } }), 'legacy');
+  assert.match(read('src/const/constant.js'), /SETTING_VERSION: 318/);
 });

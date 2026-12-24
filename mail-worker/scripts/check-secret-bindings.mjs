@@ -9,8 +9,8 @@ if (!response.ok) throw new Error('Cannot verify Worker secret bindings; deploym
 const data = await response.json();
 if (!data.success) throw new Error('Cannot verify Worker secret bindings; deployment stopped');
 const bindings = data.result?.bindings || [];
-for (const name of ['jwt_secret', 'password']) {
-  if (!bindings.some(binding => binding.name === name && binding.type === 'secret_text')) {
+for (const [name, alias] of [['jwt_secret', 'CLOUD_MAIL_MASTER_SECRET'], ['password', 'CLOUD_MAIL_BOOTSTRAP_PASSWORD']]) {
+  if (!bindings.some(binding => [name, alias].includes(binding.name) && binding.type === 'secret_text')) {
     throw new Error(`${name} must be migrated to a Cloudflare Secret with its existing value before deployment. See docs/security-migration.md.`);
   }
 }

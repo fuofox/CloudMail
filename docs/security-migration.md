@@ -2,13 +2,17 @@
 
 These changes do not rotate the master key or deploy themselves from a pull request.
 
-## Required before the next production deployment
+## Production deployment preparation
 
 `jwt_secret` protects existing encrypted settings as well as tokens. **Preserve its exact current value.** Replacing it can make stored credentials unreadable. Keep an access-controlled backup before any production change.
 
-In the Cloudflare Worker Settings → Variables and Secrets, convert `jwt_secret` and `password` from ordinary text variables to Secrets, using the exact existing values. Verify both binding types are Secret. Do not paste values into issues, commits, logs or command-line arguments. The deployment workflow performs a read-only binding-type check and stops if migration has not been completed. It does not generate, upload or rotate secrets. For a new Worker, provision these secret bindings before enabling this workflow. Existing Worker Secrets are retained by Wrangler deployments.
+The authorized deployment workflow records the active Worker version and a D1 Time Travel recovery bookmark before any mutation. It prepares the additive `credential_version` column and copies the exact current readable legacy values into new Secrets named `CLOUD_MAIL_MASTER_SECRET` and `CLOUD_MAIL_BOOTSTRAP_PASSWORD`. New names avoid Cloudflare's variable/secret binding-name conflict. The old code continues using its original variables during preparation; the new code prefers the new Secrets. Deployment removes the old ordinary variables. Existing legacy bindings already of type Secret remain supported without attempting to retrieve their hidden values.
 
-The repository templates no longer contain either value. For local development use a gitignored `mail-worker/.dev.vars` containing local-only `jwt_secret` (at least the length required by `master-key.js`) and `password`. Never use production values locally. The `JWT_SECRET` / `PASSWORD` GitHub Actions variables are no longer used to rewrite TOML.
+No new key is generated. Secret values stay within the authorized runner process and Cloudflare's authenticated API, are registered with the Actions log masker, and are excluded from the recovery artifact and reports. Do not paste values into issues, commits, logs or command-line arguments. Unknown or missing production bindings stop the release rather than creating a replacement. New installations must provision Secret bindings before using this existing-installation workflow.
+
+The manual workflow input `prepare_only: true` runs only recovery recording, secret/schema preparation and validation. It does not deploy code. The production concurrency group prevents this preparation from racing another deployment from this workflow. The recovery artifact contains only version/database/bookmark metadata and is retained for seven days; D1 Time Travel remains subject to the account's retention window. It is not an offline database export. Restoring a database can discard newer mail, so do not restore data merely to roll back this additive schema change.
+
+The repository templates contain no sensitive values. For local development use a gitignored `mail-worker/.dev.vars` containing local-only `CLOUD_MAIL_MASTER_SECRET` (at least the strength required by `master-key.js`) and `CLOUD_MAIL_BOOTSTRAP_PASSWORD`, or the compatible legacy names. Never use production values locally. `JWT_SECRET` / `PASSWORD` GitHub Actions variables are not used to rewrite TOML. A post-deployment API check verifies the release commit, 100% rollout, required Secret types and removal of legacy plain-text values.
 
 ## Application password migration
 

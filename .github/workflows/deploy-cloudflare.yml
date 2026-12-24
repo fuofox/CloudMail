@@ -10,6 +10,15 @@ on:
       - "mail-worker/**"
       - "mail-vue/**"
   workflow_dispatch:
+    inputs:
+      prepare_only:
+        description: 'Only record recovery metadata and prepare existing secrets/schema; do not deploy code'
+        type: boolean
+        default: false
+
+concurrency:
+  group: cloud-mail-production
+  cancel-in-progress: false
 
 jobs:
   Deploy-cloud-mail:
@@ -51,18 +60,36 @@ jobs:
           cache: "pnpm"
           cache-dependency-path: "./mail-worker/pnpm-lock.yaml"
 
+      - name: Run offline security regression tests
+        run: node --test mail-worker/test/security-regression.test.mjs
+
+      - name: Record recovery point and prepare existing secrets/schema
+        run: node mail-worker/scripts/prepare-production.mjs
+
+      - name: Save recovery metadata (no mail or secret values)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cloud-mail-recovery-${{ github.run_id }}
+          path: ${{ runner.temp }}/cloud-mail-rollback.json
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: Verify production secret bindings (read-only)
         run: node mail-worker/scripts/check-secret-bindings.mjs
 
       - name: 📦 Install dependencies
+        if: ${{ !inputs.prepare_only }}
         run: pnpm install --frozen-lockfile
         working-directory: ./mail-worker
 
       - name: 📡 Disable wrangler telemetry
+        if: ${{ !inputs.prepare_only }}
         working-directory: ./mail-worker
         run: pnpm wrangler telemetry disable
 
       - name: 🛠️ Set up environment
+        if: ${{ !inputs.prepare_only }}
         working-directory: ./mail-worker
         run: |
           
@@ -114,10 +141,12 @@ jobs:
           sed -i "s|\${PROJECT_LINK}|${PROJECT_LINK}|g" "$CONFIG_FILE"
           sed -i "s|\${ANALYSIS_CACHE}|${ANALYSIS_CACHE}|g" "$CONFIG_FILE"
           sed -i "s|\${AI_MODEL}|${AI_MODEL}|g" "$CONFIG_FILE"
+          sed -i "s|\${RELEASE_SHA}|${GITHUB_SHA}|g" "$CONFIG_FILE"
           
           echo "✅ Environment setup completed."
 
       - name: ⚡ Set up KV database
+        if: ${{ !inputs.prepare_only }}
         working-directory: ./mail-worker
         run: |
           
@@ -156,6 +185,7 @@ jobs:
           echo "✅ Setup completed."
 
       - name: 🐬 Set up D1 database
+        if: ${{ !inputs.prepare_only }}
         working-directory: ./mail-worker
         run: |
           
@@ -195,16 +225,18 @@ jobs:
 
       - name: 🚀 Start deployment
         id: deploy
+        if: ${{ !inputs.prepare_only }}
         working-directory: ./mail-worker
         run: |
           echo "🚀 Starting deployment..."
+          set +e
           pnpm wrangler deploy -c wrangler-action.toml 2>&1 \
             | tee deploy.log \
             | grep -v "https://.*\.workers\.dev" \
-            | sed -E 's/env\.domain .*/env.domain (***)/' \
-            || true
+            | sed -E 's/env\.domain .*/env.domain (***)/'
           
           DEPLOY_EXIT_CODE=${PIPESTATUS[0]}
+          set -e
           if [ $DEPLOY_EXIT_CODE -ne 0 ]; then
             exit 1
           fi
@@ -217,4 +249,8 @@ jobs:
           
           echo "worker_url=$WORKER_URL" >> $GITHUB_OUTPUT
           echo "✅ Setup completed."
+
+      - name: Verify live release and Secret bindings
+        if: ${{ !inputs.prepare_only }}
+        run: node mail-worker/scripts/verify-production.mjs
 
