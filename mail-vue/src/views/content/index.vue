@@ -199,7 +199,7 @@
         </a>
       </el-tooltip>
     </div>
-    <div v-if="activePanel" class="cm-rail-panel">
+    <div v-if="activePanel" class="cm-rail-panel" :class="'cm-rail-panel-' + activePanel">
       <div class="cm-rail-panel-head">
         <span>{{ $t(activePanel==='security' ? 'securityAssessment' : 'aiSummary') }}</span>
         <button type="button" class="cm-rail-close" @click="activePanel=null"><Icon icon="lucide:x" width="15" height="15"/></button>
@@ -1092,10 +1092,12 @@ const handleDelete = () => {
 .cm-rail-btn:hover { opacity: 1; background: var(--el-fill-color-light); }
 .cm-rail-btn.active { opacity: 1; background: var(--el-fill-color); color: var(--el-color-primary); }
 .cm-rail-dot { position: absolute; top: 5px; right: 5px; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
-.cm-rail-panel { position: absolute; left: 50%; transform: translateX(-50%); top: 176px; z-index: 31; width: min(380px, calc(100% - 28px));
+.cm-rail-panel { position: absolute; left: 50%; transform: translateX(-50%); top: 176px; z-index: 31; width: min(560px, calc(100% - 28px));
   max-height: calc(100% - 120px); overflow: auto; border-radius: var(--cm-radius-xl);
   border: 1px solid var(--el-border-color-light); background: var(--el-bg-color);
   box-shadow: 0 10px 32px rgba(0,0,0,.16); font-size: 13px; }
+.cm-rail-panel-summary { width: min(900px, 80%, calc(100% - 28px)); }
+.cm-rail-panel-body, .cm-ai-body, .cm-ai-summary, .cm-ai-section li { overflow-wrap: anywhere; word-break: break-word; }
 .cm-rail-panel-head { display: flex; align-items: center; justify-content: space-between;
   padding: 12px 16px 10px; font-weight: 600; border-bottom: 1px solid var(--el-border-color-lighter, var(--el-border-color)); }
 .cm-rail-close { border: 0; background: transparent; color: inherit; cursor: pointer; display: grid; place-items: center;
@@ -1106,6 +1108,6 @@ const handleDelete = () => {
 .cm-rail-panel .cm-link-url { white-space: normal; word-break: break-all; }
 @media (max-width: 767px) {
   .cm-rail { top: auto; bottom: 14px; }
-  .cm-rail-panel { top: auto; bottom: 66px; width: min(320px, calc(100% - 12px)); max-height: 70%; }
+  .cm-rail-panel, .cm-rail-panel-summary { top: auto; bottom: 66px; width: calc(100% - 16px); max-height: 70%; }
 }
 </style>
