@@ -46,7 +46,7 @@
                            :min-width="emailWidth">
             <template #default="props">
               <div style="display: flex;gap: 5px;align-items: center">
-                <div class="email-row">{{ props.row.email }}</div>
+                <div class="email-row">{{ props.row.defaultEmail || props.row.email }}</div>
                 <template v-if="oauthPlatform(props.row)">
                   <el-avatar v-if="oauthPlatform(props.row).iconType === 'image'"
                              :src="oauthPlatform(props.row).icon"
@@ -599,7 +599,12 @@ const handleContextmenu = (row, column, cell, event) => {
 function setDefaultAccount(account) {
   if (account.isDefault || account.isDel !== 0) return
   accountSetDefault(account.accountId).then(() => {
+    // 即时更新弹窗徽标与背景用户列表该行，再拉取列表与服务端对齐
+    accountList.forEach(item => { item.isDefault = item.accountId === account.accountId ? 1 : 0 })
+    const row = users.value.find(item => item.userId === accountParams.userId)
+    if (row) row.defaultEmail = account.email
     getAccountList()
+    getUserList(false)
     if (accountParams.userId === userStore.user.userId) {
       userStore.refreshUserInfo()
       userStore.refreshList++
@@ -616,6 +621,11 @@ function deleteAccount(account) {
   }).then(() => {
     userDeleteAccount(account.accountId).then(() => {
       getAccountList()
+      getUserList(false)
+      if (accountParams.userId === userStore.user.userId) {
+        userStore.refreshUserInfo()
+        userStore.refreshList++
+      }
       ElMessage({
         message: t('delSuccessMsg'),
         type: "success",

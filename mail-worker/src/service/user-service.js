@@ -277,14 +277,16 @@ const userService = {
 
 		const types = [...new Set(list.map(user => user.type))];
 
-		const [emailCounts, delEmailCounts, sendCounts, delSendCounts, accountCounts, delAccountCounts, roleList] = await Promise.all([
+		const [emailCounts, delEmailCounts, sendCounts, delSendCounts, accountCounts, delAccountCounts, roleList, defaultAccounts] = await Promise.all([
 			emailService.selectUserEmailCountList(c, userIds, emailConst.type.RECEIVE),
 			emailService.selectUserEmailCountList(c, userIds, emailConst.type.RECEIVE, isDel.DELETE),
 			emailService.selectUserEmailCountList(c, userIds, emailConst.type.SEND),
 			emailService.selectUserEmailCountList(c, userIds, emailConst.type.SEND, isDel.DELETE),
 			accountService.selectUserAccountCountList(c, userIds),
 			accountService.selectUserAccountCountList(c, userIds, isDel.DELETE),
-			roleService.selectByIdsHasPermKey(c, types,'email:send')
+			roleService.selectByIdsHasPermKey(c, types,'email:send'),
+			userIds.length ? orm(c).select({ userId: account.userId, email: account.email }).from(account)
+				.where(and(inArray(account.userId, userIds), eq(account.isDel, isDel.NORMAL), eq(account.isDefault, 1))).all() : []
 		]);
 
 		const receiveMap = Object.fromEntries(emailCounts.map(item => [item.userId, item.count]));
@@ -294,6 +296,7 @@ const userService = {
 		const delReceiveMap = Object.fromEntries(delEmailCounts.map(item => [item.userId, item.count]));
 		const delSendMap = Object.fromEntries(delSendCounts.map(item => [item.userId, item.count]));
 		const delAccountMap = Object.fromEntries(delAccountCounts.map(item => [item.userId, item.count]));
+		const defaultEmailMap = Object.fromEntries(defaultAccounts.map(item => [item.userId, item.email]));
 
 		for (const user of list) {
 
@@ -306,6 +309,7 @@ const userService = {
 			user.delReceiveEmailCount = delReceiveMap[userId] || 0;
 			user.delSendEmailCount = delSendMap[userId] || 0;
 			user.delAccountCount = delAccountMap[userId] || 0;
+			user.defaultEmail = defaultEmailMap[userId] || user.email;
 
 			const roleIndex = roleList.findIndex(roleRow => user.type === roleRow.roleId);
 			let sendAction = {};
