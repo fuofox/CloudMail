@@ -8,12 +8,43 @@ DOMPurify.addHook('afterSanitizeAttributes', (node) => {
     node.setAttribute('rel', [...rel].join(' '))
 })
 
+// 安全补做：邮件 CSS 作用域化——剥离可逃逸阅读区的定位声明。
+// position:fixed/sticky 在 shadow DOM 内仍相对视口定位，可遮罩全站 UI 做视觉欺骗；
+// 极值 z-index 同理。普通排版样式（颜色/字号/间距/背景）保留。
+export function stripDangerousCss(css) {
+    return String(css || '')
+        .replace(/position\s*:\s*(fixed|sticky)\b[^;}]*;?/gi, '')
+        .replace(/z-index\s*:\s*(-?\d+)\b[^;}]*;?/gi, (match, value) =>
+            Math.abs(Number(value)) > 999 ? '' : match)
+}
+
 export function sanitizeEmailHtml(html) {
     if (!html) return html
-    return DOMPurify.sanitize(html, {
+    const clean = DOMPurify.sanitize(html, {
         WHOLE_DOCUMENT: true,
         ADD_ATTR: ['target'],
     })
+    const document = new DOMParser().parseFromString(clean, 'text/html')
+    document.querySelectorAll('style').forEach(element => {
+        element.textContent = stripDangerousCss(element.textContent)
+    })
+    document.querySelectorAll('[style]').forEach(element => {
+        const position = element.style.getPropertyValue('position').trim().toLowerCase()
+        if (position === 'fixed' || position === 'sticky') {
+            element.style.removeProperty('position')
+        }
+        const zIndex = Number(element.style.getPropertyValue('z-index'))
+        if (Number.isFinite(zIndex) && Math.abs(zIndex) > 999) {
+            element.style.removeProperty('z-index')
+        }
+    })
+    if (document.body?.style) {
+        const position = document.body.style.getPropertyValue('position').trim().toLowerCase()
+        if (position === 'fixed' || position === 'sticky') {
+            document.body.style.removeProperty('position')
+        }
+    }
+    return document.documentElement.outerHTML
 }
 
 const IMAGE_URL_ATTRIBUTES = ['src', 'poster', 'background', 'data-src', 'data-original', 'data-lazy-src']
