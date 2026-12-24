@@ -175,33 +175,33 @@
         </button>
       </el-tooltip>
       <el-tooltip v-if="aiSummaryEnabled" effect="dark" placement="bottom" :show-after="300" :content="$t('aiSummary')">
-        <button type="button" class="cm-rail-btn" :class="{active: activePanel==='summary'}" @click="togglePanel('summary')">
-          <Icon icon="lucide:sparkles" width="18" height="18"/>
+        <button type="button" class="cm-rail-btn" :class="{active: activePanel==='summary', loading: aiSummaryLoading}" @click="onSummaryClick">
+          <Icon :icon="aiSummaryLoading ? 'lucide:loader-circle' : 'lucide:sparkles'" width="18" height="18"/>
           <span v-if="aiSummaryData" class="cm-rail-dot cm-auth-low"></span>
         </button>
       </el-tooltip>
-      <el-tooltip v-if="hasRemoteImages && !imagesLoaded" effect="dark" placement="bottom" :show-after="300" :content="$t('loadImages')">
-        <button type="button" class="cm-rail-btn" :class="{active: activePanel==='images'}" @click="togglePanel('images')">
+      <el-tooltip v-if="hasRemoteImages" effect="dark" placement="bottom" :show-after="300" :content="$t('loadImages')">
+        <button type="button" class="cm-rail-btn" :class="{active: imagesLoaded}" @click="imagesLoaded = true">
           <Icon icon="lucide:image" width="18" height="18"/>
-          <span class="cm-rail-dot cm-auth-medium"></span>
+          <span class="cm-rail-dot" :class="imagesLoaded ? 'cm-auth-low' : 'cm-auth-medium'"></span>
         </button>
       </el-tooltip>
       <el-tooltip v-if="aiSummaryEnabled" effect="dark" placement="bottom" :show-after="300" :content="$t('aiTranslate')">
-        <button type="button" class="cm-rail-btn" :class="{active: activePanel==='translate' || showTranslation}" @click="togglePanel('translate')">
-          <Icon icon="lucide:languages" width="18" height="18"/>
+        <button type="button" class="cm-rail-btn" :class="{active: showTranslation, loading: aiTranslateLoading}" @click="toggleTranslate">
+          <Icon :icon="aiTranslateLoading ? 'lucide:loader-circle' : 'lucide:languages'" width="18" height="18"/>
           <span v-if="showTranslation" class="cm-rail-dot cm-auth-low"></span>
         </button>
       </el-tooltip>
       <el-tooltip v-if="verifyLink" effect="dark" placement="bottom" :show-after="300" :content="$t('verifyLinkDetected')">
-        <button type="button" class="cm-rail-btn" :class="{active: activePanel==='link'}" @click="togglePanel('link')">
+        <a class="cm-rail-btn" :href="verifyLink" target="_blank" rel="noopener noreferrer">
           <Icon icon="lucide:link" width="18" height="18"/>
           <span class="cm-rail-dot cm-auth-low"></span>
-        </button>
+        </a>
       </el-tooltip>
     </div>
     <div v-if="activePanel" class="cm-rail-panel">
       <div class="cm-rail-panel-head">
-        <span>{{ $t(activePanel==='security' ? 'securityAssessment' : activePanel==='summary' ? 'aiSummary' : activePanel==='images' ? 'loadImages' : activePanel==='translate' ? 'aiTranslate' : 'verifyLinkDetected') }}</span>
+        <span>{{ $t(activePanel==='security' ? 'securityAssessment' : 'aiSummary') }}</span>
         <button type="button" class="cm-rail-close" @click="activePanel=null"><Icon icon="lucide:x" width="15" height="15"/></button>
       </div>
       <div v-if="activePanel==='security'" class="cm-rail-panel-body">
@@ -221,6 +221,7 @@
           <span v-if="aiSummaryData?.truncated" class="cm-ai-tag">{{ $t('aiSummaryTruncated') }}</span>
           <button type="button" class="cm-sender-action" :disabled="aiSummaryLoading" @click="generateAiSummary(!!aiSummaryData)">{{ aiSummaryLoading ? $t('aiSummaryGenerating') : aiSummaryData ? $t('aiSummaryRegenerate') : $t('aiSummaryGenerate') }}</button>
         </div>
+        <div v-if="aiSummaryLoading && !aiSummaryData" class="cm-security-note">{{ $t('aiSummaryGenerating') }}</div>
         <div v-if="aiSummaryData" class="cm-ai-body">
           <p class="cm-ai-summary">{{ aiSummaryData.summary }}</p>
           <template v-for="section in aiSummarySections" :key="section.key">
@@ -229,30 +230,6 @@
               <ul><li v-for="(item, idx) in section.items" :key="idx">{{ item }}</li></ul>
             </div>
           </template>
-        </div>
-      </div>
-      <div v-else-if="activePanel==='images'" class="cm-rail-panel-body">
-        <p class="cm-security-note">{{ $t('remoteImagesBlocked') }}</p>
-        <button type="button" class="cm-sender-action" @click="imagesLoaded=true; activePanel=null">{{ $t('loadImages') }}</button>
-      </div>
-      <div v-else-if="activePanel==='translate'" class="cm-rail-panel-body">
-        <div v-if="showTranslation && translationData" class="cm-rail-ops">
-          <span>{{ $t(translationData.target==='zh' ? 'aiTranslatedToZh' : 'aiTranslatedToEn') }}</span>
-          <span v-if="translationData.cached" class="cm-ai-tag">{{ $t('aiSummaryCached') }}</span>
-          <span v-if="translationData.truncated" class="cm-ai-tag">{{ $t('aiTranslateTruncated') }}</span>
-        </div>
-        <div class="cm-rail-ops">
-          <button type="button" class="cm-sender-action" :disabled="aiTranslateLoading" @click="toggleTranslate">{{ aiTranslateLoading ? $t('aiTranslating') : showTranslation ? $t('aiTranslateShowOriginal') : $t('aiTranslate') }}</button>
-          <button type="button" class="cm-sender-action" :disabled="aiTranslateLoading" @click="onTranslateCommand('zh')">{{ $t('aiTranslateToZh') }}</button>
-          <button type="button" class="cm-sender-action" :disabled="aiTranslateLoading" @click="onTranslateCommand('en')">{{ $t('aiTranslateToEn') }}</button>
-        </div>
-      </div>
-      <div v-else-if="activePanel==='link'" class="cm-rail-panel-body">
-        <p class="cm-security-note">{{ $t('verifyLinkHint') }}</p>
-        <div class="cm-link-url" :title="verifyLink">{{ verifyLink }}</div>
-        <div class="cm-rail-ops">
-          <button type="button" class="cm-sender-action" @click="copyText(verifyLink)"><Icon icon="lucide:copy" width="15" height="15"/> {{ $t('copy') }}</button>
-          <a class="cm-sender-action cm-link-open" :href="verifyLink" target="_blank" rel="noopener noreferrer"><Icon icon="lucide:external-link" width="15" height="15"/> {{ $t('verifyLinkOpen') }}</a>
         </div>
       </div>
     </div>
@@ -442,11 +419,16 @@ async function runTranslate(target) {
   }
 }
 function toggleTranslate() {
+  if (aiTranslateLoading.value) return
   if (showTranslation.value) { showTranslation.value = false; return }
-  if (translationData.value) { showTranslation.value = true; return }
-  runTranslate('auto')
+  if (translationData.value?.target === 'zh') { showTranslation.value = true; return }
+  runTranslate('zh')
 }
-function onTranslateCommand(target) { runTranslate(target) }
+function onSummaryClick() {
+  if (activePanel.value === 'summary') { activePanel.value = null; return }
+  activePanel.value = 'summary'
+  if (!aiSummaryData.value && !aiSummaryLoading.value) generateAiSummary(false)
+}
 
 async function copyText(text) {
   if (!text) return
@@ -1103,6 +1085,8 @@ const handleDelete = () => {
 .cm-rail { position: absolute; left: 50%; transform: translateX(-50%); top: 124px; z-index: 30; display: flex; flex-direction: row; gap: 4px;
   padding: 6px; border-radius: var(--cm-radius-xl); border: 1px solid var(--el-border-color-light);
   background: var(--el-bg-color); box-shadow: 0 4px 18px rgba(0,0,0,.10); }
+.cm-rail-btn.loading svg { animation: cm-spin 1s linear infinite; }
+@keyframes cm-spin { to { transform: rotate(360deg); } }
 .cm-rail-btn { position: relative; width: 36px; height: 36px; display: grid; place-items: center;
   border: 0; border-radius: var(--cm-radius-md); background: transparent; color: inherit; cursor: pointer; opacity: .8; }
 .cm-rail-btn:hover { opacity: 1; background: var(--el-fill-color-light); }
