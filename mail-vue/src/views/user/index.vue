@@ -625,6 +625,7 @@ function setDefaultAccount(account) {
     if (accountParams.userId === userStore.user.userId) {
       // 个人设置「邮箱」行即时同步为新默认邮箱，再拉取与服务端对齐
       userStore.user.defaultAccount = {...(userStore.user.defaultAccount || {}), accountId: account.accountId, email: account.email}
+      userStore.user.email = account.email
       userStore.refreshUserInfo()
       userStore.refreshList++
     }

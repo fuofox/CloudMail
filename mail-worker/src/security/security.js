@@ -299,7 +299,7 @@ app.use('*', async (c, next) => {
 		throw new BizError(t('unauthorized'), 403);
 	}
 	const isEnvAdmin = !!c.env.admin
-		&& String(authInfo.user.email || '').toLowerCase() === String(c.env.admin).toLowerCase();
+		&& (authInfo.user.isEnvAdmin || String(authInfo.user.email || '').toLowerCase() === String(c.env.admin).toLowerCase());
 	if (isEnvAdminRoute && !isEnvAdmin) {
 		throw new BizError(t('unauthorized'), 403);
 	}

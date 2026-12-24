@@ -42,7 +42,7 @@ const userService = {
 			accountService.selectByEmailIncludeDel(c, userRow.email),
 			accountService.selectDefault(c, userId),
 			roleService.selectById(c, userRow.type),
-			userRow.email === c.env.admin ? Promise.resolve(['*']) : permService.userPermKeys(c, userId)
+			(await userService.isEnvAdminUser(c, userRow)) ? Promise.resolve(['*']) : permService.userPermKeys(c, userId)
 		]);
 
 		const user = {};
@@ -58,12 +58,20 @@ const userService = {
 		user.avatarUrl = userRow.avatarKey ? '/oss/' + userRow.avatarKey : '';
 		user.googleBind = await oauthService.myBinding(c, userId);
 
-		if (c.env.admin === userRow.email) {
+		if (await userService.isEnvAdminUser(c, userRow)) {
 			user.role = constant.ADMIN_ROLE
 			user.type = 0;
 		}
 
 		return user;
+	},
+
+	// env.admin 兼容：主邮箱已随默认邮箱切换时，仍以持有 env.admin 账号者为超级管理员
+	async isEnvAdminUser(c, userRow) {
+		if (!c.env.admin || !userRow) return false;
+		if (String(userRow.email).toLowerCase() === String(c.env.admin).toLowerCase()) return true;
+		const acc = await accountService.selectByEmailIncludeDel(c, c.env.admin);
+		return !!acc && acc.userId === userRow.userId;
 	},
 
 
@@ -140,26 +148,15 @@ const userService = {
 		return orm(c).select().from(user).where(sql`${user.email} COLLATE NOCASE = ${email}`).get();
 	},
 
-	// 登录标识通用：主邮箱 / 任一同名域名邮箱（account）/ 用户名（account.name 或邮箱前缀）
-	// 用户名命中多个不同用户时返回 null（只认邮箱），防串号；统一由 loginFail 文案拒绝。
+	// 登录入口=主邮箱或用户名（account.name，中英文均可、英文大小写不敏感）；
+	// 其他域名邮箱/邮箱前缀不可登录。用户名命中多个不同用户时拒绝。失败统一文案防枚举。
 	async selectByLoginIdentifier(c, identifier) {
 		const id = String(identifier || '').trim();
 		if (!id) return null;
-		if (id.includes('@')) {
-			const main = await this.selectByEmailIncludeDel(c, id);
-			if (main) return main;
-			const row = await orm(c).select({ u: user }).from(account)
-				.innerJoin(user, eq(account.userId, user.userId))
-				.where(and(sql`${account.email} COLLATE NOCASE = ${id}`, eq(account.isDel, isDel.NORMAL)))
-				.get();
-			if (row) return row.u;
-			// 前端带域名后缀时用户名会被拼成「用户名@域名」，回落按用户名解析
-			return this.selectByLoginIdentifier(c, id.split('@')[0]);
-		}
+		if (id.includes('@')) return this.selectByEmailIncludeDel(c, id);
 		const rows = await orm(c).select({ u: user }).from(account)
 			.innerJoin(user, eq(account.userId, user.userId))
-			.where(and(eq(account.isDel, isDel.NORMAL),
-				sql`(${account.name} COLLATE NOCASE = ${id} OR substr(${account.email}, 1, instr(${account.email}, '@') - 1) COLLATE NOCASE = ${id})`))
+			.where(and(eq(account.isDel, isDel.NORMAL), sql`${account.name} COLLATE NOCASE = ${id}`))
 			.all();
 		const byUser = new Map(rows.map(r => [r.u.userId, r.u]));
 		return byUser.size === 1 ? [...byUser.values()][0] : null;

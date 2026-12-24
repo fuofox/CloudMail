@@ -202,6 +202,7 @@ const accountService = {
 		if (fallback) {
 			await orm(c).update(account).set({ isDefault: 1 }).where(eq(account.accountId, fallback.accountId)).run();
 			fallback.isDefault = 1;
+			await this.syncMainEmail(c, userId, fallback.email).catch(() => {});
 		}
 		return fallback || null;
 	},
@@ -210,6 +211,22 @@ const accountService = {
 		const row = await orm(c).select().from(account)
 			.where(and(eq(account.userId, userId), eq(account.isDel, isDel.NORMAL), eq(account.isDefault, 1))).get();
 		return row || null;
+	},
+
+	// 默认=主邮箱统一：切换默认时同步 user.email（旧主邮箱仍是 account 普通邮箱，邮件不丢）
+	async syncMainEmail(c, userId, email) {
+		const clash = await c.env.db.prepare('SELECT user_id FROM user WHERE email = ? COLLATE NOCASE AND user_id != ?').bind(email, userId).first();
+		if (clash) throw new BizError('该邮箱已被其他用户用作主邮箱');
+		const old = await c.env.db.prepare('SELECT email FROM user WHERE user_id = ?').bind(userId).first();
+		await c.env.db.prepare('UPDATE user SET email = ? WHERE user_id = ?').bind(email, userId).run();
+		// 显示名随主邮箱迁移：旧主邮箱账号的自定义名（非前缀）带到新主邮箱账号
+		if (old?.email && old.email.toLowerCase() !== email.toLowerCase()) {
+			const oldAcc = await c.env.db.prepare('SELECT name FROM account WHERE user_id = ? AND email = ? COLLATE NOCASE').bind(userId, old.email).first();
+			const prefix = old.email.split('@')[0];
+			if (oldAcc?.name && oldAcc.name.toLowerCase() !== prefix.toLowerCase()) {
+				await c.env.db.prepare('UPDATE account SET name = ? WHERE user_id = ? AND email = ? COLLATE NOCASE').bind(oldAcc.name, userId, email).run();
+			}
+		}
 	},
 
 	// 设为默认显示邮箱：本人可设自己账号；管理员在用户列表操作他人时为该用户设默认
@@ -227,6 +244,7 @@ const accountService = {
 		}
 		await orm(c).update(account).set({ isDefault: 0 }).where(eq(account.userId, accountRow.userId)).run();
 		await orm(c).update(account).set({ isDefault: 1 }).where(eq(account.accountId, accountId)).run();
+		await this.syncMainEmail(c, accountRow.userId, accountRow.email);
 		return { ...accountRow, isDefault: 1 };
 	},
 

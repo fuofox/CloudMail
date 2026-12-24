@@ -249,6 +249,7 @@ async function setDefaultAccount(acc) {
   await accountSetDefault(acc.accountId);
   accountStore.accounts.forEach(a => { a.isDefault = a.accountId === acc.accountId ? 1 : 0; });
   userStore.user.defaultAccount = {...(userStore.user.defaultAccount || {}), accountId: acc.accountId, email: acc.email};
+  userStore.user.email = acc.email; // 默认=主邮箱同步
   if (selectedAccount.value === 'all') {
     accountStore.currentAccountId = acc.accountId;
     accountStore.currentAccount = {...acc, allReceive: 1};

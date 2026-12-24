@@ -1386,3 +1386,9 @@ SETTING_VERSION 317，新表 `notify_channel` / `webpush_subscription`（forkDB 
 - 根因：登录只按 user 主邮箱查询，默认邮箱 admin@tot.li 等同名域名邮箱无法登录。
 - 修复：`selectByLoginIdentifier` 三路解析——主邮箱、任一 account 域名邮箱、用户名（account.name 或邮箱前缀）；用户名命中多个不同用户时拒绝（只认邮箱）；前端登录框改「邮箱 / 用户名」，含 @ 按完整邮箱、中文用户名原样提交；失败文案统一「账号或密码错误」，限速/人机验证不变。
 - 验证：剥离临时配置部署 Worker Version `5ee53555`，主邮箱/默认邮箱/用户名/前缀四路登录实测均返回 token，9 入口 /login 全 200、双 cron 在。
+
+## 默认=主邮箱统一 + 登录收紧（2026-12-24，Jeremy 批准）
+- 设默认邮箱时同步改 user 主邮箱（`accountService.syncMainEmail`，旧主邮箱保留 account 普通邮箱不丢邮件，自定义显示名随迁）；默认删除回落时同样同步。
+- 当前默认 admin@tot.li 已同步为主邮箱（D1 备份 `backups/d1-before-main-email-sync-20261224.sql` 本地不提交）；本地 wrangler `admin` 同步改 admin@tot.li，另保留 env.admin 兼容判定（持有 env.admin 账号者仍为超级管理员，会话 isEnvAdmin 标记）。
+- 登录入口=主邮箱或用户名（account.name，中英文均可、英文大小写不敏感，用户名重名拒绝）；其他域名邮箱/邮箱前缀关闭。登录框「邮箱 / 用户名」，失败文案统一、限速不变。
+- 验证：剥离临时配置部署 Worker Version `1a377f8b`，admin@tot.li/萧哥/ADMIN/admin 登录返回 token，admin@ciceng.org/admin@fuofox.com 统一拒绝，9 入口 /login 全 200、双 cron 在。

@@ -304,7 +304,7 @@ const loginService = {
 		const jwt = await JwtUtils.generateToken(c,{ userId: userRow.userId, token: uuid, gen: constant.AUTH_GEN });
 
 		// A1 纵深：会话 KV 只存非敏感用户信息，密码哈希/盐不入 KV
-		const sessionUser = { ...userRow };
+		const sessionUser = { ...userRow, isEnvAdmin: await userService.isEnvAdminUser(c, userRow) };
 		delete sessionUser.password;
 		delete sessionUser.salt;
 		let authInfo = await c.env.kv.get(KvConst.AUTH_INFO + userRow.userId, { type: 'json' });
