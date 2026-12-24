@@ -263,7 +263,7 @@ const settingSearch = ref('')
 const settingSearchIndex = [
   {group: 'profile', keys: ['profile','username','emailAccount','password','changePassword']},
   {group: 'storage', keys: ['storageTitle','storageUsed']},
-  {group: 'channels', channel: 'tg', keys: ['tgBot','tgUserBind','tgAdminBot']},
+  {group: 'channels', channel: 'tg', keys: ['tgBot','tgUserBind']},
   {group: 'channels', keys: ['notifyChannels','webPushTitle','notifyChannelsDesc','notifyOverview']},
   {group: 'mcp', keys: ['aiMcpTitle','aiMcpDesc']},
   {group: 'client', keys: ['thirdPartyClient','thirdPartyClientDesc']},

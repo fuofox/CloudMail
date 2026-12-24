@@ -237,15 +237,6 @@
             <div class="card-title">{{ $t('emailPush') }}</div>
             <div class="card-content">
               <div class="setting-item">
-                <div><span>{{ $t('tgBot') }}</span></div>
-                <div class="forward">
-                  <span>{{ setting.tgBotStatus === 0 ? $t('enabled') : $t('disabled') }}</span>
-                  <el-button class="opt-button" size="small" type="primary" @click="openTgSetting">
-                    <Icon icon="lucide:settings" width="18" height="18"/>
-                  </el-button>
-                </div>
-              </div>
-              <div class="setting-item">
                 <div><span>{{ $t('otherEmail') }}</span></div>
                 <div class="forward">
                   <span>{{ setting.forwardStatus === 0 ? $t('enabled') : $t('disabled') }}</span>
@@ -272,6 +263,14 @@
                   </el-button>
                 </div>
               </div>
+            </div>
+          </div>
+
+          <!-- 管理员 TG 机器人：与邮件推送/对象存储同级内嵌卡（个人设置只放用户级绑定） -->
+          <div v-show="activeGroup === 'pushstorage'" class="settings-card tg-admin-anchor">
+            <div class="card-title">{{ $t('tgAdminBot') }}</div>
+            <div class="card-content">
+              <TgAdminCard v-if="activeGroup === 'pushstorage'" @saved="getSettings"/>
             </div>
           </div>
 
@@ -598,21 +597,6 @@
           </el-button>
           <el-button type="primary" :loading="settingLoading" @click="saveBackground">{{ $t('save') }}</el-button>
         </div>
-      </el-dialog>
-      <el-dialog
-          v-model="tgSettingShow"
-          class="forward-dialog"
-      >
-        <template #header>
-          <div class="forward-head">
-            <span class="forward-set-title">{{ $t('tgBot') }}</span>
-            <el-tooltip effect="dark" :content="$t('tgBotDesc')">
-              <Icon class="warning" icon="fe:warning" width="18" height="18"/>
-            </el-tooltip>
-          </div>
-        </template>
-        <!-- 管理员 TG 配置与个人设置推送渠道共用同一组件 -->
-        <TgAdminCard v-if="tgSettingShow" @saved="getSettings"/>
       </el-dialog>
       <el-dialog
           v-model="thirdEmailShow"
@@ -1065,7 +1049,7 @@ const settingSearchIndex = [
   {group: 'basic', keys: ['websiteSetting','emailSetting','websiteReg','loginDomain','regKey','addAccount','multipleEmail','syncDelete','emailPrefix','receiveEmail','autoRefresh','sendEmail','noRecipientTitle','blackList','autoClean','recycleBin','recycleDays','imapGatewaySetting','imapGatewayDomain','thirdPartyClient']},
   {group: 'appearance', keys: ['customization','websiteTitle','themeStyle','loginBoxOpacity','loginBackground']},
   {group: 'providers', keys: ['sendProviders','aggregation','resendToken','providerApiKey']},
-  {group: 'pushstorage', keys: ['pushStorage','emailPush','tgBot','otherEmail','webhook','forwardingRules','oss','s3Configuration','storageType','webdavConfiguration','attStorageType']},
+  {group: 'pushstorage', keys: ['pushStorage','emailPush','tgBot','tgAdminBot','otherEmail','webhook','forwardingRules','oss','s3Configuration','storageType','webdavConfiguration','attStorageType']},
   {group: 'security', keys: ['securityLogin','permissions','turnstileSetting','signUpVerification','loginVerification','addEmailVerification','codeRecognition','oauthLogin']},
   {group: 'users', keys: ['allUsers']},
   {group: 'regkey', keys: ['inviteCode']},
@@ -1075,7 +1059,7 @@ let searchHighlightTimer = null
 function onSettingSearch(value) {
   const q = (value || '').trim().toLowerCase()
   if (!q) return
-  const extra = {token: 'providers', api: 'providers', resend: 'providers', plunk: 'providers', ahasend: 'providers', '发信渠道': 'providers', '聚合': 'providers', '主题': 'appearance', theme: 'appearance', oauth: 'security', turnstile: 'security', ai: 'security', s3: 'pushstorage', r2: 'pushstorage', webdav: 'pushstorage', '附件存储': 'pushstorage', '推送': 'pushstorage', '存储': 'pushstorage', '推送存储': 'pushstorage', telegram: 'pushstorage', tg: 'pushstorage', '用户': 'users', user: 'users', '权限': 'security', role: 'security', '管理': 'security', '注册密钥': 'regkey', '密钥': 'regkey', invite: 'regkey', imap: 'basic', smtp: 'basic', '网关': 'basic', gateway: 'basic', '邮件设置': 'basic'}
+  const extra = {token: 'providers', api: 'providers', resend: 'providers', plunk: 'providers', ahasend: 'providers', '发信渠道': 'providers', '聚合': 'providers', '主题': 'appearance', theme: 'appearance', oauth: 'security', turnstile: 'security', ai: 'security', s3: 'pushstorage', r2: 'pushstorage', webdav: 'pushstorage', '附件存储': 'pushstorage', '推送': 'pushstorage', '存储': 'pushstorage', '推送存储': 'pushstorage', telegram: 'pushstorage', tg: 'pushstorage', '管理员机器人': 'pushstorage', '管理员tg': 'pushstorage', '用户': 'users', user: 'users', '权限': 'security', role: 'security', '管理': 'security', '注册密钥': 'regkey', '密钥': 'regkey', invite: 'regkey', imap: 'basic', smtp: 'basic', '网关': 'basic', gateway: 'basic', '邮件设置': 'basic'}
   let group = extra[q]
   if (!group) {
     for (const entry of settingSearchIndex) {
@@ -1085,7 +1069,7 @@ function onSettingSearch(value) {
   if (!group || !settingGroups.value.some(g => g.key === group)) return
   activeGroup.value = group
   nextTick(() => {
-    const rows = document.querySelectorAll('.sys-wrap .setting-item, .sys-wrap .concerning-item')
+    const rows = document.querySelectorAll('.sys-wrap .setting-item, .sys-wrap .concerning-item, .sys-wrap .tg-admin-anchor')
     for (const row of rows) {
       if (row.offsetParent !== null && row.textContent.toLowerCase().includes(q)) {
         row.scrollIntoView({block: 'center', behavior: 'smooth'})
@@ -1107,7 +1091,6 @@ const blackFormShow = ref(false)
 const autoCleanShow = ref(false)
 const aiCodeFilterShow = ref(false)
 const turnstileShow = ref(false)
-const tgSettingShow = ref(false)
 const noticePopupShow = ref(false)
 const thirdEmailShow = ref(false)
 const webhookShow = ref(false)
@@ -1422,10 +1405,6 @@ function closedSetBackground() {
   backgroundImage.value = ''
   localUpShow.value = false
   backgroundUrl.value = setting.value.background?.startsWith('http') ? setting.value.background : ''
-}
-
-function openTgSetting() {
-  tgSettingShow.value = true
 }
 
 function openNoticePopupSetting() {
@@ -1915,7 +1894,6 @@ function editSetting(settingForm, refreshStatus = true) {
     }
     editTitleShow.value = false
     turnstileShow.value = false
-    tgSettingShow.value = false
     thirdEmailShow.value = false
     webhookShow.value = false
     forwardRulesShow.value = false

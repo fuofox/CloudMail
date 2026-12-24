@@ -1,6 +1,5 @@
 <template>
   <div class="tg-admin-card">
-    <div class="tga-title">{{ $t('tgAdminBot') }}</div>
     <div class="tga-desc">{{ $t('tgBotDesc') }}</div>
     <div v-if="loading" class="tga-tip">{{ $t('loading') }}…</div>
     <el-alert v-else-if="loadError" type="error" :closable="false" show-icon class="tga-alert"

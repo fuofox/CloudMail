@@ -37,13 +37,9 @@
         </div>
       </div>
 
-      <!-- TG：用户级绑定 + 管理员机器人（有 setting:query 才显示管理员层） -->
+      <!-- TG：仅用户级绑定（我的机器人）；管理员机器人见邮箱设置→推送存储 -->
       <div v-show="activeChannel === 'tg'" class="nc-panel">
         <TgCard @status="tgUserStatus = $event"/>
-        <template v-if="canAdmin">
-          <div class="nc-divider"/>
-          <TgAdminCard @status="tgAdminStatus = $event"/>
-        </template>
       </div>
 
       <!-- Web Push -->
@@ -111,15 +107,12 @@ import {
   notifyChannels, notifyPref, notifyChannelSave, notifyChannelToggle,
   notifyChannelDelete, notifyChannelTest, webpushSubscribe, webpushUnsubscribe, webpushTest
 } from '@/request/notify.js'
-import {hasPerm} from '@/perm/perm.js'
 import TgCard from '@/views/setting/tg-card.vue'
-import TgAdminCard from '@/views/setting/tg-admin-card.vue'
 
 const props = defineProps({
   initialChannel: {type: String, default: 'overview'},
 })
 const {t} = useI18n()
-const canAdmin = hasPerm('setting:query')
 const busy = ref('')
 const loading = ref(true)
 const loadError = ref(false)
@@ -130,7 +123,6 @@ const vapidPublicKey = ref('')
 const supported = ref('serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window)
 const currentEndpoint = ref('')
 const tgUserStatus = ref({configured: false, enabled: false})
-const tgAdminStatus = ref({configured: false, enabled: false})
 
 const channelDefs = [
   {key: 'bark', name: 'Bark（iOS）', desc: 'Bark App 里复制 Key 填入；自建服务器改服务器地址。',
@@ -165,7 +157,7 @@ watch(() => props.initialChannel, ch => {
 })
 
 function channelConfigured(key) {
-  if (key === 'tg') return !!(tgUserStatus.value.configured || tgAdminStatus.value.configured)
+  if (key === 'tg') return !!tgUserStatus.value.configured
   if (key === 'webpush') return subs.value.length > 0
   return !!state[key]?.configured
 }
