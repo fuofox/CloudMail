@@ -13,7 +13,7 @@ const PUBLIC_FALLBACKS = new Set([
 ]);
 
 export function masterSecret(c) {
-	return String(c?.env?.jwt_secret ?? '');
+	return String(c?.env?.CLOUD_MAIL_MASTER_SECRET ?? c?.env?.jwt_secret ?? '');
 }
 
 // 高熵判定：长度 ≥32、非公开默认值、字符多样性足够（防 'aaaa…'/重复模式）。

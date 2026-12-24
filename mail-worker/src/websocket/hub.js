@@ -1,8 +1,21 @@
 import { DurableObject } from 'cloudflare:workers';
+import { isWsSessionActive } from './auth';
 
 // 每个用户一个实例（按 userId 命名），全部邮件共用 ALL_EMAIL_HUB。
 // 使用 Hibernation WebSocket：空闲可休眠，连接仍保持。
 export class MailHub extends DurableObject {
+	constructor(ctx, env) {
+		super(ctx, env);
+		this.env = env;
+	}
+
+	async authorize(socket) {
+		try {
+			if (await isWsSessionActive(this.env, socket.deserializeAttachment())) return true;
+		} catch { /* Authorization infrastructure failure denies delivery. */ }
+		try { socket.close(4401, 'Unauthorized'); } catch { /* already closed */ }
+		return false;
+	}
 
 	// 接受浏览器的 WebSocket 升级，接入当前 hub。
 	async fetch(request) {
@@ -10,8 +23,14 @@ export class MailHub extends DurableObject {
 			return new Response('Expected WebSocket upgrade', { status: 426 });
 		}
 
+		let session;
+		try { session = JSON.parse(request.headers.get('X-Mail-Session')); } catch { /* invalid */ }
+		if (!session || !await isWsSessionActive(this.env, session)) {
+			return new Response(null, { status: 401 });
+		}
 		const pair = new WebSocketPair();
 		this.ctx.acceptWebSocket(pair[1]);
+		pair[1].serializeAttachment(session);
 		return new Response(null, { status: 101, webSocket: pair[0] });
 	}
 
@@ -19,6 +38,7 @@ export class MailHub extends DurableObject {
 	async notify(payload) {
 		const message = JSON.stringify(payload);
 		for (const socket of this.ctx.getWebSockets()) {
+			if (!await this.authorize(socket)) continue;
 			try {
 				socket.send(message);
 			} catch {
@@ -29,6 +49,7 @@ export class MailHub extends DurableObject {
 
 	// 处理客户端心跳：ping / { type: 'ping' } 回 pong，避免中间代理掐线。
 	async webSocketMessage(socket, message) {
+		if (!await this.authorize(socket)) return;
 		if (message === 'ping') {
 			socket.send('pong');
 			return;

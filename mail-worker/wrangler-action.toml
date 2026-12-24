@@ -49,9 +49,10 @@ analysis_cache = "${ANALYSIS_CACHE}"
 #orm_log = false
 domain = "${DOMAIN}"
 admin = "${ADMIN}"
-password = "${PASSWORD}"
-jwt_secret = "${JWT_SECRET}"
 project_link = "${PROJECT_LINK}"
+release_sha = "${RELEASE_SHA}"
 
 [build]
 command = "pnpm --prefix ../mail-vue install && pnpm --prefix ../mail-vue run build"
+
+# Supply password and jwt_secret as Cloudflare Secrets (.dev.vars locally).

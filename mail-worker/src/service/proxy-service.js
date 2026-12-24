@@ -113,7 +113,15 @@ const proxyService = {
 			}
 
 			if (!res.ok) {
-				return res;
+				// Upstream error pages are untrusted documents, not images. Never
+				// forward their body, cookies, redirects or content type on our origin.
+				await res.body?.cancel();
+				return new Response(null, { status: 502, headers: {
+					'Cache-Control': 'no-store',
+					'X-Content-Type-Options': 'nosniff',
+					'Content-Security-Policy': "sandbox; default-src 'none'",
+					'Referrer-Policy': 'no-referrer'
+				} });
 			}
 
 			// A9：大小上限（声明长度先判，流式计数兜底见下方 body 包装）

@@ -88,7 +88,9 @@ export function authOf(row) {
 	const spf = String(row?.authSpf || 'unknown');
 	const dkim = String(row?.authDkim || 'unknown');
 	const dmarc = String(row?.authDmarc || 'unknown');
-	const authenticated = dmarc === 'pass' || (spf === 'pass' && dkim === 'pass');
+	// Independent SPF/DKIM passes do not establish alignment with From.
+	// Until alignment is stored explicitly, only DMARC pass is authenticated.
+	const authenticated = dmarc === 'pass';
 	return { spf, dkim, dmarc, authenticated, risk_score: row?.riskScore ?? null };
 }
 

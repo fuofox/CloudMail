@@ -1,0 +1,9 @@
+name = "cloud-mail-security-check"
+main = "../src/index.js"
+compatibility_date = "2025-06-04"
+[[durable_objects.bindings]]
+name = "ws"
+class_name = "MailHub"
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["MailHub"]

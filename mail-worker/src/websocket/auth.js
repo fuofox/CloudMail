@@ -5,6 +5,12 @@ import permService from '../service/perm-service';
 
 // 校验握手 token（query 或 Authorization），确认会话仍在 KV 中。
 export async function getWsUser(env, token) {
+	return (await getWsSession(env, token))?.user || null;
+}
+
+// Only this internal session identity is attached to a hibernating socket;
+// the signed bearer token is never persisted in its attachment.
+export async function getWsSession(env, token) {
 	if (!token) {
 		return null;
 	}
@@ -24,7 +30,23 @@ export async function getWsUser(env, token) {
 		return null;
 	}
 
-	return authInfo.user;
+	if (result.exp !== undefined && (!Number.isFinite(result.exp)
+		|| result.exp <= Math.floor(Date.now() / 1000))) return null;
+	// Existing web tokens use KV lifetime rather than a JWT exp claim.
+	return { user: authInfo.user, userId, sessionToken, expiresAt: result.exp ?? null };
+}
+
+// Recheck on every delivery/heartbeat, including after Durable Object wakeup.
+// KV revocations have the consistency delay of Workers KV; fail closed on errors.
+export async function isWsSessionActive(env, session) {
+	if (!session?.userId || !session.sessionToken
+		|| (session.expiresAt !== null && (!Number.isFinite(session.expiresAt)
+			|| session.expiresAt <= Math.floor(Date.now() / 1000)))) return false;
+	const authInfo = await env.kv.get(KvConst.AUTH_INFO + session.userId, { type: 'json' });
+	if (!authInfo?.tokens?.includes(session.sessionToken)
+		|| String(authInfo.user?.userId) !== String(session.userId)) return false;
+	return session.scope === 'inbox' || (session.scope === 'all-email'
+		&& await canWatchAllEmail(env, authInfo.user));
 }
 
 // 全部邮件通道：管理员或具备 all-email:query 的用户才能订阅。

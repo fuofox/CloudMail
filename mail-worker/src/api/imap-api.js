@@ -101,6 +101,7 @@ app.post('/imap/auth', async (c) => {
 		accountId: verified.accountId,
 		email: verified.email,
 		imapPasswordId: verified.imapPasswordId,
+		credentialVersion: verified.credentialVersion,
 		scope: 'imap',
 	}, IMAP_TOKEN_TTL);
 	return c.json(result.ok({

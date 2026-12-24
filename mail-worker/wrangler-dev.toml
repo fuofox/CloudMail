@@ -52,5 +52,5 @@ analysis_cache = false
 orm_log = true
 domain = ["example.com", "example2.com", "example3.com", "example4.com"]
 admin = "admin@example.com"
-password = ""
-jwt_secret = "b7f29a1d-18e2-4d3b-941f-f6b2c97c02fd"
+
+# Supply password and jwt_secret as Cloudflare Secrets (.dev.vars locally).

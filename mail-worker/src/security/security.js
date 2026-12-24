@@ -243,7 +243,7 @@ app.use('*', async (c, next) => {
 		let pwRow = null;
 		try {
 			pwRow = await c.env.db.prepare(
-				`SELECT status, deleted_at, expire_time FROM imap_password
+				`SELECT status, deleted_at, expire_time, credential_version FROM imap_password
 				 WHERE imap_password_id = ? AND user_id = ? AND account_id = ?`
 			).bind(Number(result.imapPasswordId) || 0, result.userId, accountId).first();
 		} catch (e) {
@@ -251,6 +251,8 @@ app.use('*', async (c, next) => {
 		}
 		const nowUtc = new Date().toISOString().slice(0, 19).replace('T', ' ');
 		if (!pwRow || Number(pwRow.status) !== 0 || pwRow.deleted_at
+			|| !Number.isSafeInteger(result.credentialVersion)
+			|| result.credentialVersion !== pwRow.credential_version
 			|| (pwRow.expire_time && pwRow.expire_time <= nowUtc)) {
 			throw new BizError(t('authExpired'), 401);
 		}
