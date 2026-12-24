@@ -1060,7 +1060,7 @@ let searchHighlightTimer = null
 function onSettingSearch(value) {
   const q = (value || '').trim().toLowerCase()
   if (!q) return
-  const extra = {token: 'providers', api: 'providers', resend: 'providers', plunk: 'providers', ahasend: 'providers', '发信渠道': 'providers', '聚合': 'providers', '主题': 'appearance', theme: 'appearance', oauth: 'security', turnstile: 'security', ai: 'security', s3: 'pushstorage', r2: 'pushstorage', webdav: 'pushstorage', '附件存储': 'pushstorage', '推送': 'pushstorage', '存储': 'pushstorage', '推送存储': 'pushstorage', telegram: 'pushstorage', tg: 'pushstorage', '管理员机器人': 'pushstorage', '管理员tg': 'pushstorage', '用户': 'users', user: 'users', '用户列表': 'users', '用户权限': 'users', '权限': 'users', '权限控制': 'users', role: 'users', '管理': 'users', '注册密钥': 'regkey', '密钥': 'regkey', invite: 'regkey', imap: 'basic', smtp: 'basic', '网关': 'basic', gateway: 'basic', '邮件设置': 'basic'}
+  const extra = {token: 'providers', api: 'providers', resend: 'providers', plunk: 'providers', ahasend: 'providers', '发信渠道': 'providers', '聚合': 'providers', '主题': 'appearance', theme: 'appearance', oauth: 'security', turnstile: 'security', ai: 'security', s3: 'pushstorage', r2: 'pushstorage', webdav: 'pushstorage', '附件存储': 'pushstorage', '推送': 'pushstorage', '存储': 'pushstorage', '推送存储': 'pushstorage', telegram: 'pushstorage', tg: 'pushstorage', '管理员机器人': 'pushstorage', '管理员tg机器人': 'pushstorage', '管理员tg': 'pushstorage', '用户': 'users', user: 'users', '用户列表': 'users', '用户权限': 'users', '权限': 'users', '权限控制': 'users', role: 'users', '管理': 'users', '注册密钥': 'regkey', '密钥': 'regkey', invite: 'regkey', imap: 'basic', smtp: 'basic', '网关': 'basic', gateway: 'basic', '邮件设置': 'basic'}
   let group = extra[q]
   if (!group) {
     for (const entry of settingSearchIndex) {

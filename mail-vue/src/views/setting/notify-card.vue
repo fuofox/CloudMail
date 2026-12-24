@@ -37,7 +37,7 @@
         </div>
       </div>
 
-      <!-- TG：仅用户级绑定（我的机器人）；管理员机器人见邮箱设置→推送存储 -->
+      <!-- TG：仅用户级绑定（我的机器人）；管理员TG机器人见邮箱设置→推送存储 -->
       <div v-if="activeChannel === 'tg'" class="nc-panel">
         <TgPanel @status="tgUserStatus = $event"/>
       </div>

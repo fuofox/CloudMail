@@ -1365,3 +1365,7 @@ SETTING_VERSION 317，新表 `notify_channel` / `webpush_subscription`（forkDB 
 - D1 备份 `backups/d1-before-codex-pr1-20261224.sql`（本地不提交）；`imap_password.credential_version` 增量列已补齐（SETTING_VERSION 318，Jeremy 登录后完成其余迁移刷新）。
 - 旧 vars `jwt_secret`/`password` 原值复制为 Secret `CLOUD_MAIL_MASTER_SECRET`/`CLOUD_MAIL_BOOTSTRAP_PASSWORD`（未生成新密钥）；部署配置 keep_vars=false 且 vars 不再含两项，旧明文绑定已移除。本地 wrangler.toml 仍含旧值仅作备份，部署必须用剥离后的临时配置，绝不提交。
 - 验证：9 入口 /login 200、双 cron 在、MCP 未授权 401、/api/health ok。
+
+## TG 用户绑定渲染修复 + 管理员TG机器人更名（2026-12-24）
+- 根因：i18n 文案 `tgUserBindDesc` 含 `@BotFather`，vue-i18n 将 `@` 解析为 linked format，渲染抛 `Invalid linked format`，被 tg-panel 错误边界捕获只显示「TG 配置加载失败」无表单。后端 `/notify/mine` 登录态实测 200 返回 null（未配置）无恙。修复：转义为 `{'@'}BotFather`（中英）；全量 i18n 文案编译扫描另发现 `aiMcpGuideSteps` JSON 花括号同类问题，改写去花括号，现全量编译通过。SSR 渲染 TgCard 验证表单正常。
+- 邮箱设置推送存储「管理员机器人」更名「管理员TG机器人」（标题/搜索关键词/去重说明同步，en: Admin TG bot）。
