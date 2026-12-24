@@ -29,8 +29,10 @@ app.use('*', cors({ origin: allowedOrigin }));
 app.use('*', async (c, next) => {
 	c.header('X-Content-Type-Options', 'nosniff');
 	c.header('Referrer-Policy', 'strict-origin-when-cross-origin');
-	c.header('Content-Security-Policy', "frame-ancestors 'none'");
-	c.header('X-Frame-Options', 'DENY');
+	if (!c.req.path.startsWith('/telegram/getEmail/')) {
+		c.header('Content-Security-Policy', "frame-ancestors 'none'");
+		c.header('X-Frame-Options', 'DENY');
+	}
 	await next();
 });
 

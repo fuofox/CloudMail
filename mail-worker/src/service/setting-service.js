@@ -263,10 +263,9 @@ const settingService = {
 		if (setting?.version !== constant.SETTING_VERSION) {
 			// C9：迁移只由已鉴权请求或健康路径触发，匿名请求不能驱动 DDL；
 			// 有旧缓存时匿名/收信/cron 先用旧配置（不锁死登录与收信），
-			// 待管理员登录或访问 /health 后完成迁移。无缓存（首装）才直接初始化。
+			// 待管理员登录后完成迁移。无缓存（首装）才直接初始化。
 			const path = c.req?.path || '';
-			const canMigrate = path === '/health'
-				|| !setting
+			const canMigrate = !setting
 				|| !!(c.req && await userContext.getSessionUser(c).catch(() => null));
 			if (canMigrate) {
 				await dbInit.init(c);

@@ -217,17 +217,35 @@ const proxyService = {
 
 	// ---------- 私有方法 ----------
 
+	// B6 复测修复：站内附件 key 只有属于本邮件时才签发下载 URL，
+	// 防止把他人附件 key 植入自己邮件正文借签名 oracle 下载。
+	async allowedAttKeys(c, emailId) {
+		try {
+			const rows = await c.env.db.prepare(
+				'SELECT key FROM attachments WHERE email_id = ?'
+			).bind(Number(emailId)).all();
+			return new Set((rows.results || []).map(r => r.key));
+		} catch { return new Set(); }
+	},
+
 	rewriter(c, emailId, r2Domain) {
-		return async raw => this.signedUrlFor(c, raw, emailId, r2Domain);
+		let allowedPromise = null;
+		return async raw => {
+			allowedPromise = allowedPromise || this.allowedAttKeys(c, emailId);
+			return this.signedUrlFor(c, raw, emailId, r2Domain, await allowedPromise);
+		};
 	},
 
 	// 单个图片地址 → 签名地址：站内附件走签名 /oss，外链走签名 /proxy，其余不动
-	async signedUrlFor(c, raw, emailId, r2Domain) {
+	async signedUrlFor(c, raw, emailId, r2Domain, allowedAttKeys = null) {
 		if (!raw) return null;
 		const value = String(raw).trim();
 		if (!value || /^(data:|blob:|cid:|#)/i.test(value)) return null;
 		const attKey = this.attKeyOf(value, r2Domain);
-		if (attKey) return signedOssPath(c, attKey);
+		if (attKey) {
+			const allowed = allowedAttKeys || await this.allowedAttKeys(c, emailId);
+			return allowed.has(attKey) ? signedOssPath(c, attKey) : null;
+		}
 		const restored = this.fromProxyPath(value);
 		const url = restored || (this.shouldProxyUrl(value, r2Domain) ? this.absoluteUrl(value) : null);
 		if (!url) return null;
@@ -266,8 +284,9 @@ const proxyService = {
 		}
 		for (const m of html.matchAll(/url\(\s*(['"]?)(.*?)\1\s*\)/gi)) urls.add(m[2]);
 		const signed = new Map();
+		const allowedAttKeys = await this.allowedAttKeys(c, emailId);
 		await Promise.all([...urls].map(async u => {
-			const s2 = await this.signedUrlFor(c, u, emailId, r2Domain).catch(() => null);
+			const s2 = await this.signedUrlFor(c, u, emailId, r2Domain, allowedAttKeys).catch(() => null);
 			if (s2 && s2 !== u) signed.set(u, s2);
 		}));
 		if (!signed.size) return html;

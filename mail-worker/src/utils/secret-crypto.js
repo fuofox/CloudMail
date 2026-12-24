@@ -100,7 +100,7 @@ export function maskSecret(value) {
 	const v = String(value || '');
 	if (!v) return '';
 	if (v.length <= 8) return '******';
-	return `${v.slice(0, Math.min(12, v.length - 4))}******`;
+	return `${v.slice(0, 3)}******`; // D1 复测：只露类型前缀，不露密钥片段
 }
 
 export function isMaskedSecret(value) {

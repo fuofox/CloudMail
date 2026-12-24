@@ -13,7 +13,9 @@ DOMPurify.addHook('afterSanitizeAttributes', (node) => {
 // 极值 z-index 同理。普通排版样式（颜色/字号/间距/背景）保留。
 export function stripDangerousCss(css) {
     return String(css || '')
-        .replace(/position\s*:\s*(fixed|sticky)\b[^;}]*;?/gi, '')
+        .replace(/\/\*[\s\S]*?\*\//g, '')
+        .replace(/\\([0-9a-fA-F]{1,6})\s?/g, (m, hex) => String.fromCodePoint(parseInt(hex, 16)))
+        .replace(/position\s*:\s*(fixed|sticky|absolute)\b[^;}]*;?/gi, '')
         .replace(/z-index\s*:\s*(-?\d+)\b[^;}]*;?/gi, (match, value) =>
             Math.abs(Number(value)) > 999 ? '' : match)
 }
@@ -30,7 +32,7 @@ export function sanitizeEmailHtml(html) {
     })
     document.querySelectorAll('[style]').forEach(element => {
         const position = element.style.getPropertyValue('position').trim().toLowerCase()
-        if (position === 'fixed' || position === 'sticky') {
+        if (position === 'fixed' || position === 'sticky' || position === 'absolute') {
             element.style.removeProperty('position')
         }
         const zIndex = Number(element.style.getPropertyValue('z-index'))
@@ -40,7 +42,7 @@ export function sanitizeEmailHtml(html) {
     })
     if (document.body?.style) {
         const position = document.body.style.getPropertyValue('position').trim().toLowerCase()
-        if (position === 'fixed' || position === 'sticky') {
+        if (position === 'fixed' || position === 'sticky' || position === 'absolute') {
             document.body.style.removeProperty('position')
         }
     }

@@ -109,9 +109,20 @@ const multiPermRoutes = [
 	['POST', '/imap/password/reset/:id', ['email:send', 'email:delete']],
 	['POST', '/temp-mail/add', ['account:add']],
 	['PUT', '/temp-mail/renew', ['account:add']],
+	['PUT', '/imap/password/status/:id', ['email:send', 'email:delete']],
 ];
 // C11：/role/selectUse 只给能用到角色下拉的管理权限（用户/注册密钥），
 // 普通登录用户不再能枚举全部角色名。
+// P6 复测修复：高危设置子接口仅 env.admin，委托 setting:set 不可触碰
+// （发信渠道 Key/webhook secret、WebDAV 改投、TG 广播/装卸 webhook、
+// 心跳密钥明文）。普通 setting:set 仍可改一般设置（白名单内）。
+const envAdminOnlyRoutes = [
+	['PUT', '/setting/providerSave'], ['POST', '/setting/providerTest'],
+	['PUT', '/setting/webdavSave'], ['POST', '/setting/webdavTest'],
+	['POST', '/setting/tgTest'], ['POST', '/setting/tgDetectChatId'],
+	['POST', '/setting/tgBroadcast'], ['POST', '/setting/tgInstallWebhook'],
+	['POST', '/setting/tgUninstallWebhook'], ['GET', '/setting/imapGateway'],
+];
 const anyPermRoutes = [
 	['GET', '/role/selectUse', ['user:query', 'user:add', 'reg-key:query', 'reg-key:add', 'role:query']],
 ];
@@ -138,7 +149,7 @@ const personalRoutes = [
 	['GET', '/rule/list'], ['POST', '/rule/add'], ['PUT', '/rule/update'],
 	['PUT', '/rule/toggle'], ['DELETE', '/rule/delete'],
 	['GET', '/imap/accounts'], ['GET', '/imap/password/list'], ['GET', '/imap/status'],
-	['PUT', '/imap/password/status/:id'], ['PUT', '/imap/password/name/:id'],
+	['PUT', '/imap/password/name/:id'],
 	['DELETE', '/logout'],
 	['GET', '/mcp/keys'], ['POST', '/mcp/keys'], ['PUT', '/mcp/keys/:id'],
 	['DELETE', '/mcp/keys/:id'],
@@ -279,7 +290,12 @@ app.use('*', async (c, next) => {
 	if (!isOssRead && !needPerm && !multiPerm && !anyPerm && !isPersonal) {
 		throw new BizError(t('unauthorized'), 403);
 	}
-	if ((needPerm || multiPerm || anyPerm) && authInfo.user.email !== c.env.admin) {
+	const isEnvAdmin = !!c.env.admin
+		&& String(authInfo.user.email || '').toLowerCase() === String(c.env.admin).toLowerCase();
+	if (matchRouteList(envAdminOnlyRoutes, method, path) && !isEnvAdmin) {
+		throw new BizError(t('unauthorized'), 403);
+	}
+	if ((needPerm || multiPerm || anyPerm) && !isEnvAdmin) {
 		const permKeys = await permService.userPermKeys(c, authInfo.user.userId);
 		if (needPerm && !permKeys.includes(needPerm)) {
 			throw new BizError(t('unauthorized'), 403);

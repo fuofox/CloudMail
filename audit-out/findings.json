@@ -506,5 +506,13 @@
   "scans": {
     "gitleaks": "tool unavailable; grep-pattern substitute over 55 commits: 3 hits, all placeholders/dev-test jwt_secret (not production, verified unequal), no Resend/GitHub/AWS/TG/private-key patterns",
     "pnpm_audit": "needs_validation: registry.npmjs.org audit endpoint ECONNRESET repeatedly; npmmirror has no audit endpoint"
+  },
+  "p6_retest": {
+    "resolved": 39,
+    "pending": 1,
+    "pending_ids": [
+      "E3"
+    ],
+    "note": "P6 independent retest found 10 sustained; 9 fixed in retest batch, E3 patch ready pending workflow scope"
   }
 }
