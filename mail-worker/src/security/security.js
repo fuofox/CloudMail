@@ -69,7 +69,7 @@ const permRoutes = {
 	'user:add': [['POST', '/user/add']],
 	'user:reset-send': [['PUT', '/user/resetSendCount']],
 	'user:set-pwd': [['PUT', '/user/setPwd']],
-	'user:set-status': [['PUT', '/user/setStatus'], ['PUT', '/user/restore'], ['DELETE', '/oauth/google/bind/:userId']],
+	'user:set-status': [['PUT', '/user/setStatus'], ['PUT', '/user/restore'], ['PUT', '/user/accountStatus'], ['DELETE', '/oauth/google/bind/:userId']],
 	'user:set-type': [['PUT', '/user/setType']],
 	'user:delete': [['DELETE', '/user/delete'], ['DELETE', '/user/deleteAccount']],
 	'all-email:query': [['GET', '/allEmail/list'], ['GET', '/allEmail/latest']],
@@ -132,7 +132,7 @@ const anyPermRoutes = [
 // 新增接口必须显式登记，杜绝「只要登录就能调」的遗漏面。
 const personalRoutes = [
 	['PUT', '/account/setAllReceive'], ['PUT', '/account/setAsTop'],
-	['PUT', '/account/setDefault'], ['PUT', '/account/setName'],
+	['PUT', '/account/setDefault'], ['PUT', '/account/setName'], ['GET', '/account/quota'],
 	['GET', '/contact/list'], ['POST', '/contact/add'], ['POST', '/contact/batchAdd'],
 	['PUT', '/contact/update'], ['DELETE', '/contact/delete'],
 	['GET', '/draft/list'], ['PUT', '/draft/update/:id'], ['DELETE', '/draft/delete/:id'],

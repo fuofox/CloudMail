@@ -27,3 +27,6 @@ export function accountSetAsTop(accountId) {
 export function accountSetDefault(accountId) {
     return http.put('/account/setDefault', {accountId})
 }
+export function accountQuota() {
+    return http.get('/account/quota')
+}

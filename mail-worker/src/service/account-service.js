@@ -14,6 +14,16 @@ import { t } from '../i18n/i18n';
 import verifyRecordService from './verify-record-service';
 import { assertTempAddressFree, assertNotEnvAdminEmail } from './temp-mail-guard';
 
+// 后缀自助注册配额（2026-12-24）：每种域名普通用户 1 / 管理 3 / 超级管理员不限
+const RESERVED_PREFIXES = new Set(['admin','postmaster','abuse','webmaster','root','system','mailer-daemon','noreply','no-reply']);
+export function domainQuotaLimit(roleRow, isEnvAdmin) {
+	if (isEnvAdmin) return null;
+	return roleRow?.name === '管理' ? 3 : 1;
+}
+export function sortDomains(list) {
+	return [...(list||[])].sort((a,b)=> String(a).length-String(b).length || String(a).localeCompare(String(b)));
+}
+
 const accountService = {
 
 	async add(c, params, userId) {
@@ -73,18 +83,20 @@ const accountService = {
 		if (!userRow) throw new BizError(t('authExpired'), 401);
 		const roleRow = await roleService.selectById(c, userRow.type);
 
-		if (userRow.email !== c.env.admin) {
+		const isEnvAdmin = await userService.isEnvAdminUser(c, userRow);
+		if (!isEnvAdmin) {
 			if (!roleRow) throw new BizError('系统配置异常，请联系管理员', 503);
-
-			if (roleRow.accountCount > 0) {
-				const userAccountCount = await accountService.countUserAccount(c, userId)
-				if(userAccountCount >= roleRow.accountCount) throw new BizError(t('accountLimit'), 403);
+			if (RESERVED_PREFIXES.has(emailUtils.getName(email).toLowerCase().split('+')[0])) {
+				throw new BizError('该邮箱名为保留名，不能注册', 403);
 			}
-
 			if(!roleService.hasAvailDomainPerm(roleRow.availDomain, email)) {
 				throw new BizError(t('noDomainPermAdd'),403)
 			}
-
+			// 每域名配额：存量超配额只禁新增，不回收
+			const limit = domainQuotaLimit(roleRow, false);
+			const domain = emailUtils.getDomain(email);
+			const used = await accountService.countUserDomainAccount(c, userId, domain);
+			if (used >= limit) throw new BizError(`该域名下邮箱已达上限（${used}/${limit}），请换其他后缀`, 403);
 		}
 
 		let addVerifyOpen = false
@@ -281,6 +293,44 @@ const accountService = {
 			))
 			.groupBy(account.userId)
 		return result;
+	},
+
+	async countUserDomainAccount(c, userId, domain) {
+		const row = await c.env.db.prepare(
+			"SELECT COUNT(*) AS num FROM account WHERE user_id = ? AND is_del = 0 AND lower(substr(email, instr(email,'@')+1)) = lower(?)"
+		).bind(userId, domain).first();
+		return row?.num || 0;
+	},
+
+	async quota(c, userId) {
+		const userRow = await userService.selectById(c, userId);
+		if (!userRow) throw new BizError(t('authExpired'), 401);
+		const roleRow = await roleService.selectById(c, userRow.type);
+		const isEnvAdmin = await userService.isEnvAdminUser(c, userRow);
+		const limit = domainQuotaLimit(roleRow, isEnvAdmin);
+		const domains = [];
+		for (const domain of sortDomains(c.env.domain || [])) {
+			domains.push({ domain, used: await this.countUserDomainAccount(c, userId, domain), limit });
+		}
+		return { limit, roleName: isEnvAdmin ? '超级管理员' : (roleRow?.name || '用户'), domains };
+	},
+
+	// 管理员禁用/启用某用户邮箱（is_del 切换；默认/主邮箱不可禁用，超管邮箱受保护）
+	async adminSetAccountStatus(c, params) {
+		const accountId = Number(params?.accountId);
+		const disable = Number(params?.isDel) === 1;
+		const row = await orm(c).select().from(account).where(eq(account.accountId, accountId)).get();
+		if (!row) throw new BizError(t('noUserAccount'));
+		const owner = await userService.selectByIdIncludeDel(c, row.userId);
+		if (disable && (row.isDefault || (owner && row.email.toLowerCase() === owner.email.toLowerCase()))) {
+			throw new BizError('默认/主邮箱不可禁用，请先切换默认邮箱', 403);
+		}
+		if (c.env.admin && row.email.toLowerCase() === String(c.env.admin).toLowerCase()) {
+			throw new BizError('超级管理员邮箱不可禁用', 403);
+		}
+		await orm(c).update(account).set({ isDel: disable ? isDel.DELETE : isDel.NORMAL, ...(disable ? {isDefault:0} : {}) })
+			.where(eq(account.accountId, accountId)).run();
+		return { accountId, isDel: disable ? 1 : 0 };
 	},
 
 	async countUserAccount(c, userId) {

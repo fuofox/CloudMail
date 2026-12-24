@@ -76,6 +76,10 @@
                   </div>
                 </div>
               </div>
+              <!-- 账号与安全：我的邮箱（后缀自助注册配额） -->
+              <div v-show="activeGroup === 'myEmails'" class="settings-card">
+                <div class="ps-panel"><MyEmailsCard/></div>
+              </div>
               <!-- 账号与安全：存储容量 -->
               <div v-show="activeGroup === 'storage'" class="settings-card">
                 <div class="ps-panel">
@@ -178,6 +182,7 @@ import {Icon} from "@iconify/vue";
 import ImapCard from "@/views/setting/imap-card.vue";
 import NotifyCard from "@/views/setting/notify-card.vue";
 import McpCard from "@/views/setting/mcp-card.vue";
+import MyEmailsCard from "@/views/setting/my-emails-card.vue";
 import {uploadAvatar, deleteAvatar} from "@/request/my.js";
 import {oauthGoogleUnbind} from "@/request/ouath.js";
 
@@ -237,6 +242,7 @@ async function removeAvatar() {
 const allNavSections = [
   {key: 'account', labelKey: 'grpAccount', items: [
     {key: 'profile', labelKey: 'profile', icon: 'lucide:user-round'},
+    {key: 'myEmails', labelKey: 'myEmails', icon: 'lucide:at-sign'},
     {key: 'storage', labelKey: 'storageTitle', icon: 'lucide:hard-drive'},
   ]},
   {key: 'notify', labelKey: 'grpNotify', items: [
@@ -281,6 +287,7 @@ const settingSearch = ref('')
 // 搜索索引：关键词 -> 子项（命中后切项并高亮对应行，与邮箱设置一致）
 const settingSearchIndex = [
   {group: 'profile', keys: ['profile','username','emailAccount','password','changePassword']},
+  {group: 'myEmails', keys: ['myEmails','myEmailsDesc']},
   {group: 'storage', keys: ['storageTitle','storageUsed']},
   {group: 'channels', channel: 'tg', keys: ['tgBot','tgUserBind']},
   {group: 'channels', keys: ['notifyChannels','webPushTitle','notifyChannelsDesc','notifyOverview']},
@@ -294,7 +301,7 @@ let searchHighlightTimer = null
 function onSettingSearch(value) {
   const q = (value || '').trim().toLowerCase()
   if (!q) return
-  const extra = {tg: ['channels', 'tg'], telegram: ['channels', 'tg'], '机器人': ['channels', 'tg'], bark: ['channels', 'bark'], ntfy: ['channels', 'ntfy'], webpush: ['channels', 'webpush'], 'web push': ['channels', 'webpush'], '推送': ['channels', 'overview'], '通知': ['channels', 'overview'], '企业微信': ['channels', 'wecom'], '飞书': ['channels', 'feishu'], '钉钉': ['channels', 'dingtalk'], mcp: 'mcp', ai: 'mcp', imap: 'client', smtp: 'client', '应用密码': 'client', '客户端': 'client', '客户端登录': 'client', '账户密码': 'profile', '主题': 'theme', theme: 'theme', '语言': 'language', language: 'language', '密码': 'profile', password: 'profile', '用户名': 'profile', '存储': 'storage', storage: 'storage', '公告': 'notice', notice: 'notice', '邮箱': 'profile', email: 'profile', '头像': 'profile', avatar: 'profile', google: 'profile', '绑定': 'profile', oauth: 'profile'}
+  const extra = {tg: ['channels', 'tg'], telegram: ['channels', 'tg'], '机器人': ['channels', 'tg'], bark: ['channels', 'bark'], ntfy: ['channels', 'ntfy'], webpush: ['channels', 'webpush'], 'web push': ['channels', 'webpush'], '推送': ['channels', 'overview'], '通知': ['channels', 'overview'], '企业微信': ['channels', 'wecom'], '飞书': ['channels', 'feishu'], '钉钉': ['channels', 'dingtalk'], mcp: 'mcp', ai: 'mcp', imap: 'client', smtp: 'client', '应用密码': 'client', '客户端': 'client', '客户端登录': 'client', '账户密码': 'profile', '主题': 'theme', theme: 'theme', '语言': 'language', language: 'language', '密码': 'profile', password: 'profile', '用户名': 'profile', '存储': 'storage', storage: 'storage', '公告': 'notice', notice: 'notice', '我的邮箱': 'myEmails', '后缀': 'myEmails', '邮箱': 'profile', email: 'profile', '头像': 'profile', avatar: 'profile', google: 'profile', '绑定': 'profile', oauth: 'profile'}
   let group = extra[q]
   let channel = null
   if (Array.isArray(group)) { channel = group[1]; group = group[0] }

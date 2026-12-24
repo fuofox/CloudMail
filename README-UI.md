@@ -1397,3 +1397,10 @@ SETTING_VERSION 317，新表 `notify_channel` / `webpush_subscription`（forkDB 
 - 账户密码卡片设置行内容列由固定 220px 改为占满剩余宽度，标签与内容间距由 110px 收紧至 48px，减少宽卡片左右冗余空白；头像说明最大宽度放宽至 680px，桌面尽量一行显示。
 - 第三方绑定改为一排显示：Google 图标 +「Google 已绑定 · 掩码邮箱」+ 解绑按钮横排；窄屏空间不足时允许换行不溢出，9 主题与圆角阶梯不变。
 - 验证：前端构建成功，剥离临时配置部署 Worker Version `3738844c`，9 个 mail.* 入口 /login 全 200、双 cron 在。
+
+## 后缀自助注册配额（2026-12-24，Jeremy 批准）
+- 用户自选域名后缀注册邮箱名：每种域名普通用户限 1 个、管理角色 3 个、超级管理员（env.admin）不限；后端 `/account/add` 按角色强制每域名配额，占用与保留名（admin/postmaster/abuse/webmaster/root/system/mailer-daemon/noreply 等，非超管）校验，存量超配额只禁新增不回收。
+- 个人设置新增「我的邮箱」：已开邮箱列表（默认徽标/设默认同步主邮箱）、新增邮箱（后缀下拉短到长、显示已用/上限、满额禁用）、删除非默认邮箱（确认，该地址不再收信）；`GET /account/quota` 下发各域名已用/上限。
+- 邮箱设置→用户权限账号弹窗：管理员可查看/设默认/禁用启用（`PUT /user/accountStatus`，user:set-status，默认/主邮箱与超管邮箱不可禁用）/删除用户邮箱。
+- 注册新用户选后缀已适配（下拉短到长、默认最短域名）。
+- 验证：D1 备份 `backups/d1-before-domain-quota-20261224.sql`（本地不提交），剥离临时配置部署 Worker Version `6a2de34a`，9 入口 /login 全 200、双 cron 在、/api/health ok、未登录 quota 401。

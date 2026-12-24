@@ -55,3 +55,7 @@ app.delete('/user/deleteAccount', async (c) => {
 });
 
 
+
+app.put('/user/accountStatus', async (c) => {
+	return c.json(result.ok(await accountService.adminSetAccountStatus(c, await c.req.json())));
+});

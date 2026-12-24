@@ -33,3 +33,7 @@ app.put('/account/setDefault', async (c) => {
 	const account = await accountService.setDefault(c, await c.req.json(), userContext.getUserId(c));
 	return c.json(result.ok(account));
 });
+
+app.get('/account/quota', async (c) => {
+	return c.json(result.ok(await accountService.quota(c, userContext.getUserId(c))));
+});

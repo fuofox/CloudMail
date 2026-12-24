@@ -241,6 +241,8 @@
               <template #dropdown>
                 <el-dropdown-menu>
                   <el-dropdown-item :disabled="!!props.row.isDefault || props.row.isDel !== 0" @click="setDefaultAccount(props.row)">{{ $t('setDefaultAccount') }}</el-dropdown-item>
+                  <el-dropdown-item v-if="props.row.isDel === 0 && !props.row.isDefault" @click="toggleAccountStatus(props.row)">{{ $t('disableAccount') }}</el-dropdown-item>
+                  <el-dropdown-item v-if="props.row.isDel === 1" @click="toggleAccountStatus(props.row)">{{ $t('enableAccount') }}</el-dropdown-item>
                   <el-dropdown-item v-if="props.row.email !== accountParams.userEmail" @click="deleteAccount(props.row)">{{ $t('delete') }}</el-dropdown-item>
                 </el-dropdown-menu>
               </template>
@@ -411,6 +413,7 @@ import {
   userRestSendCount,
   userRestore,
   userDeleteAccount,
+  userAccountStatus,
   userAllAccount
 } from '@/request/user.js'
 import {roleSelectUse} from "@/request/role.js";
@@ -633,6 +636,12 @@ function setDefaultAccount(account) {
   })
 }
 
+function toggleAccountStatus(account) {
+  userAccountStatus(account.accountId, account.isDel === 1 ? 0 : 1).then(() => {
+    getAccountList(); getUserList(false)
+    ElMessage({message: t('saveSuccessMsg'), type: 'success', plain: true})
+  })
+}
 function deleteAccount(account) {
   ElMessageBox.confirm(t('delConfirm', {msg: account.email}), {
     confirmButtonText: t('confirm'),
