@@ -1347,3 +1347,15 @@ SETTING_VERSION 317，新表 `notify_channel` / `webpush_subscription`（forkDB 
 - 管理角色未勾选该权限时，非 env.admin 的管理用户看不到无人收件
   入口且接口 403（勾选即恢复）；env.admin（超级管理员）恒全权，
   不受角色勾选影响。
+
+## 用户权限重组（2026-12-24，Jeremy 要求）
+
+- 邮箱设置左侧二级导航「用户列表」改名「用户权限」
+  （en: Users & Permissions）；安全登录内的权限身份模块
+  （管理 / 用户两档）移入用户权限页，与用户表格同页上下分区
+  （用户表格 55dvh、权限身份 340px），权限控制不再单独列表，
+  安全登录只留登录安全项（Turnstile / Workers AI / OAuth2 等）。
+- 设置搜索「用户列表 / 用户权限 / 权限 / 权限控制 / role / 管理」
+  直达用户权限；旧深链 `?group=permissions`、`?group=role`
+  重定向用户权限。权限校验不变（用户表格 user:query、
+  权限身份 role:query）。

@@ -6,7 +6,7 @@ const zh = {
     starred: '星标邮件',
     settings: '个人设置',
     analytics: '邮件分析',
-    allUsers: '用户列表',
+    allUsers: '用户权限',
     allMail: '全部邮件',
     permissions: '权限',
     pushStorage: '推送存储',

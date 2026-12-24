@@ -6,7 +6,7 @@ const en = {
     starred: 'Starred',
     settings: 'Settings',
     analytics: 'Mail Analytics',
-    allUsers: 'Users',
+    allUsers: 'Users & Permissions',
     allMail: 'All Mail',
     permissions: 'Permissions',
     pushStorage: 'Push & Storage',

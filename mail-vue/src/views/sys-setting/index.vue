@@ -525,10 +525,10 @@
               </div>
             </div>
           </div>
-          <!-- 并入系统设置：用户列表 / 权限（安全登录内） / 注册密钥 -->
+          <!-- 并入系统设置：用户权限（用户表格 + 权限身份） / 注册密钥 -->
           <div v-if="activeGroup === 'providers'"><ProviderSetting @changed="onProvidersChanged"/></div>
-          <div v-if="activeGroup === 'users'" class="sys-embed"><UserList/></div>
-          <div v-if="activeGroup === 'security' && hasPerm('role:query')" class="sys-embed"><div class="card-title" style="margin:4px 0 8px">{{ $t('permissions') }}</div><RoleList/></div>
+          <div v-if="activeGroup === 'users'" class="sys-embed sys-embed-users"><UserList/></div>
+          <div v-if="activeGroup === 'users' && hasPerm('role:query')" class="sys-embed sys-embed-role"><div class="card-title" style="margin:4px 0 8px">{{ $t('permissions') }}</div><RoleList/></div>
           <div v-if="activeGroup === 'regkey'" class="sys-embed"><RegKeyList/></div>
         </div>
       </div>
@@ -1034,8 +1034,8 @@ const settingGroups = computed(() => allSettingGroups.filter(g => hasPerm(g.perm
 // C11：无 setting:set 时写控件隐藏（只读查看），与后端权限对齐
 const canWriteSetting = computed(() => hasPerm('setting:set'))
 const route = useRoute()
-// 旧 group 深链重定向：邮件设置->基本设置，邮件推送/对象存储->推送存储，权限控制->安全登录
-const legacyGroupMap = {mail: 'basic', push: 'pushstorage', oss: 'pushstorage', permissions: 'security'}
+// 旧 group 深链重定向：邮件设置->基本设置，邮件推送/对象存储->推送存储，权限控制->用户权限
+const legacyGroupMap = {mail: 'basic', push: 'pushstorage', oss: 'pushstorage', permissions: 'users', role: 'users'}
 const normalizeGroup = g => legacyGroupMap[g] || g
 const activeGroup = ref(settingGroups.value.some(g => g.key === normalizeGroup(route.query.group))
     ? normalizeGroup(route.query.group) : (settingGroups.value[0]?.key || 'basic'))
@@ -1050,8 +1050,8 @@ const settingSearchIndex = [
   {group: 'appearance', keys: ['customization','websiteTitle','themeStyle','loginBoxOpacity','loginBackground']},
   {group: 'providers', keys: ['sendProviders','aggregation','resendToken','providerApiKey']},
   {group: 'pushstorage', keys: ['pushStorage','emailPush','tgBot','tgAdminBot','otherEmail','webhook','forwardingRules','oss','s3Configuration','storageType','webdavConfiguration','attStorageType']},
-  {group: 'security', keys: ['securityLogin','permissions','turnstileSetting','signUpVerification','loginVerification','addEmailVerification','codeRecognition','oauthLogin']},
-  {group: 'users', keys: ['allUsers']},
+  {group: 'security', keys: ['securityLogin','turnstileSetting','signUpVerification','loginVerification','addEmailVerification','codeRecognition','oauthLogin']},
+  {group: 'users', keys: ['allUsers','permissions']},
   {group: 'regkey', keys: ['inviteCode']},
   {group: 'notice', keys: ['noticeTitle','noticePopup','popUp','about','version','community','support','help']},
 ]
@@ -1059,7 +1059,7 @@ let searchHighlightTimer = null
 function onSettingSearch(value) {
   const q = (value || '').trim().toLowerCase()
   if (!q) return
-  const extra = {token: 'providers', api: 'providers', resend: 'providers', plunk: 'providers', ahasend: 'providers', '发信渠道': 'providers', '聚合': 'providers', '主题': 'appearance', theme: 'appearance', oauth: 'security', turnstile: 'security', ai: 'security', s3: 'pushstorage', r2: 'pushstorage', webdav: 'pushstorage', '附件存储': 'pushstorage', '推送': 'pushstorage', '存储': 'pushstorage', '推送存储': 'pushstorage', telegram: 'pushstorage', tg: 'pushstorage', '管理员机器人': 'pushstorage', '管理员tg': 'pushstorage', '用户': 'users', user: 'users', '权限': 'security', role: 'security', '管理': 'security', '注册密钥': 'regkey', '密钥': 'regkey', invite: 'regkey', imap: 'basic', smtp: 'basic', '网关': 'basic', gateway: 'basic', '邮件设置': 'basic'}
+  const extra = {token: 'providers', api: 'providers', resend: 'providers', plunk: 'providers', ahasend: 'providers', '发信渠道': 'providers', '聚合': 'providers', '主题': 'appearance', theme: 'appearance', oauth: 'security', turnstile: 'security', ai: 'security', s3: 'pushstorage', r2: 'pushstorage', webdav: 'pushstorage', '附件存储': 'pushstorage', '推送': 'pushstorage', '存储': 'pushstorage', '推送存储': 'pushstorage', telegram: 'pushstorage', tg: 'pushstorage', '管理员机器人': 'pushstorage', '管理员tg': 'pushstorage', '用户': 'users', user: 'users', '用户列表': 'users', '用户权限': 'users', '权限': 'users', '权限控制': 'users', role: 'users', '管理': 'users', '注册密钥': 'regkey', '密钥': 'regkey', invite: 'regkey', imap: 'basic', smtp: 'basic', '网关': 'basic', gateway: 'basic', '邮件设置': 'basic'}
   let group = extra[q]
   if (!group) {
     for (const entry of settingSearchIndex) {
@@ -2510,6 +2510,8 @@ form .el-button {
 .sys-nav-item.on { background: var(--el-color-primary); color: #fff; font-weight: 600; }
 .sys-wrap .scroll { flex: 1; min-width: 0; }
 .sys-embed { width: 100%; height: calc(100dvh - 230px); min-height: 480px; }
+.sys-embed-users { height: 55dvh; min-height: 420px; }
+.sys-embed-role { height: 340px; min-height: 0; }
 .setting-item.setting-highlight, .concerning-item.setting-highlight {
   background: var(--el-color-warning-light-9, #fdf6ec);
   outline: 1px solid var(--el-color-warning-light-5, #f3d19e);
