@@ -40,15 +40,17 @@ const contactDao = {
 	},
 
 	async update(c, userId, contactId, data) {
-		await orm(c).update(contact).set(data)
+		const r = await orm(c).update(contact).set(data)
 			.where(and(eq(contact.userId, userId), eq(contact.contactId, contactId)))
 			.run();
+		return r?.meta?.changes || 0;
 	},
 
 	async remove(c, userId, contactId) {
-		await orm(c).delete(contact)
+		const r = await orm(c).delete(contact)
 			.where(and(eq(contact.userId, userId), eq(contact.contactId, contactId)))
 			.run();
+		return r?.meta?.changes || 0;
 	}
 };
 

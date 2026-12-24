@@ -12,6 +12,7 @@ import domainUtils from '../utils/domain-uitls';
 import settingService from "./setting-service";
 import proxyService from './proxy-service';
 import { ATT_CACHE_CONTROL, isDangerousAttType, isSafeInlineAtt } from '../utils/att-headers';
+import { signedOssPath } from '../utils/signing';
 
 const attService = {
 
@@ -95,20 +96,25 @@ const attService = {
 		}))).run();
 	},
 
-	list(c, params, userId) {
-		const { emailId } = params;
+	async list(c, params, userId) {
+		const { emailId } = params || {};
 
-		return orm(c).select().from(att).where(
+		const rows = await orm(c).select().from(att).where(
 			and(
-				eq(att.emailId, emailId),
+				eq(att.emailId, Number(emailId) || 0),
 				eq(att.userId, userId),
 				eq(att.type, attConst.type.ATT),
 				isNull(att.contentId)
 			)
 		).all();
+		// B6：附件下载/预览走短期签名 URL
+		await Promise.all(rows.map(async row => {
+			row.url = row.key ? await signedOssPath(c, row.key).catch(() => '') : '';
+		}));
+		return rows;
 	},
 
-	async toImageUrlHtml(c, content) {
+	async toImageUrlHtml(c, content, userId) {
 
 		const { r2Domain } = await settingService.query(c);
 
@@ -186,7 +192,8 @@ const attService = {
 
 		//查询已有内嵌url图片信息
 		const keys = [...new Set(imageDataList.filter(item => !item.content).map(item => item.key))];
-		const dbImageList  = await this.selectOneByKeys(c, keys);
+		// B6：内嵌图复用已有 key 必须查归属（key+userId），他人附件不可复用
+		const dbImageList  = await this.selectOneByKeys(c, keys, userId);
 
 		//设置给当前附件
 		await Promise.all(imageDataList.map(async image => {
@@ -362,14 +369,17 @@ const attService = {
 		await this.removeAttByField(c, "account_id", [accountId])
 	},
 
-	selectOneByKeys(c, keys) {
+	selectOneByKeys(c, keys, userId) {
 		if (!keys || keys.length === 0) {
 			return []
 		}
-		return orm(c).select().from(att).where(inArray(att.key, keys)).orderBy(desc(att.attId)).groupBy(att.key).all();
+		const conditions = [inArray(att.key, keys)];
+		if (userId) conditions.push(eq(att.userId, userId));
+		return orm(c).select().from(att).where(and(...conditions)).orderBy(desc(att.attId)).groupBy(att.key).all();
 	},
 
-	// attachments/、/attachments/、../attachments/ 都收成存储 key。
+	// attachments/、/attachments/、../attachments/、签名 /oss/attachments/...?exp&sig
+	// 都收成存储 key（去掉签名查询，避免把 ?exp=.. 当成 key 一部分）。
 	fromAttSrc(src) {
 		if (!src) {
 			return null;
@@ -379,7 +389,8 @@ const attService = {
 		if (idx === -1) {
 			return null;
 		}
-		return String(src).slice(idx);
+		const key = String(src).slice(idx).split(/[?#]/)[0];
+		return /^[A-Za-z0-9._/-]+$/.test(key) && !key.includes('..') ? key : null;
 	}
 };
 

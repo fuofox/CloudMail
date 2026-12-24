@@ -7,6 +7,7 @@ import { emailConst, isDel } from '../const/entity-const';
 import jwtUtils from '../utils/jwt-utils';
 import domainUtils from '../utils/domain-uitls';
 import emailMsgTemplate from '../template/email-msg';
+import { userKey, assertUnderLimit, recordHit, assertCooldown } from '../utils/rate-limit';
 
 // 批次 B：用户级 Telegram 绑定（参考 kxx4988/cloud-mail-hongchen notify-bind-service，MIT；适配重写）
 // - 每用户一条绑定，用自己的 bot 只收自己账号邮件；token AES-GCM 加密入库（密钥由 jwt_secret 派生），
@@ -76,6 +77,16 @@ export async function decryptToken(c, cipherText) {
 	return dec.decode(plain);
 }
 
+// B5：token 指纹（HMAC-SHA256，jwt_secret 派生标签），唯一索引防同一 bot 多绑
+export async function tokenFingerprint(c, token) {
+	const material = await crypto.subtle.importKey('raw', enc.encode(String(c.env.jwt_secret || 'cloud-mail')), 'HKDF', false, ['deriveKey']);
+	const key = await crypto.subtle.deriveKey(
+		{ name: 'HKDF', hash: 'SHA-256', salt: enc.encode('cloud-mail/notify-bind'), info: enc.encode('token-fingerprint') },
+		material, { name: 'HMAC', hash: 'SHA-256', length: 256 }, false, ['sign']);
+	const sig = await crypto.subtle.sign('HMAC', key, enc.encode(String(token)));
+	return [...new Uint8Array(sig)].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
 function tokenMaskOf(token) {
 	const [id, secret = ''] = String(token).split(':');
 	return `${id}:${secret.slice(0, 2)}******`;
@@ -139,6 +150,7 @@ function publicView(row) {
 		autoDisabled: row.autoDisabled,
 		lastError: row.lastError || '',
 		lastFailTime: row.lastFailTime || '',
+		chatConfirmed: row.chatConfirmed ?? 1,
 		cmdInstalled: row.cmdInstalled,
 		cmdWebhookUrl: row.cmdWebhookUrl || '',
 		cmdInstallTime: row.cmdInstallTime || '',
@@ -190,6 +202,8 @@ const notifyBindService = {
 	// 自动探测 Chat ID：getUpdates 读最近一条消息。装了 webhook 时 getUpdates 不可用，必须先卸载。
 	// 探测结果只回填表单，保存时还会用测试消息验证 token/chat 对得上，避免误绑别人的 chat。
 	async detect(c, params, userId) {
+		// B5：TG detect/test 限流冷却（防借 bot 刷消息/探测）
+		await assertCooldown(c, `rl:tg-detect:user:${userId}`, 10, '探测过于频繁，请 10 秒后再试');
 		const { row, token } = await this.resolveTokenChat(c, params, userId);
 		if (!token) throw new BizError('请先填写 Bot Token 再探测');
 		if (row?.cmdInstalled && !String(params?.token || '').trim()) {
@@ -213,6 +227,10 @@ const notifyBindService = {
 
 	// 发测试消息（表单 token/chat 优先，否则用已保存绑定）；已保存绑定的确定性失败会计入失效计数
 	async test(c, params, userId) {
+		await assertCooldown(c, `rl:tg-test:user:${userId}`, 10, '测试消息发送过于频繁，请 10 秒后再试');
+		const testKey = userKey('tg-test', userId);
+		await assertUnderLimit(c, testKey, 30, '测试消息发送过于频繁，请稍后再试');
+		await recordHit(c, testKey, 3600);
 		const { row, token, chatId } = await this.resolveTokenChat(c, params, userId);
 		if (!token) throw new BizError('请先填写 Bot Token');
 		if (!chatId) throw new BizError('请先填写或探测 Chat ID');
@@ -234,6 +252,10 @@ const notifyBindService = {
 
 	// 保存/更新绑定（每用户一条，upsert）。token 留空 = 不修改已保存 token。
 	async save(c, params, userId) {
+		// B5：保存绑定会向目标 chat 发探活消息，限频防借任意 token 刷消息
+		const saveKey = userKey('tg-save', userId);
+		await assertUnderLimit(c, saveKey, 10, '绑定保存过于频繁，请稍后再试');
+		await recordHit(c, saveKey, 3600);
 		const existing = await this.getRow(c, userId);
 		const inputToken = String(params?.token || '').trim();
 		let token = inputToken;
@@ -253,14 +275,27 @@ const notifyBindService = {
 			throw new BizError('不能绑定站点机器人，请使用你自己在 @BotFather 创建的机器人');
 		}
 
-		// 同一 chat / 同一 token 不能被两个用户绑（防借用他人 bot 或把邮件推给别人）
+		// 同一 chat / 同一 token 不能被两个用户绑（防借用他人 bot 或把邮件推给别人）。
+		// B5：token 以指纹比对 + 唯一索引兜底，不再逐个解密他人 token；
+		// 存量行指纹为空时回退解密比对一次，保存时顺带回填指纹。
+		const fingerprint = await tokenFingerprint(c, token);
 		const others = await orm(c).select().from(notifyBind)
 			.where(eq(notifyBind.channel, CHANNEL)).all();
 		for (const row of others) {
 			if (Number(row.userId) === Number(userId)) continue;
 			if (String(row.target) === chatId) throw new BizError('这个 Chat 已被其他账号绑定');
-			const otherToken = await decryptToken(c, row.botTokenEnc).catch(() => null);
-			if (otherToken && otherToken === token) throw new BizError('该机器人已被其他账号绑定');
+			if (row.tokenFingerprint && row.tokenFingerprint === fingerprint) {
+				throw new BizError('该机器人已被其他账号绑定');
+			}
+			if (!row.tokenFingerprint) {
+				const otherToken = await decryptToken(c, row.botTokenEnc).catch(() => null);
+				if (otherToken && otherToken === token) throw new BizError('该机器人已被其他账号绑定');
+				if (otherToken) {
+					await orm(c).update(notifyBind)
+						.set({ tokenFingerprint: await tokenFingerprint(c, otherToken) })
+						.where(eq(notifyBind.bindId, row.bindId)).run().catch(() => {});
+				}
+			}
 		}
 
 		const me = await tgApiRaw(token, 'getMe');
@@ -291,6 +326,10 @@ const notifyBindService = {
 		const patch = {
 			botTokenEnc: await encryptToken(c, token),
 			tokenMask: tokenMaskOf(token),
+			tokenFingerprint: fingerprint,
+			// B5：探活消息已成功送达该 chat，标记 chat 已确认
+			chatConfirmed: 1,
+			chatConfirmedAt: nowStr(),
 			botUsername,
 			target: chatId,
 			enabled: params?.enabled === undefined ? (existing ? existing.enabled : 1) : (Number(params.enabled) ? 1 : 0),
@@ -309,10 +348,17 @@ const notifyBindService = {
 			patch.cmdInstallTime = null;
 			patch.cmdLastUsed = null;
 		}
-		if (existing) {
-			await orm(c).update(notifyBind).set(patch).where(eq(notifyBind.bindId, existing.bindId)).run();
-		} else {
-			await orm(c).insert(notifyBind).values({ userId, channel: CHANNEL, ...patch }).run();
+		try {
+			if (existing) {
+				await orm(c).update(notifyBind).set(patch).where(eq(notifyBind.bindId, existing.bindId)).run();
+			} else {
+				await orm(c).insert(notifyBind).values({ userId, channel: CHANNEL, ...patch }).run();
+			}
+		} catch (e) {
+			if (String(e.message || '').includes('UNIQUE constraint')) {
+				throw new BizError('该机器人或 Chat 已被其他账号绑定');
+			}
+			throw e;
 		}
 		return { ...publicView(await this.getRow(c, userId)), webhookCleared };
 	},

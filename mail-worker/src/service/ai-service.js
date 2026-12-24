@@ -6,6 +6,7 @@ import { eq } from 'drizzle-orm';
 import BizError from '../error/biz-error';
 import { mailBodyText, stripInvisible } from '../utils/agent-sanitizer';
 import attTextService from './att-text-service';
+import { userKey, assertUnderLimit, recordHit, assertCooldown } from '../utils/rate-limit';
 
 // AI 批次：摘要模型与验证码小模型分开（phonellm 只擅长抽码）。
 // 可用 env.ai_summary_model 覆盖；默认 GLM-4.7-Flash（中文摘要/JSON 稳定），
@@ -92,12 +93,22 @@ const aiService = {
 
 	// AI 摘要：手动触发、结果缓存到 email.ai_summary，避免重复消耗 Workers AI 额度。
 	// 长邮件截断正文前 12000 字并标注 truncated；失败抛 BizError，前端降级提示不影响阅读。
-	async summarize(c, row, { force = false } = {}) {
+	async summarize(c, row, { force = false, userId = 0 } = {}) {
 		if (!force) {
 			const cached = this.parseSummaryCache(row);
 			if (cached) return { ...cached, cached: true };
 		}
 		if (!c.env.ai) throw new BizError('Workers AI 未绑定，无法生成摘要', 503);
+		// B5：AI 生成限流——force 同邮件 60 秒冷却；每用户生成 60 次/小时（缓存命中不计）
+		if (userId) {
+			if (force) {
+				await assertCooldown(c, `rl:ai-force:user:${userId}:email:${row.emailId}`, 60,
+					'刚重新生成过，请 60 秒后再试');
+			}
+			const genKey = userKey('ai-summary', userId);
+			await assertUnderLimit(c, genKey, 60, 'AI 摘要生成过于频繁，请稍后再试');
+			await recordHit(c, genKey, 3600);
+		}
 
 		const subject = stripInvisible(row.subject || '').slice(0, 300);
 		const from = stripInvisible(`${row.name || ''} <${row.sendEmail || ''}>`).trim();

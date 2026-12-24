@@ -1,5 +1,9 @@
 const en = {
 	IncorrectPwd: 'Incorrect password',
+	loginFail: 'Incorrect email or password',
+	regUnavailable: 'This email is unavailable. Use another email or sign in instead',
+	regKeyInvalid: 'Invite code is invalid or has expired',
+	plusMainAccount: 'The main account cannot use a + alias address; register without the + part',
 	addAccountDisabled: 'Add Email Address feature is disabled',
 	regDisabled: 'Sign up is disabled',
 	emptyEmail: 'Email cannot be empty',

@@ -9,8 +9,7 @@ app.get('/account/list', async (c) => {
 });
 
 app.delete('/account/delete', async (c) => {
-	await accountService.delete(c, c.req.query(), userContext.getUserId(c));
-	return c.json(result.ok());
+	return c.json(result.ok(await accountService.delete(c, c.req.query(), userContext.getUserId(c))));
 });
 
 app.post('/account/add', async (c) => {
@@ -19,13 +18,11 @@ app.post('/account/add', async (c) => {
 });
 
 app.put('/account/setName', async (c) => {
-	await accountService.setName(c, await c.req.json(), userContext.getUserId(c));
-	return c.json(result.ok());
+	return c.json(result.ok(await accountService.setName(c, await c.req.json(), userContext.getUserId(c))));
 });
 
 app.put('/account/setAllReceive', async (c) => {
-	await accountService.setAllReceive(c, await c.req.json(), userContext.getUserId(c));
-	return c.json(result.ok());
+	return c.json(result.ok(await accountService.setAllReceive(c, await c.req.json(), userContext.getUserId(c))));
 });
 
 app.put('/account/setAsTop', async (c) => {

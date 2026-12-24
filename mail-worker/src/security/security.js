@@ -36,9 +36,10 @@ const publicRoutes = [
 	['DELETE', '/mcp'],
 ];
 
-// /oss/* 对象读匿名（key 白名单在 r2-service/kv-obj-service 内强制，见 A1）
+// /oss/* 对象读：static/avatar 匿名（背景/头像）；attachments 需登录或短期签名
+// （B6，签名由 index.js 校验后直通，登录态在 r2-api 查归属；key 白名单见 A1）
 function isPublicRoute(method, path) {
-	if (method === 'GET' && path.startsWith('/oss/')) return true;
+	if (method === 'GET' && (path.startsWith('/oss/static/') || path.startsWith('/oss/avatar/'))) return true;
 	return publicRoutes.some(([m, p]) => m === method && matchPath(p, path));
 }
 

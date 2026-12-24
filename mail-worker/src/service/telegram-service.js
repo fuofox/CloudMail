@@ -19,6 +19,7 @@ import domainUtils from "../utils/domain-uitls";
 import proxyService from './proxy-service';
 import BizError from '../error/biz-error';
 import { emailConst, isDel, settingConst } from '../const/entity-const';
+import { clientIp, ipKey, assertCooldown } from '../utils/rate-limit';
 
 // 红尘整合第 4 批：Telegram 管理员层（参考 kxx4988/cloud-mail-hongchen，MIT；按本 fork 结构重写）
 // 批次 B：用户级绑定（notify_bind）共用同一套命令逻辑，靠 ctx 区分作用域：
@@ -201,6 +202,7 @@ const telegramService = {
 
 	// 自动探测 Chat ID：先给 bot 发一条消息，再从 getUpdates 读最近一条
 	async detectChatId(c) {
+		await assertCooldown(c, ipKey('tg-admin-detect', clientIp(c)), 10, '探测过于频繁，请 10 秒后再试');
 		const setting = await settingService.query(c);
 		if (!setting.tgBotToken) throw new BizError('请先保存 Bot Token');
 		if (setting.tgWebhookUrl) throw new BizError('已安装 webhook，无法用 getUpdates 探测；请手动填写 Chat ID，或先卸载 webhook');
@@ -215,6 +217,7 @@ const telegramService = {
 	},
 
 	async testSend(c) {
+		await assertCooldown(c, ipKey('tg-admin-test', clientIp(c)), 10, '测试消息发送过于频繁，请 10 秒后再试');
 		const setting = await settingService.query(c);
 		if (!setting.tgBotToken) throw new BizError('请先保存 Bot Token');
 		const ids = chatIdsOf(setting);
@@ -228,6 +231,7 @@ const telegramService = {
 	},
 
 	async broadcast(c, params) {
+		await assertCooldown(c, ipKey('tg-admin-broadcast', clientIp(c)), 30, '公告发送过于频繁，请 30 秒后再试');
 		const setting = await settingService.query(c);
 		if (!setting.tgBotToken) throw new BizError('请先保存 Bot Token');
 		const ids = chatIdsOf(setting);

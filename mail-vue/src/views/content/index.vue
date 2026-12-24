@@ -209,17 +209,17 @@
             <div class="att-box">
 
               <div class="att-item" v-for="att in email.attList" :key="att.attId">
-                <div class="att-icon" @click="showImage(att.key)">
+                <div class="att-icon" @click="showImage(att)">
                   <Icon v-bind="getIconByName(att.filename)" />
                 </div>
-                <div class="att-name" @click="showImage(att.key)">
+                <div class="att-name" @click="showImage(att)">
                   {{ att.filename }}
                 </div>
                 <div class="att-size">{{ formatBytes(att.size) }}</div>
                 <div class="opt-icon att-icon">
-                  <Icon v-if="isImage(att.filename)" icon="lucide:eye" width="22" height="22" @click="showImage(att.key)"/>
+                  <Icon v-if="isImage(att.filename)" icon="lucide:eye" width="22" height="22" @click="showImage(att)"/>
                   <Icon icon="lucide:file-text" width="22" height="22" :title="$t('attExtract')" @click="extractAtt(att)"/>
-                  <a :href="cvtR2Url(att.key)" download>
+                  <a :href="att.url || cvtR2Url(att.key)" download>
                     <Icon icon="lucide:download" width="22" height="22"/>
                   </a>
                 </div>
@@ -629,9 +629,9 @@ function formatImage(content) {
   return content.replace(/{{domain}}/g, toOssDomain(domain) + '/');
 }
 
-function showImage(key) {
-  if (!isImage(key)) return;
-  const url = cvtR2Url(key)
+function showImage(att) {
+  if (!isImage(att?.filename || att?.key || '')) return;
+  const url = att.url || cvtR2Url(att.key)
   srcList.length = 0
   srcList.push(url)
   showPreview.value = true
@@ -683,7 +683,12 @@ const handleBack = () => {
 }
 
 const handleRecycleRestore = () => {
-  recycleRestore([email.value.emailId]).then(() => {
+  recycleRestore([email.value.emailId]).then((count) => {
+    if (count === 0) {
+      ElMessage({message: t('opNoEffect'), type: 'warning', plain: true})
+      window.dispatchEvent(new CustomEvent('cm-refresh-list'))
+      return
+    }
     ElMessage({message: t('recycleRestored'), type: 'success', plain: true})
     emailStore.markDeleted([email.value.emailId]);
     handleBack()
@@ -704,7 +709,12 @@ const handleDelete = () => {
     const req = delType === 'recycle' ? recycleDelete(emailId)
       : delType === 'logic' ? emailDelete(emailId)
       : allEmailDelete(emailId)
-    req.then(() => {
+    req.then((data) => {
+      if (data === 0 || data?.count === 0) {
+        ElMessage({message: t('opNoEffect'), type: 'warning', plain: true})
+        window.dispatchEvent(new CustomEvent('cm-refresh-list'))
+        return
+      }
       ElMessage({message: t('delSuccessMsg'), type: 'success', plain: true})
     }).catch(() => {
       window.dispatchEvent(new CustomEvent('cm-refresh-list'))

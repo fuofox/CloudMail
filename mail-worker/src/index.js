@@ -9,6 +9,8 @@ import analysisService from './service/analysis-service';
 import tempMailService from './service/temp-mail-service';
 import { handleWsUpgrade } from './websocket/connect';
 import proxyService from './service/proxy-service';
+import { verifyOssSign } from './utils/signing';
+import { normalizeOssKey } from './utils/oss-key';
 export { MailHub } from './websocket/hub'; // Durable Object 必须从 Worker 入口导出
 export default {
 	 async fetch(req, env, ctx) {
@@ -22,7 +24,7 @@ export default {
 
 		// 邮件图片代理：验证邮件正文包含目标 URL 后，由 Worker 代拉图片。
 		if (url.pathname === '/proxy') {
-			return proxyService.fetchImage({ env }, url.searchParams);
+			return proxyService.fetchImage({ env }, url.searchParams, req.headers.get('CF-Connecting-IP') || '');
 		}
 
 		// AI 批次：MCP 端点在根路径 /mcp（Streamable HTTP），/api/mcp 同样可用
@@ -36,16 +38,29 @@ export default {
 			return app.fetch(req, env, ctx);
 		}
 
-		if (url.pathname.startsWith('/oss/')) {
-			const key = url.pathname.slice('/oss/'.length);
+		// B6：对象读分流。static/avatar 匿名直读；attachments 需短期签名，
+		// 或带 Authorization 时转交 app 走登录/imap 归属校验（r2-api）。
+		if (url.pathname.startsWith('/oss/')
+			|| ['/static/', '/attachments/'].some(p => url.pathname.startsWith(p))) {
+			const rawKey = url.pathname.startsWith('/oss/')
+				? url.pathname.slice('/oss/'.length)
+				: url.pathname.substring(1);
+			const key = normalizeOssKey(rawKey);
+			if (!key) return new Response('Not Found', { status: 404 });
+			if (key.startsWith('attachments/')) {
+				const signed = await verifyOssSign({ env }, key,
+					url.searchParams.get('exp'), url.searchParams.get('sig'));
+				if (!signed) {
+					if (!req.headers.get('Authorization')) {
+						return new Response('Not Found', { status: 404 });
+					}
+					url.pathname = '/api/oss/' + key;
+					return app.fetch(new Request(url.toString(), req), env, ctx);
+				}
+			}
 			const resp = await r2Service.toObjResp({ env }, key);
 			return resp || new Response('Not Found', { status: 404 });
 		}
-
-		 if (['/static/','/attachments/'].some(p => url.pathname.startsWith(p))) {
-			 const resp = await r2Service.toObjResp({ env }, url.pathname.substring(1));
-			 return resp || new Response('Not Found', { status: 404 });
-		 }
 
 		return env.assets.fetch(req);
 	},

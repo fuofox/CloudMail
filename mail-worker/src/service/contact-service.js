@@ -45,7 +45,7 @@ const contactService = {
 			throw new BizError(t('contactExists'));
 		}
 		const name = String(params?.name || '').trim().slice(0, 50);
-		await contactDao.update(c, userId, contactId, { name, email, updateTime: new Date().toISOString() });
+		return { count: await contactDao.update(c, userId, contactId, { name, email, updateTime: new Date().toISOString() }) };
 	},
 
 	async delete(c, params, userId) {
@@ -53,7 +53,7 @@ const contactService = {
 		if (!Number.isFinite(contactId) || contactId <= 0) {
 			throw new BizError(t('contactInvalidEmail'));
 		}
-		await contactDao.remove(c, userId, contactId);
+		return { count: await contactDao.remove(c, userId, contactId) };
 	},
 
 	// [S66] 从最近联系人批量导入：本地记录只有邮箱没有姓名，所以姓名留空、source=1

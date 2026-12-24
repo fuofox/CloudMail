@@ -994,3 +994,65 @@ Resend webhook 无 secret 401（fail-closed 生效）；bindUser 无票据 401�
 Google 未启用提示不变；TG 查看页 CSP nonce + private,no-store 头实测。
 未做登录态实测（无可用凭据不冒用管理员密码）：登录/列表/设置保存/MCP 只读
 需 Jeremy 登录后确认一遍，尤其系统设置任意开关保存一次（整包回写路径）。
+
+## 安全审计第 2 批修复（Medium 边界 1/2 + 批外发现，2026-12-24）
+
+部署前已备份 D1 到 `backups/d1-before-security-batch2-20261224.sql`（本地不提交）；
+SETTING_VERSION 313（notify_bind 指纹/chat 确认迁移，远程 D1 已确认列与唯一索引落库，
+当前 0 条绑定无存量影响）。模拟测试 `mail-worker/test/security-check2.mjs` 全过，
+第 1 批 security/providers/webdav 既有模拟测试全过。
+
+- **A6 凭据限速 + 防枚举 + 慢哈希**：登录失败 IP 30 次/15 分钟、账号 10 次/15 分钟
+  退避锁定（成功清账号计数，失败延迟递增）；genToken 同类限速；注册尝试
+  IP 20 次/小时、邮箱 10 次/小时。KV 固定窗口计数（无原子自增、最终一致，
+  并发下可能少计，属可行范围；KV 故障 fail-open 不阻断登录）。
+  登录/genToken 不存在/已注销/已禁用/密码错误统一「邮箱或密码错误」+ 同等成本
+  dummy 校验消时序差；注册已存在/已注销统一「该邮箱不可用」，存在性在人机验证后
+  才查；注册码不存在/用尽/过期统一文案。验证码策略保持管理员原设置
+  （生产 loginVerify=关闭，Jeremy 登录不额外加验证码）。
+  新密码 PBKDF2-SHA256 10 万次（与 IMAP/MCP 应用密码同参数），旧 SHA-256
+  双验兼容、登录成功透明升级，存量账号无需改密。
+- **A7 MCP/Body**：MCP 批量上限 20 条且按 RPC 条数计入每 Key 120 次/分钟限流；
+  失败鉴权 IP/前缀各 30 次/5 分钟限速。全局请求体分级上限：发信 48MB
+  （base64 附件）、背景图 16MB、头像/MCP/webhook/TG 1MB、其余 JSON 2MB，
+  Content-Length 预检 + chunked 流式计数；收信走 Email Routing 不受影响。
+- **A9 图片代理签名**：/proxy 必须带 HMAC 签名（emailId+url+过期 7 天，
+  jwt_secret 派生），旧无签名链接失效、重新打开邮件即重新签发；IP 600/分钟、
+  单邮件 300/分钟内存限速；上游超时 10 秒、重定向 ≤10、响应 ≤15MB
+  （声明长度 + 流式计数）。正文下发时服务端批量签名外链图，阅读区远程图片
+  屏蔽/点击加载流程不变。
+- **B3 IMAP 绑定强制**：imap token 列表强制绑定 accountId、关闭 global/allReceive，
+  recycle 仅网关 Trash 形态且限绑定账号；详情/已读/删除/垃圾/星标/发信/附件
+  此前已限绑定账号，回收站恢复/彻底删除/清空不在白名单（403）。
+- **B4 plus 地址**：注册/管理员建号/公开批量建号禁止 plus 主账号；
+  已登录用户加 plus 账号仍允许，但主地址必须归同一用户且正常状态。
+- **B5 一组**：回复引用查归属（本人，或无人收件且持 all-email:query/env.admin，
+  他人与不存在统一文案）；MCP 草稿配额 200 封/用户；AI 摘要 force 同邮件
+  60 秒冷却、生成 60 次/小时/用户（缓存不计），附件提取未缓存同限；
+  TG 用户 test/detect 10 秒冷却、test 30 次/小时、save 10 次/小时，
+  管理员 tgTest/tgDetect 10 秒冷却、群发 30 秒冷却；临时邮箱 renew 查上限
+  （过期/停用续期重新占名额）+ 原子条件 UPDATE 防竞态，add 新建/重开/回收
+  同样原子上限；TG token HMAC 指纹唯一索引（存量空指纹回退解密比对并回填）
+  + 探活成功置 chat_confirmed（存量回填已确认）；写操作统一返回 affected
+  count（删除/已读/移动/稍后/星标/文件夹/标签/规则/联系人/账号/MCP Key/草稿等），
+  前端删除/回收站恢复核对 count=0 时提示未生效并刷新；存在性统一文案
+  （加账号已注册/已注销合并）与多处判空防 500（logout/账号/用户/OAuth/发信等）。
+- **B6 附件鉴权**：attachments/ 下载需短期签名 URL（7 天，attList.url 与正文
+  内嵌图下发时签发，旧 key 不变兼容）或登录本人/env.admin/imap 绑定账号归属；
+  static/avatar 保持匿名（背景/头像）。内嵌图复用已有 key 必须 key+userId
+  查归属；新附件 key = 内容哈希 + 随机盐（不可由内容预测，跨用户不再去重）。
+  生产 r2Domain 为空、附件经本站 /oss 服务；若将来配置 R2 公开域名，
+  需同步关闭桶公开访问，否则可绕过签名直读。MCP 无附件下载工具，不受影响；
+  TG 预览内嵌图走签名 URL。
+- **批外**：public-service.addUser 字符串拼 SQL 改全部参数化绑定
+  （UA 解析的 os/browser/device 含引号曾可注入），批量上限 200。
+
+验证（2026-12-24 已部署，Worker Version `8a071e26`）：9 个 mail.* 入口与
+/login 全部 200、双 cron 在；websiteConfig 正常（r2Domain 空）；
+未登录 email/list、setting/query 业务码 401；/proxy 无签名 403；
+/oss 与直链 attachments 无签名 404、保留键 404；MCP 未授权 401、
+批量 21 条 400；登录/genToken 不存在账号统一文案；注册已关闭提示不变；
+TG webhook 无 secret 403；超大 body 413。未做登录态实测（不冒用管理员密码）：
+登录（旧哈希升级）、列表阅读远程图片/附件预览下载、MCP 只读需 Jeremy
+登录后确认一遍。注意：部署机无 pnpm，wrangler 的 [build] 命令用 shim
+转 npm 构建（依赖已装、install 跳过），产物与 pnpm 构建一致。

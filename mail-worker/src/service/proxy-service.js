@@ -3,6 +3,8 @@ import { and, eq, or, sql } from 'drizzle-orm';
 import orm from '../entity/orm';
 import email from '../entity/email';
 import settingService from './setting-service';
+import { signedProxyPath, signedOssPath, verifyProxySign } from '../utils/signing';
+import { memHit } from '../utils/rate-limit';
 
 // 可能带远程图地址的属性；data-* 覆盖懒加载写法。
 const ATTRS = ['src', 'poster', 'background', 'data-src', 'data-original', 'data-lazy-src'];
@@ -22,7 +24,9 @@ const PROXY_IMAGE_EXTENSIONS = new Map([
 ]);
 
 const PROXY_IP_PLACEHOLDER = '192.0.2.1';
-const PROXY_MAX_REDIRECTS = 20;
+const PROXY_MAX_REDIRECTS = 10;
+const PROXY_MAX_BYTES = 15 * 1024 * 1024;
+const PROXY_TIMEOUT_MS = 10000;
 const PROXY_REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 
 const proxyService = {
@@ -33,7 +37,7 @@ const proxyService = {
 			return html;
 		}
 		const { r2Domain } = await settingService.query(c);
-		return this.applyRewrite(html, this.rewriter(emailId, r2Domain), r2Domain);
+		return this.applyRewrite(html, this.rewriter(c, emailId, r2Domain), r2Domain);
 	},
 
 	// 发出邮件前把 /proxy?url= 还原成原始外链，避免引用正文把代理地址带给收件人。
@@ -45,10 +49,19 @@ const proxyService = {
 	},
 
 	// Worker 入口 /proxy：邮件正文包含目标 URL 时，代拉图片。
-	async fetchImage(c, params) {
+	async fetchImage(c, params, clientIpAddr = '') {
 		const rawUrl = params.get('url');
 		const emailId = params.get('emailId');
 		if (!rawUrl || !/^[1-9]\d{0,12}$/.test(emailId || '')) return new Response(null, { status: 403 });
+		// A9：HMAC 签名（emailId+url+过期）必填，旧无签名链接失效，重新打开邮件即重新签发
+		if (!await verifyProxySign(c, emailId, rawUrl, params.get('exp'), params.get('sig'))) {
+			return new Response(null, { status: 403 });
+		}
+		// A9：限速（内存滑动窗口，IP 600/分钟、单邮件 300/分钟）
+		if (!memHit(`proxy:ip:${clientIpAddr || 'unknown'}`, 600, 60000)
+			|| !memHit(`proxy:email:${emailId}`, 300, 60000)) {
+			return new Response(null, { status: 429 });
+		}
 		try {
 			const target = this.proxyTarget(rawUrl);
 			if (!target) return new Response(null, { status: 400 });
@@ -84,7 +97,7 @@ const proxyService = {
 				}
 			};
 
-			let res = await fetch(target.href, requestOptions);
+			let res = await fetch(target.href, { ...requestOptions, signal: AbortSignal.timeout(PROXY_TIMEOUT_MS) });
 
 			for (let redirects = 0; PROXY_REDIRECT_STATUSES.has(res.status); redirects++) {
 				const location = res.headers.get('Location');
@@ -96,11 +109,18 @@ const proxyService = {
 				if (!target) {
 					return new Response(null, { status: 502 });
 				}
-				res = await fetch(target.href, requestOptions);
+				res = await fetch(target.href, { ...requestOptions, signal: AbortSignal.timeout(PROXY_TIMEOUT_MS) });
 			}
 
 			if (!res.ok) {
 				return res;
+			}
+
+			// A9：大小上限（声明长度先判，流式计数兜底见下方 body 包装）
+			const declaredLength = Number(res.headers.get('Content-Length'));
+			if (Number.isFinite(declaredLength) && declaredLength > PROXY_MAX_BYTES) {
+				await res.body?.cancel();
+				return new Response(null, { status: 413 });
 			}
 
 			let type = res.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase();
@@ -118,7 +138,9 @@ const proxyService = {
 			}
 
 			if (type === 'image/svg+xml') {
-				const svg = await this.sanitizeSvg(await res.text());
+				const rawSvg = await res.text();
+				if (rawSvg.length > PROXY_MAX_BYTES) return new Response(null, { status: 413 });
+				const svg = await this.sanitizeSvg(rawSvg);
 				if (!svg) return new Response(null, { status: 415 });
 				return new Response(svg, {
 					status: res.status,
@@ -146,6 +168,18 @@ const proxyService = {
 			}
 
 			let body = res.body;
+			// A9：流式计数，超 15MB 中断（无 Content-Length 或声明不实时兜底）
+			let seenBytes = 0;
+			body = body.pipeThrough(new TransformStream({
+				transform(chunk, controller) {
+					seenBytes += chunk.byteLength;
+					if (seenBytes > PROXY_MAX_BYTES) {
+						controller.error(new Error('proxy image too large'));
+						return;
+					}
+					controller.enqueue(chunk);
+				}
+			}));
 			const length = res.headers.get('Content-Length');
 			const encoding = res.headers.get('Content-Encoding')?.toLowerCase();
 
@@ -183,13 +217,82 @@ const proxyService = {
 
 	// ---------- 私有方法 ----------
 
-	rewriter(emailId, r2Domain) {
-		return raw => {
-			const restored = this.fromProxyPath(raw);
-			const url = restored || (this.shouldProxyUrl(raw, r2Domain) ? this.absoluteUrl(raw) : null);
-			if (!url) return null;
-			return '/proxy?' + new URLSearchParams({ url, emailId: String(emailId) });
-		};
+	rewriter(c, emailId, r2Domain) {
+		return async raw => this.signedUrlFor(c, raw, emailId, r2Domain);
+	},
+
+	// 单个图片地址 → 签名地址：站内附件走签名 /oss，外链走签名 /proxy，其余不动
+	async signedUrlFor(c, raw, emailId, r2Domain) {
+		if (!raw) return null;
+		const value = String(raw).trim();
+		if (!value || /^(data:|blob:|cid:|#)/i.test(value)) return null;
+		const attKey = this.attKeyOf(value, r2Domain);
+		if (attKey) return signedOssPath(c, attKey);
+		const restored = this.fromProxyPath(value);
+		const url = restored || (this.shouldProxyUrl(value, r2Domain) ? this.absoluteUrl(value) : null);
+		if (!url) return null;
+		return signedProxyPath(c, emailId, url);
+	},
+
+	// 识别站内附件地址形态，返回存储 key（旧 key 兼容：key 本身不变，只加签名）
+	attKeyOf(value, r2Domain) {
+		let v = String(value || '').trim();
+		if (v.startsWith('{{domain}}')) v = '/' + v.slice('{{domain}}'.length);
+		const origin = this.r2Origin(r2Domain);
+		if (origin && v.startsWith(origin + '/')) v = v.slice(origin.length);
+		// 去掉已有签名/查询，只认 attachments/ 前缀的 key
+		const pathOnly = v.split(/[?#]/)[0];
+		const m = pathOnly.match(/^(?:\.{0,2}\/(?:oss\/)?|\/(?:oss\/)?|)(attachments\/[A-Za-z0-9._/-]+)$/);
+		if (!m) return null;
+		const key = m[1];
+		if (key.includes('..')) return null;
+		return key;
+	},
+
+	// 网页阅读区：给邮件正文里的外链图/内嵌附件批量签名（正则改属性值，不重排 HTML）。
+	// 前端 proxyEmailImages 对已签名 /proxy、/oss 地址保持不动，远程图片屏蔽/加载流程不变。
+	async signMailContent(c, html, emailId) {
+		if (!html || !emailId) return html;
+		if (!/(https?:|\/\/|{{domain}}|attachments\/)/i.test(html)) return html;
+		const { r2Domain } = await settingService.query(c);
+		const attrRe = /\b(src|poster|background|data-src|data-original|data-lazy-src)\s*=\s*("([^"]*)"|'([^']*)')/gi;
+		const urls = new Set();
+		for (const m of html.matchAll(attrRe)) urls.add(m[3] ?? m[4] ?? '');
+		for (const m of html.matchAll(/\bsrcset\s*=\s*("([^"]*)"|'([^']*)')/gi)) {
+			for (const part of String(m[2] ?? m[3] ?? '').split(',')) {
+				const u = part.trim().split(/\s+/)[0];
+				if (u) urls.add(u);
+			}
+		}
+		for (const m of html.matchAll(/url\(\s*(['"]?)(.*?)\1\s*\)/gi)) urls.add(m[2]);
+		const signed = new Map();
+		await Promise.all([...urls].map(async u => {
+			const s2 = await this.signedUrlFor(c, u, emailId, r2Domain).catch(() => null);
+			if (s2 && s2 !== u) signed.set(u, s2);
+		}));
+		if (!signed.size) return html;
+		let out = html.replace(attrRe, (whole, attr, quoted, dq, sq) => {
+			const u = dq ?? sq ?? '';
+			const s2 = signed.get(u);
+			if (!s2) return whole;
+			const q = quoted.startsWith('"') ? '"' : "'";
+			return `${attr}=${q}${s2.replace(/&/g, '&amp;')}${q}`;
+		});
+		out = out.replace(/\bsrcset\s*=\s*("([^"]*)"|'([^']*)')/gi, (whole, quoted, dq, sq) => {
+			const val = dq ?? sq ?? '';
+			const replaced = val.split(',').map(part => {
+				const bits = part.trim().split(/\s+/);
+				if (bits[0] && signed.has(bits[0])) bits[0] = signed.get(bits[0]).replace(/&/g, '&amp;');
+				return bits.join(' ');
+			}).join(', ');
+			const q = quoted.startsWith('"') ? '"' : "'";
+			return `srcset=${q}${replaced}${q}`;
+		});
+		out = out.replace(/url\(\s*(['"]?)(.*?)\1\s*\)/gi, (whole, quote, u) => {
+			const s2 = signed.get(u);
+			return s2 ? `url(${quote}${s2}${quote})` : whole;
+		});
+		return out;
 	},
 
 	proxyTarget(rawUrl, base) {

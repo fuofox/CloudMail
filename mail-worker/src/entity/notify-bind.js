@@ -12,6 +12,10 @@ export const notifyBind = sqliteTable('notify_bind', {
 	channel: text('channel').notNull().default('telegram'),
 	botTokenEnc: text('bot_token_enc').notNull(),
 	tokenMask: text('token_mask').notNull().default(''),
+	// B5：token 指纹（HMAC）唯一索引防同一 bot 被多用户绑；chat 确认标记（探活成功置 1）
+	tokenFingerprint: text('token_fingerprint').notNull().default(''),
+	chatConfirmed: integer('chat_confirmed').notNull().default(0),
+	chatConfirmedAt: text('chat_confirmed_at'),
 	botUsername: text('bot_username').notNull().default(''),
 	target: text('target').notNull(), // chat id（私聊为正数字）
 	enabled: integer('enabled').notNull().default(1),

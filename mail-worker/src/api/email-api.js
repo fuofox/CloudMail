@@ -22,8 +22,7 @@ app.get('/email/latest', async (c) => {
 });
 
 app.delete('/email/delete', async (c) => {
-	await emailService.delete(c, c.req.query(), userContext.getUserId(c));
-	return c.json(result.ok());
+	return c.json(result.ok(await emailService.delete(c, c.req.query(), userContext.getUserId(c))));
 });
 
 app.get('/email/attList', async (c) => {
@@ -51,27 +50,23 @@ app.post('/email/spam', async (c) => {
 });
 
 app.put('/email/read', async (c) => {
-	await emailService.read(c, await c.req.json(), userContext.getUserId(c));
-	return c.json(result.ok());
+	return c.json(result.ok(await emailService.read(c, await c.req.json(), userContext.getUserId(c))));
 })
 
 
 // fork 新增：标为未读
 app.put('/email/unread', async (c) => {
-	await emailService.unread(c, await c.req.json(), userContext.getUserId(c));
-	return c.json(result.ok());
+	return c.json(result.ok(await emailService.unread(c, await c.req.json(), userContext.getUserId(c))));
 })
 
 // fork 新增：移动到收件箱(0)/归档(1)/垃圾(2)
 app.put('/email/move', async (c) => {
-	await emailService.moveFolder(c, await c.req.json(), userContext.getUserId(c));
-	return c.json(result.ok());
+	return c.json(result.ok(await emailService.moveFolder(c, await c.req.json(), userContext.getUserId(c))));
 })
 
 // fork 新增（第三批）：设置/取消稍后提醒（snoozeUntil epoch 毫秒，null 取消）
 app.put('/email/snooze', async (c) => {
-	await emailService.snooze(c, await c.req.json(), userContext.getUserId(c));
-	return c.json(result.ok());
+	return c.json(result.ok(await emailService.snooze(c, await c.req.json(), userContext.getUserId(c))));
 })
 
 // fork 新增：当前用户存储统计
@@ -114,7 +109,7 @@ app.post('/email/aiSummary', async (c) => {
 			: and(eq(emailEntity.emailId, emailId), eq(emailEntity.userId, userContext.getUserId(c)))
 	).get();
 	if (!row) throw new BizError('邮件不存在或不属于当前用户', 404);
-	const data = await aiService.summarize(c, row, { force: !!body.force });
+	const data = await aiService.summarize(c, row, { force: !!body.force, userId: userContext.getUserId(c) });
 	return c.json(result.ok(data));
 })
 

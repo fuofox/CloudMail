@@ -15,19 +15,16 @@ app.post('/folder/add', async (c) => {
 });
 
 app.put('/folder/update', async (c) => {
-	await organizeService.folderUpdate(c, await c.req.json(), userContext.getUserId(c));
-	return c.json(result.ok());
+	return c.json(result.ok(await organizeService.folderUpdate(c, await c.req.json(), userContext.getUserId(c))));
 });
 
 app.delete('/folder/delete', async (c) => {
-	await organizeService.folderDelete(c, c.req.query(), userContext.getUserId(c));
-	return c.json(result.ok());
+	return c.json(result.ok(await organizeService.folderDelete(c, c.req.query(), userContext.getUserId(c))));
 });
 
 // 移动邮件到自定义文件夹（customFolderId=0 移回收件箱）
 app.put('/email/moveToFolder', async (c) => {
-	await organizeService.moveToFolder(c, await c.req.json(), userContext.getUserId(c));
-	return c.json(result.ok());
+	return c.json(result.ok(await organizeService.moveToFolder(c, await c.req.json(), userContext.getUserId(c))));
 });
 
 app.get('/tag/list', async (c) => {
@@ -39,19 +36,16 @@ app.post('/tag/add', async (c) => {
 });
 
 app.put('/tag/update', async (c) => {
-	await organizeService.tagUpdate(c, await c.req.json(), userContext.getUserId(c));
-	return c.json(result.ok());
+	return c.json(result.ok(await organizeService.tagUpdate(c, await c.req.json(), userContext.getUserId(c))));
 });
 
 app.delete('/tag/delete', async (c) => {
-	await organizeService.tagDelete(c, c.req.query(), userContext.getUserId(c));
-	return c.json(result.ok());
+	return c.json(result.ok(await organizeService.tagDelete(c, c.req.query(), userContext.getUserId(c))));
 });
 
 // 给邮件打/摘标签 { emailIds, tagId, remove }
 app.put('/email/tag', async (c) => {
-	await organizeService.setEmailTag(c, await c.req.json(), userContext.getUserId(c));
-	return c.json(result.ok());
+	return c.json(result.ok(await organizeService.setEmailTag(c, await c.req.json(), userContext.getUserId(c))));
 });
 
 app.get('/rule/list', async (c) => {
@@ -63,16 +57,13 @@ app.post('/rule/add', async (c) => {
 });
 
 app.put('/rule/update', async (c) => {
-	await ruleService.update(c, await c.req.json(), userContext.getUserId(c));
-	return c.json(result.ok());
+	return c.json(result.ok(await ruleService.update(c, await c.req.json(), userContext.getUserId(c))));
 });
 
 app.put('/rule/toggle', async (c) => {
-	await ruleService.toggle(c, await c.req.json(), userContext.getUserId(c));
-	return c.json(result.ok());
+	return c.json(result.ok(await ruleService.toggle(c, await c.req.json(), userContext.getUserId(c))));
 });
 
 app.delete('/rule/delete', async (c) => {
-	await ruleService.delete(c, c.req.query(), userContext.getUserId(c));
-	return c.json(result.ok());
+	return c.json(result.ok(await ruleService.delete(c, c.req.query(), userContext.getUserId(c))));
 });

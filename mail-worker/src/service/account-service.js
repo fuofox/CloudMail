@@ -44,7 +44,7 @@ const accountService = {
 			throw new BizError(t('minEmailPrefix', { msg: minEmailPrefix } ));
 		}
 
-		if (emailPrefixFilter.some(content => emailUtils.getName(email).includes(content))) {
+		if ((emailPrefixFilter || []).some(content => emailUtils.getName(email).includes(content))) {
 			throw new BizError(t('banEmailPrefix'));
 		}
 
@@ -55,26 +55,26 @@ const accountService = {
 
 		let accountRow = await this.selectByEmailIncludeDel(c, email);
 
-		if (accountRow && accountRow.isDel === isDel.DELETE) {
-			throw new BizError(t('isDelAccount'));
-		}
-
+		// B5：存在性统一文案（不区分已注册/已注销，防登录用户枚举他人账号）
 		if (accountRow) {
-			throw new BizError(t('isRegAccount'));
+			throw new BizError(t('regUnavailable'));
 		}
 
 		if (email.includes('+')) {
+			// B4：plus 账号的主地址必须归同一用户且处于正常状态
 			const baseEmail = emailUtils.getBaseEmail(email);
 			const baseAccount = await this.selectByEmailIncludeDel(c, baseEmail);
-			if (!baseAccount || baseAccount.userId !== userId) {
+			if (!baseAccount || baseAccount.userId !== userId || baseAccount.isDel === isDel.DELETE) {
 				throw new BizError(t('notOwner'));
 			}
 		}
 
 		const userRow = await userService.selectById(c, userId);
+		if (!userRow) throw new BizError(t('authExpired'), 401);
 		const roleRow = await roleService.selectById(c, userRow.type);
 
 		if (userRow.email !== c.env.admin) {
+			if (!roleRow) throw new BizError('系统配置异常，请联系管理员', 503);
 
 			if (roleRow.accountCount > 0) {
 				const userAccountCount = await accountService.countUserAccount(c, userId)
@@ -161,6 +161,9 @@ const accountService = {
 		const user = await userService.selectById(c, userId);
 		const accountRow = await this.selectById(c, accountId);
 
+		if (!user || !accountRow) {
+			throw new BizError(t('noUserAccount'));
+		}
 		if (accountRow.email === user.email) {
 			throw new BizError(t('delMyAccount'));
 		}
@@ -172,14 +175,15 @@ const accountService = {
 		const { syncDelete } = await settingService.query(c);
 		if (syncDelete === settingConst.syncDelete.OPEN) {
 			await this.physicsDelete(c, { accountId });
-			return;
+			return { count: 1 };
 		}
 
-		await orm(c).update(account).set({ isDel: isDel.DELETE, isDefault: 0 }).where(
+		const r = await orm(c).update(account).set({ isDel: isDel.DELETE, isDefault: 0 }).where(
 			and(eq(account.userId, userId),
 				eq(account.accountId, accountId)))
 			.run();
 		if (accountRow.isDefault) await this.ensureDefault(c, userId);
+		return { count: r?.meta?.changes || 0 };
 	},
 
 	// 默认显示邮箱被删除后回落：主邮箱优先，否则第一个正常账号
@@ -275,11 +279,13 @@ const accountService = {
 	},
 
 	async setName(c, params, userId) {
-		const { name, accountId } = params
+		const name = String(params?.name || '');
+		const accountId = Number(params?.accountId);
 		if (name.length > 30) {
 			throw new BizError(t('usernameLengthLimit'));
 		}
-		await orm(c).update(account).set({name}).where(and(eq(account.userId, userId),eq(account.accountId, accountId))).run();
+		const r = await orm(c).update(account).set({name}).where(and(eq(account.userId, userId),eq(account.accountId, accountId))).run();
+		return { count: r?.meta?.changes || 0 };
 	},
 
 	async allAccount(c, params) {
@@ -298,6 +304,9 @@ const accountService = {
 		num = (num - 1) * size;
 
 		const userRow = await userService.selectByIdIncludeDel(c, userId);
+		if (!userRow) {
+			return { list: [], total: 0, userEmail: '' };
+		}
 
 		// 含主邮箱行（可设为默认显示）；主邮箱排最前
 		const list = await orm(c).select().from(account).where(eq(account.userId, userId))
@@ -333,11 +342,12 @@ const accountService = {
 		let a = null
 		const { accountId } = params;
 		const accountRow = await this.selectById(c, accountId);
-		if (accountRow.userId !== userId) {
-			return;
+		if (!accountRow || accountRow.userId !== userId) {
+			return { count: 0 };
 		}
 		await orm(c).update(account).set({ allReceive: accountConst.allReceive.CLOSE }).where(eq(account.userId, userId)).run();
-		await orm(c).update(account).set({ allReceive: accountRow.allReceive ? 0 : 1 }).where(eq(account.accountId, accountId)).run();
+		const r = await orm(c).update(account).set({ allReceive: accountRow.allReceive ? 0 : 1 }).where(eq(account.accountId, accountId)).run();
+		return { count: r?.meta?.changes || 0 };
 	},
 
 	// 置顶切换：此前实现把主邮箱 sort 设为最高、目标次之，目标永远排不到第一。

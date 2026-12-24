@@ -786,7 +786,12 @@ function rightDelete(emailId) {
   }).then(() => {
     // 乐观更新：确认后立即从列表移除，失败再刷新恢复
     emailStore.markDeleted([emailId]);
-    props.emailDelete([emailId]).then(() => {
+    props.emailDelete([emailId]).then((data) => {
+      if (data === 0 || data?.count === 0) {
+        ElMessage({message: t('opNoEffect'), type: 'warning', plain: true})
+        refreshList()
+        return
+      }
       ElMessage({message: t('delSuccessMsg'), type: 'success', plain: true})
     }).catch(() => refreshList())
   }).catch(() => {})
@@ -866,7 +871,12 @@ async function copyCode(code) {
 
 // 红尘整合第 6 批：回收站恢复（批量/右键）
 function handleRecycleRestore(emailIds) {
-  recycleRestore(emailIds).then(() => {
+  recycleRestore(emailIds).then((count) => {
+    if (count === 0) {
+      ElMessage({message: t('opNoEffect'), type: 'warning', plain: true})
+      refreshList()
+      return
+    }
     ElMessage({message: t('recycleRestored'), type: 'success', plain: true})
     total.value = Math.max(0, total.value - emailIds.length)
     if (emailIds.includes(emailStore.contentData.email?.emailId)) {
@@ -892,7 +902,12 @@ function handleDelete() {
 
     const emailIds = getSelectedMailsIds();
     emailStore.markDeleted(emailIds);
-    props.emailDelete(emailIds).then(() => {
+    props.emailDelete(emailIds).then((data) => {
+      if (data === 0 || data?.count === 0) {
+        ElMessage({message: t('opNoEffect'), type: 'warning', plain: true})
+        refreshList()
+        return
+      }
       ElMessage({message: t('delSuccessMsg'), type: 'success', plain: true})
     }).catch(() => refreshList())
   })

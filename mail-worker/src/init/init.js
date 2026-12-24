@@ -410,6 +410,22 @@ const dbInit = {
 		} catch (e) {
 			console.warn(`sql skip:${e.message}`);
 		}
+	// 安全修复第2批 B5：TG token 指纹唯一索引 + chat 确认标记（幂等）
+		for (const ddl of [
+			`ALTER TABLE notify_bind ADD COLUMN token_fingerprint TEXT NOT NULL DEFAULT '';`,
+			`ALTER TABLE notify_bind ADD COLUMN chat_confirmed INTEGER NOT NULL DEFAULT 0;`,
+			`ALTER TABLE notify_bind ADD COLUMN chat_confirmed_at TEXT;`,
+			// 存量绑定保存时已通过探活校验，回填已确认，避免误判未确认
+			`UPDATE notify_bind SET chat_confirmed=1 WHERE chat_confirmed=0;`,
+			`CREATE UNIQUE INDEX IF NOT EXISTS uniq_notify_bind_token_fp
+			 ON notify_bind(token_fingerprint) WHERE token_fingerprint<>'';`,
+		]) {
+			try {
+				await c.env.db.prepare(ddl).run();
+			} catch (e) {
+				console.warn(`sql skip:${e.message}`);
+			}
+		}
 	// 第三批：稍后提醒 + 安全评估（逐列 ALTER，重复执行失败跳过）
 		for (const ddl of [
 			`ALTER TABLE email ADD COLUMN snooze_until INTEGER;`,

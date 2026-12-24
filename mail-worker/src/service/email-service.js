@@ -32,6 +32,8 @@ import organizeService from './organize-service';
 import { emailTag } from '../entity/organize';
 import { CLEAN_SCOPES, buildCleanCandidateQuery, normalizeCleanDays } from '../utils/clean-query';
 import providerService from './provider-service';
+import permService from './perm-service';
+import { signedOssPath } from '../utils/signing';
 import { extractVerifyLink } from '../utils/verify-link';
 
 const emailService = {
@@ -105,6 +107,14 @@ const emailService = {
 		}
 		// 稍后看邮件在 IMAP INBOX 中显示（网页仍隐藏到期前），避免客户端看不到新信
 		const imapScope = c.get?.('user')?.scope === 'imap';
+		// B3：imap token 强制绑定 accountId，关闭 global/allReceive；
+		// recycle 只允许网关 Trash 形态且同样限绑定账号（其余 recycle 入口不在白名单）
+		if (imapScope) {
+			accountId = Number(c.get('user').accountId);
+			allReceive = 0;
+			global = 0;
+			if (!gatewayTrash) recycle = 0;
+		}
 
 		if (isNaN(type)) {
 			type = 0;
@@ -130,7 +140,7 @@ const emailService = {
 
 		if (isNaN(allReceive)) {
 			let accountRow = await accountService.selectById(c, accountId);
-			allReceive = accountRow.allReceive;
+			allReceive = accountRow?.allReceive || 0;
 		}
 
 		const filters = this.emailListFilters({
@@ -245,6 +255,7 @@ const emailService = {
 		await organizeService.attachTags(c, list, userId);
 		if (full) {
 			await this.emailAddAtt(c, list);
+			await this.signListContent(c, list);
 		} else {
 			this.applyListText(list);
 		}
@@ -277,6 +288,16 @@ const emailService = {
 			delete item.text;
 			delete item.content;
 		}
+		return list;
+	},
+
+	// A9/B6：下发前给正文外链图与内嵌附件签名（存量正文不改，旧 key 兼容）
+	async signListContent(c, list) {
+		await Promise.all((list || []).map(async item => {
+			if (item.content) {
+				item.content = await proxyService.signMailContent(c, item.content, item.emailId).catch(() => item.content);
+			}
+		}));
 		return list;
 	},
 
@@ -483,9 +504,9 @@ const emailService = {
 	},
 
 	async delete(c, params, userId) {
-		const { emailIds } = params;
-		const emailIdList = String(emailIds ?? '').split(',').map(Number).filter(id => Number.isInteger(id) && id > 0);
-		if (!emailIdList.length) return;
+		const { emailIds } = params || {};
+		const emailIdList = [...new Set(String(emailIds ?? '').split(',').map(Number).filter(id => Number.isInteger(id) && id > 0))].slice(0, 500);
+		if (!emailIdList.length) return { count: 0 };
 		const { syncDelete } = await settingService.query(c);
 		// 批次 A：imap token 只能删绑定账号的邮件（进回收站；同步删除开启时同网页语义物理删）
 		const imapUser = c.get?.('user');
@@ -501,17 +522,18 @@ const emailService = {
 			if (ownedIds.length) {
 				await this.physicsDelete(c, { emailIds: ownedIds.join(',') });
 			}
-			return;
+			return { count: ownedIds.length };
 		}
 
 		// 红尘整合第 6 批：删除进回收站，记录原文件夹与删除时间（同步删除开启时上面已物理删）
 		const placeholders = emailIdList.map(() => '?').join(',');
-		await c.env.db.prepare(
+		const r = await c.env.db.prepare(
 			`UPDATE email SET prev_folder = folder, prev_custom_folder_id = custom_folder_id,
 			        is_del = 1, deleted_at = ?
 			 WHERE user_id = ? AND is_del = 0 ${imapAccountId ? 'AND account_id = ?' : ''}
 			   AND email_id IN (${placeholders})`
 		).bind(Date.now(), userId, ...(imapAccountId ? [imapAccountId] : []), ...emailIdList).run();
+		return { count: r?.meta?.changes || 0 };
 	},
 
 	// 红尘整合第 6 批：回收站恢复（回原文件夹；原自定义文件夹已删则回落收件箱）
@@ -644,8 +666,13 @@ const emailService = {
 			attachments = [] //附件
 		} = params;
 
+		receiveEmail = this.normalizeAddressList(receiveEmail);
 		ccEmail = this.normalizeAddressList(ccEmail);
 		bccEmail = this.normalizeAddressList(bccEmail);
+		if (!Array.isArray(attachments)) attachments = [];
+		content = content || '';
+		text = text || '';
+		subject = subject || '';
 		const takenAddress = new Set((receiveEmail || []).map(item => String(item).toLowerCase()));
 		ccEmail = ccEmail.filter(address => !takenAddress.has(address.toLowerCase()));
 		ccEmail.forEach(address => takenAddress.add(address.toLowerCase()));
@@ -655,7 +682,7 @@ const emailService = {
 
 		// 引用正文里的 /proxy?url= 还原成原始外链再发。
 		content = proxyService.restoreHtml(content);
-		let { imageDataList, html } = await attService.toImageUrlHtml(c, content);
+		let { imageDataList, html } = await attService.toImageUrlHtml(c, content, userId);
 
 		//判断是否关闭发件功能
 		if (send === settingConst.send.CLOSE) {
@@ -663,7 +690,9 @@ const emailService = {
 		}
 
 		const userRow = await userService.selectById(c, userId);
+		if (!userRow) throw new BizError(t('authExpired'), 401);
 		const roleRow = await roleService.selectById(c, userRow.type);
+		if (!roleRow && c.env.admin !== userRow.email) throw new BizError('系统配置异常，请联系管理员', 503);
 
 		// 分开发送不带抄送和密送。
 		const separate = params.manyType === 'divide';
@@ -683,19 +712,19 @@ const emailService = {
 		if (c.env.admin !== userRow.email) {
 
 			//发件被禁用
-			if (roleRow.sendType === 'ban') {
+			if (roleRow?.sendType === 'ban') {
 				throw new BizError(t('bannedSend'), 403);
 			}
 
 			//发件被禁用
-			if (roleRow.sendType === 'internal' && !allInternal) {
+			if (roleRow?.sendType === 'internal' && !allInternal) {
 				throw new BizError(t('onlyInternalSend'), 403);
 			}
 
 		}
 
 		//如果不是管理员，权限设置了发送次数
-		if (c.env.admin !== userRow.email && roleRow.sendCount) {
+		if (c.env.admin !== userRow.email && roleRow?.sendCount) {
 
 			if (userRow.sendCount >= roleRow.sendCount) {
 				if (roleRow.sendType === 'day') throw new BizError(t('daySendLimit'), 403);
@@ -721,7 +750,7 @@ const emailService = {
 
 		if (c.env.admin !== userRow.email) {
 			//用户没有这个域名的使用权限
-			if(!roleService.hasAvailDomainPerm(roleRow.availDomain, accountRow.email)) {
+			if(!roleService.hasAvailDomainPerm(roleRow?.availDomain, accountRow.email)) {
 				throw new BizError(t('noDomainPermSend'),403)
 			}
 
@@ -760,7 +789,14 @@ const emailService = {
 
 			emailRow = await this.selectById(c, emailId);
 
-			if (!emailRow) {
+			// B5：回复引用必须查归属——本人邮件，或无人收件且持 all-email:query
+			// （env.admin 恒可）；他人邮件与不存在统一文案，防探测
+			let replyAllowed = !!emailRow && Number(emailRow.userId) === Number(userId);
+			if (!replyAllowed && emailRow && emailRow.status === emailConst.status.NOONE) {
+				replyAllowed = userRow.email === c.env.admin
+					|| (await permService.userPermKeys(c, userId)).includes('all-email:query');
+			}
+			if (!replyAllowed) {
 				throw new BizError(t('notExistEmailReply'));
 			}
 
@@ -955,7 +991,7 @@ const emailService = {
 			emailData.relation = messageId;
 		}
 		const deliveredCount = receiveEmail.length + ccEmail.length + bccEmail.length;
-		if (roleRow.sendCount && roleRow.sendType !== 'internal') {
+		if (roleRow?.sendCount && roleRow.sendType !== 'internal') {
 			await userService.incrUserSendCount(c, deliveredCount, userId);
 		}
 
@@ -970,7 +1006,14 @@ const emailService = {
 		}
 
 		const attList = await attService.selectByEmailIds(c, [emailResult.emailId]);
+		await Promise.all(attList.map(async attRow => {
+			attRow.url = attRow.key ? await signedOssPath(c, attRow.key).catch(() => '') : '';
+		}));
 		emailResult.attList = attList;
+		if (emailResult.content) {
+			emailResult.content = await proxyService.signMailContent(c, emailResult.content, emailResult.emailId)
+				.catch(() => emailResult.content);
+		}
 
 		const dateStr = dayjs().format('YYYY-MM-DD');
 		let daySendTotal = await c.env.kv.get(kvConst.SEND_DAY_COUNT + dateStr);
@@ -1452,7 +1495,7 @@ const emailService = {
 
 		if (isNaN(allReceive)) {
 			let accountRow = await accountService.selectById(c, accountId);
-			allReceive = accountRow.allReceive;
+			allReceive = accountRow?.allReceive || 0;
 		}
 
 		const list = await orm(c).select({ ...emailListColumns }).from(email)
@@ -1475,6 +1518,7 @@ const emailService = {
 			.limit(50);
 
 		await this.emailAddAtt(c, list);
+		await this.signListContent(c, list);
 		await organizeService.attachTags(c, list, userId);
 		await this.attachStarState(c, list, userId);
 		for (const item of list) {
@@ -1495,13 +1539,14 @@ const emailService = {
 	// C6：all-email 删除入口只删无人收件邮件（内部 physicsDelete 不受限，
 	// 供自动清理/用户删除等服务端流程使用）
 	async physicsDeleteNoone(c, params) {
-		let { emailIds } = params;
+		let { emailIds } = params || {};
 		const ids = String(emailIds || '').split(',').map(Number).filter(Boolean);
-		if (!ids.length) return;
+		if (!ids.length) return { count: 0 };
 		const rows = await orm(c).select({ emailId: email.emailId }).from(email)
 			.where(and(inArray(email.emailId, ids), eq(email.status, emailConst.status.NOONE))).all();
-		if (!rows.length) return;
+		if (!rows.length) return { count: 0 };
 		await this.physicsDelete(c, { emailIds: rows.map(r => r.emailId).join(',') });
+		return { count: rows.length };
 	},
 
 	async physicsDeleteUserIds(c, userIds) {
@@ -1643,6 +1688,7 @@ const emailService = {
 		await this.attachStarState(c, list, userId);
 		if (full) {
 			await this.emailAddAtt(c, list);
+			await this.signListContent(c, list);
 		} else {
 			this.applyListText(list);
 		}
@@ -1675,6 +1721,7 @@ const emailService = {
 			.limit(50);
 
 		await this.emailAddAtt(c, list);
+		await this.signListContent(c, list);
 		for (const item of list) {
 			item.listText = this.toListText(item);
 		}
@@ -1689,6 +1736,10 @@ const emailService = {
 
 			const attList = await attService.selectByEmailIds(c, emailIds);
 
+			await Promise.all(attList.map(async attRow => {
+				// B6：附件下载/预览走短期签名 URL（key 本身不再是凭据）
+				attRow.url = attRow.key ? await signedOssPath(c, attRow.key).catch(() => '') : '';
+			}));
 			list.forEach(emailRow => {
 				const atts = attList.filter(attRow => attRow.emailId === emailRow.emailId);
 				emailRow.attList = atts;
@@ -1759,7 +1810,7 @@ const emailService = {
 	},
 
 	async batchDelete(c, params) {
-		let { sendName, sendEmail, toEmail, subject, startTime, endTime, type  } = params
+		let { sendName, sendEmail, toEmail, subject, startTime, endTime, type  } = params || {}
 
 		let right = type === 'left' || type === 'include'
 		let left = type === 'include'
@@ -1789,7 +1840,7 @@ const emailService = {
 		}
 
 		if (conditions.length <= 1) {
-			return;
+			return { count: 0 };
 		}
 
 		const emailIdsRow = await orm(c).select({emailId: email.emailId}).from(email).where(and(...conditions)).all();
@@ -1797,12 +1848,13 @@ const emailService = {
 		const emailIds = emailIdsRow.map(row => row.emailId);
 
 		if (emailIds.length === 0){
-			return;
+			return { count: 0 };
 		}
 
 		await attService.removeByEmailIds(c, emailIds);
 
 		await orm(c).delete(email).where(and(...conditions)).run();
+		return { count: emailIds.length };
 	},
 
 	async physicsDeleteByAccountId(c, accountId) {
@@ -1813,16 +1865,17 @@ const emailService = {
 	async read(c, params, userId) {
 		// 网页端只传 emailIds（标已读）；网关传 unread:1=已读 / 0=未读（IMAP \Seen 双向）
 		const emailIds = this.normalizeIds(params?.emailIds);
-		if (!emailIds.length) return;
+		if (!emailIds.length) return { count: 0 };
 		const target = params?.unread === undefined || Number(params.unread) === emailConst.unread.READ
 			? emailConst.unread.READ
 			: emailConst.unread.UNREAD;
 		const imapUser = c.get?.('user');
-		await orm(c).update(email).set({ unread: target }).where(and(
+		const r = await orm(c).update(email).set({ unread: target }).where(and(
 			eq(email.userId, userId),
 			imapUser?.scope === 'imap' ? eq(email.accountId, Number(imapUser.accountId)) : undefined,
 			inArray(email.emailId, emailIds)
 		)).run();
+		return { count: r?.meta?.changes || 0 };
 	},
 
 	// 批次 A：网关详情适配。deleted=1 时允许取回收站邮件（Trash FETCH），
@@ -1840,7 +1893,10 @@ const emailService = {
 		)).get();
 		if (!row) return null;
 		const attList = await attService.list(c, { emailId }, userId);
-		return { ...row, attList: attList || [] };
+		const content = row.content
+			? await proxyService.signMailContent(c, row.content, row.emailId).catch(() => row.content)
+			: row.content;
+		return { ...row, content, attList: attList || [] };
 	},
 
 	// 批次 A：网关标记/取消垃圾邮件适配。spam=1 移入垃圾箱 folder=2，
@@ -1871,32 +1927,34 @@ const emailService = {
 	// fork 新增：标为未读（单个/批量，与 read 同模式，校验归属）
 	async unread(c, params, userId) {
 		const emailIds = this.normalizeIds(params?.emailIds);
-		if (!emailIds.length) return;
-		await orm(c).update(email).set({ unread: emailConst.unread.UNREAD })
+		if (!emailIds.length) return { count: 0 };
+		const r = await orm(c).update(email).set({ unread: emailConst.unread.UNREAD })
 			.where(and(eq(email.userId, userId), inArray(email.emailId, emailIds))).run();
+		return { count: r?.meta?.changes || 0 };
 	},
 
 	// fork 新增：移动到收件箱/归档/垃圾（仅收件，校验归属）
 	async moveFolder(c, params, userId) {
 		const emailIds = this.normalizeIds(params?.emailIds);
 		const folder = Number(params?.folder);
-		if (!emailIds.length) return;
+		if (!emailIds.length) return { count: 0 };
 		if (![emailConst.folder.INBOX, emailConst.folder.ARCHIVE, emailConst.folder.SPAM].includes(folder)) {
 			throw new BizError('invalid folder');
 		}
 		// 手动移动即取消稍后提醒，避免到期时被拉回收件箱
-		await orm(c).update(email).set({ folder, customFolderId: 0, snoozeUntil: null })
+		const r = await orm(c).update(email).set({ folder, customFolderId: 0, snoozeUntil: null })
 			.where(and(
 				eq(email.userId, userId),
 				eq(email.type, emailConst.type.RECEIVE),
 				inArray(email.emailId, emailIds)))
 			.run();
+		return { count: r?.meta?.changes || 0 };
 	},
 
 	// fork 新增（第三批）：设置/取消稍后提醒。snoozeUntil 为 epoch 毫秒，null/0 取消。
 	async snooze(c, params, userId) {
 		const emailIds = this.normalizeIds(params?.emailIds);
-		if (!emailIds.length) return;
+		if (!emailIds.length) return { count: 0 };
 		let until = Number(params?.snoozeUntil) || null;
 		if (until !== null) {
 			if (!Number.isFinite(until) || until <= Date.now()) {
@@ -1905,12 +1963,13 @@ const emailService = {
 			// 上限一年，防止误填
 			until = Math.min(until, Date.now() + 365 * 24 * 3600 * 1000);
 		}
-		await orm(c).update(email).set({ snoozeUntil: until })
+		const r = await orm(c).update(email).set({ snoozeUntil: until })
 			.where(and(
 				eq(email.userId, userId),
 				eq(email.type, emailConst.type.RECEIVE),
 				inArray(email.emailId, emailIds)))
 			.run();
+		return { count: r?.meta?.changes || 0 };
 	},
 
 	// fork 新增（第三批）：唤醒到期提醒——清提醒、回落收件箱、标未读。
@@ -1933,7 +1992,7 @@ const emailService = {
 
 	normalizeIds(value) {
 		const list = Array.isArray(value) ? value : String(value ?? '').split(',');
-		return [...new Set(list.map(Number).filter(id => Number.isInteger(id) && id > 0))];
+		return [...new Set(list.map(Number).filter(id => Number.isInteger(id) && id > 0))].slice(0, 500);
 	},
 
 	// fork 新增：当前用户存储统计。正文按 text+content 的 UTF-8 字节数（CAST AS BLOB 后 LENGTH），

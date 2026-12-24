@@ -83,28 +83,41 @@ const tempMailService = {
 			const exist = await c.env.db.prepare(`SELECT * FROM temp_mailbox WHERE email=? COLLATE NOCASE`).bind(email).first();
 			if (exist) {
 				if (exist.user_id === userId && exist.status !== 'active') {
-					// 主人在保留期内重新开通自己的历史地址
-					await c.env.db.prepare(
-						`UPDATE temp_mailbox SET status='active', expire_at=?, reserve_until=0 WHERE temp_id=?`
-					).bind(now + ttl, exist.temp_id).run();
+					// 主人在保留期内重新开通自己的历史地址（原子上限条件）
+					const r = await c.env.db.prepare(
+						`UPDATE temp_mailbox SET status='active', expire_at=?, reserve_until=0
+						 WHERE temp_id=? AND (SELECT COUNT(*) FROM temp_mailbox
+						   WHERE user_id=? AND status='active' AND expire_at>? AND temp_id<>?) < ?`
+					).bind(now + ttl, exist.temp_id, userId, now, exist.temp_id, max).run();
+					if (!r.meta?.changes) throw new BizError(`临时邮箱已达上限（${max} 个有效地址）`, 400);
 					const row = await c.env.db.prepare(`SELECT * FROM temp_mailbox WHERE temp_id=?`).bind(exist.temp_id).first();
 					return rowOut(row);
 				}
 				if (exist.status === 'active' && exist.expire_at > now) throw new BizError('该临时地址正在使用中', 400);
 				if (exist.reserve_until > now) throw new BizError('该地址在历史保留期内，暂不可注册（防抢注）', 400);
-				// 保留期已过：回收该行给新主人
-				await c.env.db.prepare(
-					`UPDATE temp_mailbox SET user_id=?, status='active', expire_at=?, reserve_until=0, receive_count=0, last_receive=NULL, create_time=CURRENT_TIMESTAMP WHERE temp_id=?`
-				).bind(userId, now + ttl, exist.temp_id).run();
+				// 保留期已过：回收该行给新主人（原子上限条件 + 保留期条件防竞态抢占）
+				const r2 = await c.env.db.prepare(
+					`UPDATE temp_mailbox SET user_id=?, status='active', expire_at=?, reserve_until=0, receive_count=0, last_receive=NULL, create_time=CURRENT_TIMESTAMP
+					 WHERE temp_id=? AND reserve_until<=? AND NOT (status='active' AND expire_at>?)
+					   AND (SELECT COUNT(*) FROM temp_mailbox
+					     WHERE user_id=? AND status='active' AND expire_at>? AND temp_id<>?) < ?`
+				).bind(userId, now + ttl, exist.temp_id, now, now, userId, now, exist.temp_id, max).run();
+				if (!r2.meta?.changes) throw new BizError('该地址已被占用或临时邮箱已达上限', 400);
 				const row = await c.env.db.prepare(`SELECT * FROM temp_mailbox WHERE temp_id=?`).bind(exist.temp_id).first();
 				return rowOut(row);
 			}
 			try {
+				// B5：原子条件插入防并发突破上限（计数与插入同一语句）
 				const row = await c.env.db.prepare(
-					`INSERT INTO temp_mailbox (user_id, email, domain, prefix, status, expire_at, reserve_until) VALUES (?,?,?,?, 'active', ?, 0) RETURNING *`
-				).bind(userId, email, domain, prefix, now + ttl).first();
+					`INSERT INTO temp_mailbox (user_id, email, domain, prefix, status, expire_at, reserve_until)
+					 SELECT ?,?,?,?, 'active', ?, 0
+					 WHERE (SELECT COUNT(*) FROM temp_mailbox WHERE user_id=? AND status='active' AND expire_at>?) < ?
+					 RETURNING *`
+				).bind(userId, email, domain, prefix, now + ttl, userId, now, max).first();
+				if (!row) throw new BizError(`临时邮箱已达上限（${max} 个有效地址）`, 400);
 				return rowOut(row);
 			} catch (e) {
+				if (e instanceof BizError) throw e;
 				if (params?.prefix) throw new BizError('该地址已被占用', 400);
 				prefix = ''; // 随机前缀撞车重试
 			}
@@ -126,12 +139,24 @@ const tempMailService = {
 		if (Number(setting.tempMailEnabled ?? 1) !== 1) throw new BizError('临时邮箱功能已被管理员关闭', 403);
 		const tempId = Number(params?.tempId);
 		const ttl = TEMP_TTLS[params?.ttl] || TEMP_TTLS['7d'];
+		const max = Math.max(1, Number(setting.tempMailMax ?? 10));
+		const now = Date.now();
 		const row = await c.env.db.prepare(`SELECT * FROM temp_mailbox WHERE temp_id=? AND user_id=?`).bind(tempId, userId).first();
 		if (!row) throw new BizError('临时邮箱不存在或不属于当前用户', 404);
-		const base = Math.max(Date.now(), row.status === 'active' ? row.expire_at : 0);
-		await c.env.db.prepare(
-			`UPDATE temp_mailbox SET status='active', expire_at=?, reserve_until=0 WHERE temp_id=?`
-		).bind(base + ttl, tempId).run();
+		// B5：renew 查上限 + 原子条件更新防竞态——已过期/停用地址续期重新占用名额，
+		// 名额判断与续期同一语句；有效期内续期在原到期时间上叠加（并发续期不丢失/不双倍）。
+		const r = await c.env.db.prepare(
+			`UPDATE temp_mailbox
+			 SET status='active', reserve_until=0,
+			     expire_at = (CASE WHEN status='active' AND expire_at > ? THEN expire_at ELSE ? END) + ?
+			 WHERE temp_id=? AND user_id=?
+			   AND ((status='active' AND expire_at > ?)
+			     OR (SELECT COUNT(*) FROM temp_mailbox
+			         WHERE user_id=? AND status='active' AND expire_at>? AND temp_id<>?) < ?)`
+		).bind(now, now, ttl, tempId, userId, now, userId, now, tempId, max).run();
+		if (!r.meta?.changes) {
+			throw new BizError(`临时邮箱已达上限（${max} 个有效地址），无法续期已过期/停用地址`, 400);
+		}
 		const out = await c.env.db.prepare(`SELECT * FROM temp_mailbox WHERE temp_id=?`).bind(tempId).first();
 		return rowOut(out);
 	},

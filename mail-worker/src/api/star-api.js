@@ -4,8 +4,7 @@ import userContext from '../security/user-context';
 import result from '../model/result';
 
 app.post('/star/add', async (c) => {
-	await starService.add(c, await c.req.json(), userContext.getUserId(c));
-	return c.json(result.ok());
+	return c.json(result.ok(await starService.add(c, await c.req.json(), userContext.getUserId(c))));
 });
 
 app.get('/star/list', async (c) => {
@@ -14,6 +13,5 @@ app.get('/star/list', async (c) => {
 });
 
 app.delete('/star/cancel', async (c) => {
-	await starService.cancel(c, await c.req.query(), userContext.getUserId(c));
-	return c.json(result.ok());
+	return c.json(result.ok(await starService.cancel(c, await c.req.query(), userContext.getUserId(c))));
 });

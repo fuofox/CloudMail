@@ -1,6 +1,7 @@
 import BizError from '../error/biz-error';
 import r2Service from './r2-service';
 import { stripInvisible } from '../utils/agent-sanitizer';
+import { userKey, assertUnderLimit, recordHit } from '../utils/rate-limit';
 
 // AI/借鉴第二批：附件文本提取（借鉴 prism-mail 附件提取思路，MIT，原创实现）。
 // 文本类直接解码；PDF 基础提取（FlateDecode 流解压 + Tj/TJ 文本算子，扫描版无文本层提取不到）；
@@ -78,6 +79,12 @@ const attTextService = {
 			return { attId, filename: row.filename, text: row.extracted_text, cached: true, extractedAt: row.extracted_at };
 		}
 		if ((row.size || 0) > MAX_BYTES) throw new BizError(`附件超过 ${MAX_BYTES / 1048576}MB 提取上限，请下载后查看`, 400);
+		// B5 同类：未缓存提取限流（OCR/解析成本），每用户 60 次/小时，缓存命中不计
+		if (userId) {
+			const extractKey = userKey('att-extract', userId);
+			await assertUnderLimit(c, extractKey, 60, '附件提取过于频繁，请稍后再试');
+			await recordHit(c, extractKey, 3600);
+		}
 		const ext = extOf(row.filename);
 		const isText = TEXT_EXT.includes(ext) || String(row.mime_type || '').startsWith('text/') || row.mime_type === 'application/json';
 		const isPdf = ext === 'pdf' || row.mime_type === 'application/pdf';

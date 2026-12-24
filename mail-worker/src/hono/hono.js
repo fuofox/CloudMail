@@ -3,8 +3,41 @@ const app = new Hono();
 
 import result from '../model/result';
 import { cors } from 'hono/cors';
+import { bodyLimit } from 'hono/body-limit';
 
 app.use('*', cors());
+
+// 安全修复第2批 A7：请求体分级上限（Content-Length 预检 + 流式计数兜底 chunked）。
+// 发信含 base64 附件给大额度；背景图/头像/MCP/webhook 分别设限；其余 JSON 默认 2MB。
+// 邮件接收走 Email Routing handler，不经此中间件，大体积收信不受影响。
+const BODY_LIMITS = [
+	['/email/send', 48 * 1024 * 1024],
+	['/setting/setBackground', 16 * 1024 * 1024],
+	['/my/avatar', 1024 * 1024],
+	['/mcp', 1024 * 1024],
+	['/public/addUser', 2 * 1024 * 1024],
+];
+const BODY_LIMIT_DEFAULT = 2 * 1024 * 1024;
+
+const bodyLimiters = new Map();
+function limiterFor(limit) {
+	if (!bodyLimiters.has(limit)) {
+		bodyLimiters.set(limit, bodyLimit({
+			maxSize: limit,
+			onError: (c) => c.json(result.fail('请求体过大', 413), 413)
+		}));
+	}
+	return bodyLimiters.get(limit);
+}
+
+app.use('*', async (c, next) => {
+	const method = c.req.method;
+	if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') return next();
+	const path = c.req.path;
+	const limit = BODY_LIMITS.find(([p]) => p === path)?.[1]
+		|| (path.startsWith('/webhooks') || path.startsWith('/telegram/') ? 1024 * 1024 : BODY_LIMIT_DEFAULT);
+	return limiterFor(limit)(c, next);
+});
 
 app.onError((err, c) => {
 	if (err.name === 'BizError') {

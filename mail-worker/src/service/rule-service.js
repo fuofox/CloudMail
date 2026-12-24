@@ -115,7 +115,7 @@ const ruleService = {
 		if (!name) throw new BizError('name is required');
 		const conditions = cleanConditions(params?.conditions);
 		if (!Object.values(conditions).some(Boolean)) throw new BizError('at least one condition is required');
-		await orm(c).update(mailRule).set({
+		const r = await orm(c).update(mailRule).set({
 			name,
 			enabled: params?.enabled === 0 || params?.enabled === false ? 0 : 1,
 			matchType: params?.matchType === 'all' ? 'all' : 'any',
@@ -123,16 +123,19 @@ const ruleService = {
 			actions: JSON.stringify(cleanActions(params?.actions)),
 			sort: Number(params?.sort) || 0,
 		}).where(and(eq(mailRule.ruleId, ruleId), eq(mailRule.userId, userId))).run();
+		return { count: r?.meta?.changes || 0 };
 	},
 
 	async toggle(c, params, userId) {
-		await orm(c).update(mailRule).set({ enabled: params?.enabled ? 1 : 0 })
+		const r = await orm(c).update(mailRule).set({ enabled: params?.enabled ? 1 : 0 })
 			.where(and(eq(mailRule.ruleId, Number(params?.ruleId)), eq(mailRule.userId, userId))).run();
+		return { count: r?.meta?.changes || 0 };
 	},
 
 	async delete(c, params, userId) {
-		await orm(c).delete(mailRule)
+		const r = await orm(c).delete(mailRule)
 			.where(and(eq(mailRule.ruleId, Number(params?.ruleId)), eq(mailRule.userId, userId))).run();
+		return { count: r?.meta?.changes || 0 };
 	},
 
 	// 收信时按序执行规则所属用户的启用规则。

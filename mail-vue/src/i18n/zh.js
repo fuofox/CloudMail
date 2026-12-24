@@ -316,6 +316,7 @@ const zh = {
     cancel: '取消',
     delEmailConfirm: '确认删除该邮件吗？',
     delSuccessMsg: '删除成功',
+    opNoEffect: '操作未生效，列表已刷新',
     emptyEmailMsg: '邮箱不能为空',
     notEmailMsg: '输入的邮箱不合法',
     emptyPwdMsg: '密码不能为空',

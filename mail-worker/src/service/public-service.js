@@ -14,7 +14,8 @@ import { isDel, roleConst } from '../const/entity-const';
 import email from '../entity/email';
 import userService from './user-service';
 import KvConst from '../const/kv-const';
-import { assertTempAddressFree, assertNotEnvAdminEmail } from './temp-mail-guard';
+import { assertTempAddressFree, assertNotEnvAdminEmail, assertNoPlusMainAccount } from './temp-mail-guard';
+import { clientIp, ipKey, accountKey, assertUnderLimit, recordHit, clearLimit } from '../utils/rate-limit';
 
 const publicService = {
 
@@ -36,16 +37,8 @@ const publicService = {
 				isDel: email.isDel,
 		}).from(email)
 
-		if (!size) {
-			size = 20
-		}
-
-		if (!num) {
-			num = 1
-		}
-
-		size = Number(size);
-		num = Number(num);
+		size = Math.min(100, Math.max(1, Number(size) || 20));
+		num = Math.max(1, Number(num) || 1);
 
 		num = (num - 1) * size;
 
@@ -97,9 +90,12 @@ const publicService = {
 	},
 
 	async addUser(c, params) {
-		const { list } = params;
+		const { list } = params || {};
 
-		if (list.length === 0) return;
+		if (!Array.isArray(list) || list.length === 0) return;
+		if (list.length > 200) {
+			throw new BizError('单次最多批量创建 200 个用户', 400);
+		}
 
 		for (const emailRow of list) {
 			if (!verifyUtils.isEmail(emailRow.email)) {
@@ -110,6 +106,7 @@ const publicService = {
 				throw new BizError(t('notEmailDomain'));
 			}
 
+			assertNoPlusMainAccount(emailRow.email);
 			assertNotEnvAdminEmail(c, emailRow.email);
 			await assertTempAddressFree(c, emailRow.email);
 
@@ -127,7 +124,10 @@ const publicService = {
 		const activeTime = dayjs().format('YYYY-MM-DD HH:mm:ss');
 
 		const roleList = await roleService.roleSelectUse(c);
-		const defRole = roleList.find(roleRow => roleRow.isDefault === roleConst.isDefault.OPEN);
+		const defRole = roleList.find(roleRow => roleRow.isDefault === roleConst.isDefault.OPEN) || roleList[0];
+		if (!defRole) {
+			throw new BizError('系统未配置角色，请联系管理员', 503);
+		}
 
 		const userList = [];
 
@@ -140,14 +140,14 @@ const publicService = {
 				type = roleRow ? roleRow.roleId : type;
 			}
 
-			const userSql = `INSERT INTO user (email, password, salt, type, os, browser, active_ip, create_ip, device, active_time, create_time)
-			VALUES ('${email}', '${hash}', '${salt}', '${type}', '${os}', '${browser}', '${activeIp}', '${activeIp}', '${device}', '${activeTime}', '${activeTime}')`
-
-			const accountSql = `INSERT INTO account (email, name, user_id)
-			VALUES ('${email}', '${emailUtils.getName(email)}', 0);`;
-
-			userList.push(c.env.db.prepare(userSql));
-			userList.push(c.env.db.prepare(accountSql));
+			// 批外修复：全部参数化绑定（UA 解析出的 os/browser/device 含引号曾可注入）
+			userList.push(c.env.db.prepare(
+				`INSERT INTO user (email, password, salt, type, os, browser, active_ip, create_ip, device, active_time, create_time)
+				 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+			).bind(email, hash, salt, type, os || '', browser || '', activeIp, activeIp, device || '', activeTime, activeTime));
+			userList.push(c.env.db.prepare(
+				`INSERT INTO account (email, name, user_id) VALUES (?, ?, 0)`
+			).bind(email, emailUtils.getName(email)));
 
 		}
 
@@ -178,21 +178,30 @@ const publicService = {
 
 	async verifyUser(c, params) {
 
-		const { email, password } = params
+		const { email, password } = params || {}
 
-		const userRow = await userService.selectByEmailIncludeDel(c, email);
+		// A6：genToken 凭据失败限速（IP + 账号，15 分钟窗口）
+		const failIpKey = ipKey('gentoken', clientIp(c));
+		const failAcctKey = await accountKey('gentoken', email);
+		await assertUnderLimit(c, failIpKey, 20, '尝试次数过多，请 15 分钟后再试');
+		await assertUnderLimit(c, failAcctKey, 10, '尝试次数过多，请 15 分钟后再试');
 
-		if (email !== c.env.admin) {
-			throw new BizError(t('notAdmin'));
+		const userRow = email ? await userService.selectByEmailIncludeDel(c, email) : null;
+
+		// A6：非管理员/不存在/已注销/密码错误统一文案 + 同等成本校验，防枚举
+		let ok = false;
+		if (userRow) {
+			ok = await cryptoUtils.verifyPassword(password, userRow.salt, userRow.password);
+		} else {
+			await cryptoUtils.dummyVerify(password);
 		}
-
-		if (!userRow || userRow.isDel === isDel.DELETE) {
-			throw new BizError(t('notExistUser'));
+		if (email !== c.env.admin || !userRow || userRow.isDel === isDel.DELETE || !ok) {
+			await recordHit(c, failIpKey, 900);
+			await recordHit(c, failAcctKey, 900);
+			await new Promise(r => setTimeout(r, 250));
+			throw new BizError(t('loginFail'));
 		}
-
-		if (!await cryptoUtils.verifyPassword(password, userRow.salt, userRow.password)) {
-			throw new BizError(t('IncorrectPwd'));
-		}
+		await clearLimit(c, failAcctKey);
 	}
 
 }

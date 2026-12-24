@@ -9,9 +9,12 @@ const fileUtils = {
 	},
 
 	async getBuffHash(buff) {
+		// B6：内容哈希 + 随机盐，新附件 key 不可由内容预测（旧 key 不变、签名兼容）
 		const hashBuffer = await crypto.subtle.digest('SHA-256', buff);
 		const hashArray = Array.from(new Uint8Array(hashBuffer));
-		return hashArray.slice(0, 16).map(b => b.toString(16).padStart(2, '0')).join('');
+		const salt = [...crypto.getRandomValues(new Uint8Array(6))]
+			.map(b => b.toString(16).padStart(2, '0')).join('');
+		return hashArray.slice(0, 16).map(b => b.toString(16).padStart(2, '0')).join('') + '-' + salt;
 	},
 
 	base64ToDataStr(base64) {

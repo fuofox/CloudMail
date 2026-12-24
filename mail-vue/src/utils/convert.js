@@ -5,7 +5,8 @@ export function cvtR2Url(key) {
         return ''
     }
 
-    if (key.startsWith('https://') || key.startsWith('http://')) {
+    if (key.startsWith('https://') || key.startsWith('http://') || key.startsWith('/')) {
+        // 已是完整地址或本站签名路径（/oss/...?exp&sig）直接用
         return key
     }
 

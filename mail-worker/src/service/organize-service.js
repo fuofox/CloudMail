@@ -9,7 +9,7 @@ const TAG_COLORS = ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4
 
 function normalizeIds(value) {
 	const list = Array.isArray(value) ? value : String(value ?? '').split(',');
-	return [...new Set(list.map(Number).filter(id => Number.isInteger(id) && id > 0))];
+	return [...new Set(list.map(Number).filter(id => Number.isInteger(id) && id > 0))].slice(0, 500);
 }
 
 function cleanName(name) {
@@ -50,8 +50,9 @@ const organizeService = {
 		const dup = await orm(c).select({ folderId: mailFolder.folderId }).from(mailFolder)
 			.where(and(eq(mailFolder.userId, userId), sql`${mailFolder.name} COLLATE NOCASE = ${name}`)).get();
 		if (dup && dup.folderId !== folderId) throw new BizError('folder name already exists');
-		await orm(c).update(mailFolder).set({ name, sort: Number(params?.sort) || 0 })
+		const r = await orm(c).update(mailFolder).set({ name, sort: Number(params?.sort) || 0 })
 			.where(and(eq(mailFolder.folderId, folderId), eq(mailFolder.userId, userId))).run();
+		return { count: r?.meta?.changes || 0 };
 	},
 
 	// 删除文件夹：其中邮件回落收件箱（custom_folder_id=0, folder=0），不丢信
@@ -59,8 +60,9 @@ const organizeService = {
 		const folderId = Number(params?.folderId);
 		await orm(c).update(email).set({ customFolderId: 0, folder: emailConst.folder.INBOX })
 			.where(and(eq(email.userId, userId), eq(email.customFolderId, folderId))).run();
-		await orm(c).delete(mailFolder)
+		const r = await orm(c).delete(mailFolder)
 			.where(and(eq(mailFolder.folderId, folderId), eq(mailFolder.userId, userId))).run();
+		return { count: r?.meta?.changes || 0 };
 	},
 
 	async assertFolderOwned(c, folderId, userId) {
@@ -74,14 +76,15 @@ const organizeService = {
 	async moveToFolder(c, params, userId) {
 		const emailIds = normalizeIds(params?.emailIds);
 		const customFolderId = Number(params?.customFolderId) || 0;
-		if (!emailIds.length) return;
+		if (!emailIds.length) return { count: 0 };
 		await this.assertFolderOwned(c, customFolderId, userId);
-		await orm(c).update(email).set({ customFolderId, folder: emailConst.folder.INBOX, snoozeUntil: null })
+		const r = await orm(c).update(email).set({ customFolderId, folder: emailConst.folder.INBOX, snoozeUntil: null })
 			.where(and(
 				eq(email.userId, userId),
 				eq(email.type, emailConst.type.RECEIVE),
 				inArray(email.emailId, emailIds)))
 			.run();
+		return { count: r?.meta?.changes || 0 };
 	},
 
 	// ---------- 标签 ----------
@@ -122,16 +125,18 @@ const organizeService = {
 		const set = { name, sort: Number(params?.sort) || 0 };
 		const color = String(params?.color ?? '').trim();
 		if (/^#[0-9a-fA-F]{6}$/.test(color)) set.color = color;
-		await orm(c).update(mailTag).set(set)
+		const r = await orm(c).update(mailTag).set(set)
 			.where(and(eq(mailTag.tagId, tagId), eq(mailTag.userId, userId))).run();
+		return { count: r?.meta?.changes || 0 };
 	},
 
 	async tagDelete(c, params, userId) {
 		const tagId = Number(params?.tagId);
 		await orm(c).delete(emailTag)
 			.where(and(eq(emailTag.tagId, tagId), eq(emailTag.userId, userId))).run();
-		await orm(c).delete(mailTag)
+		const r = await orm(c).delete(mailTag)
 			.where(and(eq(mailTag.tagId, tagId), eq(mailTag.userId, userId))).run();
+		return { count: r?.meta?.changes || 0 };
 	},
 
 	async assertTagOwned(c, tagId, userId) {
@@ -144,20 +149,22 @@ const organizeService = {
 	async setEmailTag(c, params, userId) {
 		const emailIds = normalizeIds(params?.emailIds);
 		const tagId = Number(params?.tagId);
-		if (!emailIds.length || !tagId) return;
+		if (!emailIds.length || !tagId) return { count: 0 };
 		await this.assertTagOwned(c, tagId, userId);
 		const owned = await orm(c).select({ emailId: email.emailId }).from(email)
 			.where(and(eq(email.userId, userId), inArray(email.emailId, emailIds))).all();
 		const ownedIds = owned.map(r => r.emailId);
-		if (!ownedIds.length) return;
+		if (!ownedIds.length) return { count: 0 };
+		let r;
 		if (params?.remove) {
-			await orm(c).delete(emailTag)
+			r = await orm(c).delete(emailTag)
 				.where(and(eq(emailTag.userId, userId), eq(emailTag.tagId, tagId), inArray(emailTag.emailId, ownedIds))).run();
 		} else {
-			await orm(c).insert(emailTag)
+			r = await orm(c).insert(emailTag)
 				.values(ownedIds.map(emailId => ({ emailId, tagId, userId })))
 				.onConflictDoNothing().run();
 		}
+		return { count: r?.meta?.changes || 0 };
 	},
 
 	// 给邮件列表附加 tags 数组（列表/阅读展示用）

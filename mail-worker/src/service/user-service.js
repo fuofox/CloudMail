@@ -17,13 +17,14 @@ import saltHashUtils from '../utils/crypto-utils';
 import constant from '../const/constant';
 import { t } from '../i18n/i18n'
 import reqUtils from '../utils/req-utils';
+import verifyUtils from '../utils/verify-utils';
 import {oauth} from "../entity/oauth";
 import oauthService from "./oauth-service";
 import settingService from './setting-service';
 import starService from './star-service';
 import userContext from '../security/user-context';
 import r2Service from './r2-service';
-import { assertTempAddressFree, assertNotEnvAdminEmail } from './temp-mail-guard';
+import { assertTempAddressFree, assertNotEnvAdminEmail, assertNoPlusMainAccount } from './temp-mail-guard';
 import { actorOf, assertNotEnvAdminTarget, assertRolePermSubset } from './perm-service';
 import { revokeUserCredentials, purgeUserSubsystems } from './user-revoke';
 
@@ -48,9 +49,9 @@ const userService = {
 		user.userId = userRow.userId;
 		user.sendCount = userRow.sendCount;
 		user.email = userRow.email;
-		user.account = account;
-		user.defaultAccount = defaultAccount || account;
-		user.name = account.name;
+		user.account = account || defaultAccount || null;
+		user.defaultAccount = defaultAccount || account || null;
+		user.name = (account || defaultAccount)?.name || emailUtils.getName(userRow.email);
 		user.permKeys = permKeys;
 		user.role = roleRow;
 		user.type = userRow.type;
@@ -93,7 +94,7 @@ const userService = {
 
 	async resetPassword(c, params, userId) {
 
-		const { password } = params;
+		const password = String(params?.password || '');
 
 		if (password.length < 6) {
 			throw new BizError(t('pwdMinLength'));
@@ -473,7 +474,14 @@ const userService = {
 
 	async add(c, params) {
 
-		let { email, type, password } = params;
+		let { email, type } = params || {};
+		const password = String(params?.password || '');
+
+		if (!verifyUtils.isEmail(email)) {
+			throw new BizError(t('notEmail'));
+		}
+		// B4：管理员建号同样禁止 plus 主账号
+		assertNoPlusMainAccount(email);
 
 		if (!c.env.domain.includes(emailUtils.getDomain(email))) {
 			throw new BizError(t('notEmailDomain'));
@@ -546,6 +554,7 @@ const userService = {
 			.where(eq(user.userId, userId))
 			.run();
 		const userRow = await this.selectById(c, userId);
+		if (!userRow) throw new BizError(t('notExistUser'));
 		await accountService.restoreByEmail(c, userRow.email);
 
 		if (type) {

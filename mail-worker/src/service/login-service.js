@@ -19,13 +19,23 @@ import dayjs from 'dayjs';
 import { toUtc } from '../utils/date-uitil';
 import { t } from '../i18n/i18n.js';
 import verifyRecordService from './verify-record-service';
-import { assertTempAddressFree, assertNotEnvAdminEmail } from './temp-mail-guard';
+import { assertTempAddressFree, assertNotEnvAdminEmail, assertNoPlusMainAccount } from './temp-mail-guard';
+import { clientIp, ipKey, accountKey, assertUnderLimit, recordHit, clearLimit } from '../utils/rate-limit';
 
 const loginService = {
 
 	async register(c, params, oauth = false) {
 
-		const { email, password, token, code } = params;
+		const { email, token, code } = params || {};
+		const password = String(params?.password || '');
+
+		// A6：注册尝试限速（IP + 邮箱双维度，KV 固定窗口）
+		const regIpKey = ipKey('register', clientIp(c));
+		const regAcctKey = await accountKey('register', email);
+		await assertUnderLimit(c, regIpKey, 20, '注册尝试过于频繁，请稍后再试');
+		await assertUnderLimit(c, regAcctKey, 10, '注册尝试过于频繁，请稍后再试');
+		await recordHit(c, regIpKey, 3600);
+		await recordHit(c, regAcctKey, 3600);
 
 		let { regKey, register, registerVerify, regVerifyCount, minEmailPrefix, emailPrefixFilter } = await settingService.query(c)
 
@@ -42,11 +52,14 @@ const loginService = {
 			throw new BizError(t('notEmail'));
 		}
 
+		// B4：主账号禁止 plus 别名（收信按主地址归属，防截获/冲突）
+		assertNoPlusMainAccount(email);
+
 		if (emailUtils.getName(email).length < minEmailPrefix) {
 			throw new BizError(t('minEmailPrefix', { msg: minEmailPrefix } ));
 		}
 
-		if (emailPrefixFilter.some(content => emailUtils.getName(email).includes(content)))  {
+		if ((emailPrefixFilter || []).some(content => emailUtils.getName(email).includes(content)))  {
 			throw new BizError(t('banEmailPrefix'));
 		}
 
@@ -85,16 +98,6 @@ const loginService = {
 		assertNotEnvAdminEmail(c, email);
 		await assertTempAddressFree(c, email);
 
-		const accountRow = await accountService.selectByEmailIncludeDel(c, email);
-
-		if (accountRow && accountRow.isDel === isDel.DELETE) {
-			throw new BizError(t('isDelUser'));
-		}
-
-		if (accountRow) {
-			throw new BizError(t('isRegAccount'));
-		}
-
 		let defType = null
 
 		if (!type) {
@@ -104,6 +107,9 @@ const loginService = {
 
 
 		const roleRow = await roleService.selectById(c, type || defType);
+		if (!roleRow) {
+			throw new BizError('注册暂不可用，请联系管理员', 503);
+		}
 
 		if(!roleService.hasAvailDomainPerm(roleRow.availDomain, email)) {
 
@@ -131,6 +137,12 @@ const loginService = {
 			}
 		}
 
+		// A6：存在性在人机验证后才查，文案统一（不区分已注册/已注销，防枚举）
+		const accountRow = await accountService.selectByEmailIncludeDel(c, email);
+		if (accountRow) {
+			throw new BizError(t('regUnavailable'));
+		}
+
 		const { salt, hash } = await saltHashUtils.hashPassword(password);
 
 		let consumedCode = null
@@ -138,7 +150,7 @@ const loginService = {
 
 		if (usingRegKey && !await regKeyService.consumeCount(c, code)) {
 			if (regKey === settingConst.regKey.OPEN) {
-				throw new BizError(t('noRegKeyCount'))
+				throw new BizError(t('regKeyInvalid'))
 			}
 			type = null
 			regKeyId = 0
@@ -184,16 +196,9 @@ const loginService = {
 
 		const regKeyRow = await regKeyService.selectByCode(c, code);
 
-		if (!regKeyRow) {
-			throw new BizError(t('notExistRegKey'));
-		}
-
-		if (regKeyRow.count <= 0) {
-			throw new BizError(t('noRegKeyCount'));
-		}
-
-		if (!toUtc(regKeyRow.expireTime).isAfter(toUtc())) {
-			throw new BizError(t('regKeyExpire'));
+		// A6：注册码不存在/次数用尽/过期统一文案，防逐个试探注册码状态
+		if (!regKeyRow || regKeyRow.count <= 0 || !toUtc(regKeyRow.expireTime).isAfter(toUtc())) {
+			throw new BizError(t('regKeyInvalid'));
 		}
 
 		return { type: regKeyRow.roleId, regKeyId: regKeyRow.regKeyId };
@@ -228,10 +233,21 @@ const loginService = {
 
 	async login(c, params, noVerifyPwd = false) {
 
-		const { email, password, token } = params;
+		const { email, password, token } = params || {};
 
 		if ((!email || !password) && !noVerifyPwd) {
 			throw new BizError(t('emailAndPwdEmpty'));
+		}
+
+		// A6：凭据失败限速（IP 30 次/15 分钟、账号 10 次/15 分钟，退避锁定；
+		// 成功清账号计数）。验证码策略保持管理员原设置，不额外收紧。
+		let failIpKey = null;
+		let failAcctKey = null;
+		if (!noVerifyPwd) {
+			failIpKey = ipKey('login', clientIp(c));
+			failAcctKey = await accountKey('login', email);
+			await assertUnderLimit(c, failIpKey, 30, '登录失败次数过多，请 15 分钟后再试');
+			await assertUnderLimit(c, failAcctKey, 10, '登录失败次数过多，请 15 分钟后再试');
 		}
 
 		if (!noVerifyPwd) {
@@ -244,20 +260,44 @@ const loginService = {
 
 		const userRow = await userService.selectByEmailIncludeDel(c, email);
 
-		if (!userRow) {
-			throw new BizError(t('notExistUser'));
-		}
-
-		if(userRow.isDel === isDel.DELETE) {
-			throw new BizError(t('isDelUser'));
-		}
-
-		if(userRow.status === userConst.status.BAN) {
-			throw new BizError(t('isBanUser'));
-		}
-
-		if (!await cryptoUtils.verifyPassword(password, userRow.salt, userRow.password) && !noVerifyPwd) {
-			throw new BizError(t('IncorrectPwd'));
+		if (!noVerifyPwd) {
+			// A6：不存在/已注销/已禁用/密码错误统一文案 + 同等成本校验，防用户枚举
+			let ok = false;
+			if (userRow) {
+				ok = await cryptoUtils.verifyPassword(password, userRow.salt, userRow.password);
+			} else {
+				await cryptoUtils.dummyVerify(password);
+			}
+			if (!userRow || userRow.isDel === isDel.DELETE
+				|| userRow.status === userConst.status.BAN || !ok) {
+				const ipHit = await recordHit(c, failIpKey, 900);
+				await recordHit(c, failAcctKey, 900);
+				// 失败退避延迟：随 IP 失败次数递增，上限约 2 秒
+				await new Promise(r => setTimeout(r, 250 + Math.min(1750, ipHit.count * 100)));
+				throw new BizError(t('loginFail'));
+			}
+			await clearLimit(c, failAcctKey);
+			// A6：旧 SHA-256 哈希登录成功后透明升级为 PBKDF2（失败不阻断登录）
+			if (cryptoUtils.isLegacyHash(userRow.password)) {
+				try {
+					const upgraded = await cryptoUtils.hashPassword(password);
+					await c.env.db.prepare('UPDATE user SET password=?, salt=? WHERE user_id=?')
+						.bind(upgraded.hash, upgraded.salt, userRow.userId).run();
+				} catch (e) {
+					console.warn('[login] 密码哈希升级失败:', e.message);
+				}
+			}
+		} else {
+			// OAuth 已证明身份：保留明确提示
+			if (!userRow) {
+				throw new BizError(t('notExistUser'));
+			}
+			if (userRow.isDel === isDel.DELETE) {
+				throw new BizError(t('isDelUser'));
+			}
+			if (userRow.status === userConst.status.BAN) {
+				throw new BizError(t('isBanUser'));
+			}
 		}
 
 		const uuid = uuidv4();
@@ -299,7 +339,9 @@ const loginService = {
 	async logout(c, userId) {
 		const token = await userContext.getToken(c);
 		const authInfo = await c.env.kv.get(KvConst.AUTH_INFO + userId, { type: 'json' });
+		if (!authInfo?.tokens) return;
 		const index = authInfo.tokens.findIndex(item => item === token);
+		if (index < 0) return;
 		authInfo.tokens.splice(index, 1);
 		await c.env.kv.put(KvConst.AUTH_INFO + userId, JSON.stringify(authInfo), { expirationTtl: constant.TOKEN_EXPIRE });
 	}

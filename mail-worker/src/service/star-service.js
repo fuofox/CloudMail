@@ -32,10 +32,11 @@ const starService = {
 			.get()
 
 		if (exist) {
-			return
+			return { count: 0 }
 		}
 
 		await orm(c).insert(star).values({ userId, emailId }).run();
+		return { count: 1 };
 	},
 
 	async cancel(c, params, userId) {
@@ -83,11 +84,8 @@ const starService = {
 
 		await organizeService.attachTags(c, list, userId);
 		if (full) {
-			const emailIds = list.map(item => item.emailId);
-			const attsList = await attService.selectByEmailIds(c, emailIds);
-			list.forEach(emailRow => {
-				emailRow.attList = attsList.filter(attsRow => attsRow.emailId === emailRow.emailId);
-			});
+			await emailService.emailAddAtt(c, list);
+			await emailService.signListContent(c, list);
 		} else {
 			list.forEach(emailRow => {
 				emailRow.listText = emailService.toListText(emailRow);

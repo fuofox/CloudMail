@@ -10,18 +10,15 @@ app.get('/contact/list', async (c) => {
 });
 
 app.post('/contact/add', async (c) => {
-	await contactService.add(c, await c.req.json(), userContext.getUserId(c));
-	return c.json(result.ok());
+	return c.json(result.ok(await contactService.add(c, await c.req.json(), userContext.getUserId(c))));
 });
 
 app.put('/contact/update', async (c) => {
-	await contactService.update(c, await c.req.json(), userContext.getUserId(c));
-	return c.json(result.ok());
+	return c.json(result.ok(await contactService.update(c, await c.req.json(), userContext.getUserId(c))));
 });
 
 app.delete('/contact/delete', async (c) => {
-	await contactService.delete(c, c.req.query(), userContext.getUserId(c));
-	return c.json(result.ok());
+	return c.json(result.ok(await contactService.delete(c, c.req.query(), userContext.getUserId(c))));
 });
 
 app.post('/contact/batchAdd', async (c) => {

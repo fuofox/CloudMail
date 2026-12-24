@@ -16,10 +16,12 @@ import BizError from '../error/biz-error';
 import emailService from './email-service';
 import verifyUtils from '../utils/verify-utils';
 import { stripInvisible, mailBodyText, safePreview, wrapUntrusted, UNTRUSTED_NOTICE } from '../utils/agent-sanitizer';
+import { clientIp, ipKey, assertUnderLimit, recordHit } from '../utils/rate-limit';
 
 const MAX_KEYS_PER_USER = 10;
 const PBKDF2_ITERATIONS = 100000;
 const RATE_LIMIT_PER_MIN = 120;
+const MAX_DRAFTS_PER_USER = 200;
 
 function b64url(buf) {
 	return btoa(String.fromCharCode(...new Uint8Array(buf)))
@@ -139,42 +141,55 @@ const mcpService = {
 		if (params.allowTriage !== undefined) patch.allowTriage = Number(params.allowTriage) === 1 ? 1 : 0;
 		if (params.allowDraft !== undefined) patch.allowDraft = Number(params.allowDraft) === 1 ? 1 : 0;
 		if (params.status !== undefined) patch.status = Number(params.status) === 1 ? 1 : 0;
-		if (!Object.keys(patch).length) return;
-		await orm(c).update(mcpApiKey).set(patch).where(
+		if (!Object.keys(patch).length) return { count: 0 };
+		const r = await orm(c).update(mcpApiKey).set(patch).where(
 			and(eq(mcpApiKey.keyId, id), eq(mcpApiKey.userId, userId), isNull(mcpApiKey.deletedAt))
 		).run();
+		return { count: r?.meta?.changes || 0 };
 	},
 
 	async deleteKey(c, userId, keyId) {
-		await orm(c).update(mcpApiKey).set({ deletedAt: nowUtc(), status: 1 }).where(
+		const r = await orm(c).update(mcpApiKey).set({ deletedAt: nowUtc(), status: 1 }).where(
 			and(eq(mcpApiKey.keyId, Number(keyId)), eq(mcpApiKey.userId, userId), isNull(mcpApiKey.deletedAt))
 		).run();
+		return { count: r?.meta?.changes || 0 };
 	},
 
 	// ---------- MCP 鉴权 ----------
-	async authenticate(c, rawKey) {
+	async authenticate(c, rawKey, rpcCount = 1) {
 		const key = String(rawKey || '').trim();
 		const match = key.match(/^cm_mcp_([A-Za-z0-9_-]{8})_([A-Za-z0-9_-]{20,})$/);
-		if (!match) return null;
+		// A7：失败鉴权限速（IP 30 次/5 分钟、Key 前缀 30 次/5 分钟）
+		const failIpKey = ipKey('mcp-auth', clientIp(c));
+		const failPrefixKey = match ? `rl:mcp-auth:prefix:${match[1]}` : null;
+		await assertUnderLimit(c, failIpKey, 30, 'MCP 鉴权失败次数过多，请稍后再试');
+		if (failPrefixKey) await assertUnderLimit(c, failPrefixKey, 30, 'MCP 鉴权失败次数过多，请稍后再试');
+		const fail = async () => {
+			await recordHit(c, failIpKey, 300);
+			if (failPrefixKey) await recordHit(c, failPrefixKey, 300);
+			return null;
+		};
+		if (!match) return fail();
 		const row = await orm(c).select().from(mcpApiKey).where(
 			and(eq(mcpApiKey.keyPrefix, match[1]), isNull(mcpApiKey.deletedAt))
 		).get();
-		if (!row || Number(row.status) !== 0) return null;
-		if (row.expireTime && row.expireTime <= nowUtc()) return null;
+		if (!row || Number(row.status) !== 0) return fail();
+		if (row.expireTime && row.expireTime <= nowUtc()) return fail();
 		// B2 纵深：用户被禁用/删除后 MCP Key 立即失效（不只靠吊销动作）
 		try {
 			const owner = await c.env.db.prepare(
 				`SELECT status, is_del FROM user WHERE user_id=?`).bind(row.userId).first();
-			if (!owner || Number(owner.status) !== 0 || Number(owner.is_del) !== 0) return null;
-		} catch { return null; }
-		if (!(await verifySecret(match[2], row.keyHash))) return null;
-		// 限流：每 Key 每分钟 120 次（KV 计数，失败不阻断）
+			if (!owner || Number(owner.status) !== 0 || Number(owner.is_del) !== 0) return fail();
+		} catch { return fail(); }
+		if (!(await verifySecret(match[2], row.keyHash))) return fail();
+		// 限流：每 Key 每分钟 120 次，按批量 RPC 条数计数（KV 计数，失败不阻断）
 		try {
 			const minute = Math.floor(Date.now() / 60000);
 			const rlKey = `mcp_rl:${row.keyId}:${minute}`;
 			const n = Number(await c.env.kv.get(rlKey) || 0);
-			if (n >= RATE_LIMIT_PER_MIN) throw new BizError('MCP 调用过于频繁，请稍后再试', 429);
-			await c.env.kv.put(rlKey, String(n + 1), { expirationTtl: 120 });
+			const cost = Math.max(1, Number(rpcCount) || 1);
+			if (n + cost > RATE_LIMIT_PER_MIN) throw new BizError('MCP 调用过于频繁，请稍后再试', 429);
+			await c.env.kv.put(rlKey, String(n + cost), { expirationTtl: 120 });
 		} catch (e) {
 			if (e instanceof BizError) throw e;
 		}
@@ -489,6 +504,12 @@ const mcpService = {
 	},
 
 	async toolCreateDraft(c, ctx, args) {
+		// B5：服务端草稿配额，防 MCP 批量灌草稿撑爆存储
+		const draftCnt = await orm(c).select({ c: count() }).from(mailDraft)
+			.where(eq(mailDraft.userId, ctx.userId)).get();
+		if (Number(draftCnt?.c || 0) >= MAX_DRAFTS_PER_USER) {
+			throw new BizError(`服务端草稿已达上限（${MAX_DRAFTS_PER_USER} 封），请先在网页草稿箱清理`, 429);
+		}
 		const accounts = await this.myAccounts(c, ctx.userId);
 		if (!accounts.length) throw new BizError('当前用户没有可用邮箱账号', 400);
 		let fromAccount = null;
@@ -547,7 +568,7 @@ const mcpService = {
 	// ---------- 服务端草稿（网页草稿箱合并显示） ----------
 	async listDrafts(c, userId) {
 		const rows = await orm(c).select().from(mailDraft)
-			.where(eq(mailDraft.userId, userId)).orderBy(desc(mailDraft.draftId)).all();
+			.where(eq(mailDraft.userId, userId)).orderBy(desc(mailDraft.draftId)).limit(MAX_DRAFTS_PER_USER).all();
 		const parse = v => { try { return JSON.parse(v || '[]'); } catch { return []; } };
 		return rows.map(row => ({
 			serverDraftId: row.draftId,
@@ -579,15 +600,17 @@ const mcpService = {
 				|| accounts.find(a => a.email.toLowerCase() === String(params.sendEmail || '').toLowerCase());
 			if (acc) { patch.accountId = acc.accountId; patch.sendEmail = acc.email; patch.name = acc.name || ''; }
 		}
-		await orm(c).update(mailDraft).set(patch).where(
+		const r = await orm(c).update(mailDraft).set(patch).where(
 			and(eq(mailDraft.draftId, Number(draftId)), eq(mailDraft.userId, userId))
 		).run();
+		return { count: r?.meta?.changes || 0 };
 	},
 
 	async deleteDraft(c, userId, draftId) {
-		await orm(c).delete(mailDraft).where(
+		const r = await orm(c).delete(mailDraft).where(
 			and(eq(mailDraft.draftId, Number(draftId)), eq(mailDraft.userId, userId))
 		).run();
+		return { count: r?.meta?.changes || 0 };
 	},
 };
 

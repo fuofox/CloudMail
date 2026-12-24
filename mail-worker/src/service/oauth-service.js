@@ -13,7 +13,7 @@ const oauthService = {
 
 	async bindUser(c, params) {
 
-		const { email, code, bindTicket } = params;
+		const { email, code, bindTicket } = params || {};
 
 		// A2：绑定必须凭 googleLogin 返回的短期签名票据（sub+platform+过期），
 		// 不再信任客户端自报 oauthUserId（曾可冒绑任意未绑定 Google 账号）。
@@ -37,6 +37,9 @@ const oauthService = {
 		await loginService.register(c, { email, password: cryptoUtils.genRandomPwd(), code }, true);
 
 		userRow = await userService.selectByEmail(c, email);
+		if (!userRow) {
+			throw new BizError('绑定失败，请重新使用 Google 登录', 401);
+		}
 
 		await orm(c).update(oauth).set({ userId: userRow.userId }).where(and(eq(oauth.oauthUserId, oauthUserId), eq(oauth.platform, 'google'))).run();
 		const jwtToken = await loginService.login(c, { email, password: null }, true);
@@ -46,7 +49,7 @@ const oauthService = {
 
 	async googleLogin(c, params) {
 
-		const { code, redirectUri } = params;
+		const { code, redirectUri } = params || {};
 
 		const setting = await settingService.query(c);
 		this.assertEnabled(setting, 'googleSwitch');
