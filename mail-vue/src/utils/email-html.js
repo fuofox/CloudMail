@@ -17,8 +17,9 @@ export function stripDangerousCss(css) {
         .replace(/\\([0-9a-fA-F]{1,6})\s?/g, (m, hex) => String.fromCodePoint(parseInt(hex, 16)))
         .replace(/\\(.)/g, '$1')
         .replace(/position\s*:\s*var\([^;}]*;?/gi, '')
+        .replace(/z-index\s*:\s*(?:var|calc)\([^;}]*;?/gi, '')
         .replace(/position\s*:\s*(fixed|sticky|absolute)\b[^;}]*;?/gi, '')
-        .replace(/z-index\s*:\s*(-?\d+)\b[^;}]*;?/gi, (match, value) =>
+        .replace(/z-index\s*:\s*([+-]?\d+)\b[^;}]*;?/gi, (match, value) =>
             Math.abs(Number(value)) > 999 ? '' : match)
 }
 
@@ -34,10 +35,14 @@ export function sanitizeEmailHtml(html) {
     })
     document.querySelectorAll('[style]').forEach(element => {
         const position = element.style.getPropertyValue('position').trim().toLowerCase()
-        if (position === 'fixed' || position === 'sticky' || position === 'absolute') {
+        if (position === 'fixed' || position === 'sticky' || position === 'absolute' || position.includes('var(')) {
             element.style.removeProperty('position')
         }
-        const zIndex = Number(element.style.getPropertyValue('z-index'))
+        const zIndexRaw = element.style.getPropertyValue('z-index').trim().toLowerCase()
+        if (zIndexRaw.includes('var(') || zIndexRaw.includes('calc(')) {
+            element.style.removeProperty('z-index')
+        }
+        const zIndex = Number(zIndexRaw)
         if (Number.isFinite(zIndex) && Math.abs(zIndex) > 999) {
             element.style.removeProperty('z-index')
         }

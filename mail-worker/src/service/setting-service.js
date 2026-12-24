@@ -361,7 +361,7 @@ const settingService = {
 		out.resendTokens = {};
 		for (const [domain, cfg] of Object.entries(providers.domains)) {
 			const mask = cfg?.channels?.resend?.apiKeyMask;
-			if (mask) out.resendTokens[domain] = String(mask).replace(/^(.{3}).*(\*\*\*\*\*\*)$/, '$1$2');
+			if (mask) out.resendTokens[domain] = String(mask).slice(0, 3) + '******';
 		}
 		out.r2Domain = '';
 		out.imapGatewayOnline = gatewayOnline(queried);
