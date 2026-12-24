@@ -1,11 +1,7 @@
 // [S37] @rafters/mail-imap 适配器：把 IMAP 命令翻译成 cloud-mail API 调用
 //
-// 会话上下文方案：库的 adapter 接口不携带 session，因此把邮箱编进所有 ID：
-//   mailboxId  = email（resolveMailboxId 返回）
-//   folderId   = `${slug}:${email}`
-//   messageId  = `${emailId}:${email}`
-//   blobKey    = `${emailId}:${email}`
-// 应用密码由 LOGIN 成功时缓存在 worker-client 的 sessions 里，凭 email 取回。
+// Adapter IDs carry an opaque credential context from resolveMailboxId.
+// Different application passwords for one mailbox never share tokens/caches.
 
 import {
   login,
@@ -18,6 +14,7 @@ import {
   listStarredIds,
   fetchAtt,
   sessions,
+  ensureAuthorized,
   FOLDERS,
 } from './worker-client.js';
 import { buildRfc822, computeMeta, safeDate, encodeHeader, parseRecipientList } from './mime.js';
@@ -89,7 +86,8 @@ function splitId(idWithMailbox) {
 
 function cachedPassword(email) {
   const s = sessions.get(String(email).toLowerCase());
-  return s ? s.password : '';
+  if (!s) throw Object.assign(new Error('Authentication context expired'), { status: 401 });
+  return s.password;
 }
 
 // ---------- AuthAdapter ----------
@@ -438,10 +436,10 @@ export const messageAdapter = {
   },
 
   async getBlob(blobKey) {
-    const cached = rawCacheGet(blobKey);
-    if (cached !== undefined) return cached;
     const [emailIdStr, email] = splitId(blobKey);
     const pwd = cachedPassword(email);
+    const cached = rawCacheGet(blobKey);
+    if (cached !== undefined) { await ensureAuthorized(email, pwd); return cached; }
     const detail = await getDetail(email, pwd, emailIdStr);
     const raw = await buildRfc822(email, pwd, detail);
     rawCacheSet(blobKey, raw);

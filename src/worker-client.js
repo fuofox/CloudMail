@@ -1,11 +1,23 @@
 // [S37] cloud-mail Worker API 客户端：token 缓存、超时、错误归一
 // 所有请求头 Authorization 不带 Bearer 前缀（cloud-mail 约定）
+import { createHmac, randomBytes } from 'node:crypto';
 
 const WORKER_BASE = (process.env.WORKER_BASE || '').replace(/\/+$/, '');
 const REQUEST_TIMEOUT_MS = Number(process.env.WORKER_TIMEOUT_MS || 20000);
 
-// email -> { token, accountId, expiresAt, password }
+// Opaque credential context -> session. Never share a mailbox's token across
+// different application passwords or put plaintext credentials in adapter IDs.
 const sessions = new Map();
+const contextKey = randomBytes(32);
+function sessionKey(email, appPassword) {
+  const input = String(email).toLowerCase();
+  if (/^ctx-[a-f0-9]{64}$/.test(input)) {
+    const s = sessions.get(input);
+    if (!s || s.password !== appPassword) throw Object.assign(new Error('Authentication context expired'), { status: 401 });
+    return input;
+  }
+  return 'ctx-' + createHmac('sha256', contextKey).update(JSON.stringify([input, String(appPassword)])).digest('hex');
+}
 
 // [S37] 短期缓存：客户端打开一个文件夹会对同一封邮件反复 FETCH（结构 → 正文 → 分段），
 // 每次回源都是跨境 HTTP，串行下来 15 封要 6 秒以上（Mail 左下角「正在下载邮件 7/15」）。
@@ -19,6 +31,12 @@ const detailCache = new Map();   // `${email}:${emailId}` -> { at, value }
 const detailInflight = new Map(); // 同一封并发请求合并成一次
 const listCache = new Map();      // `${email}|${slug}|${epoch}` -> { at, value }
 const listEpoch = new Map();      // email -> number（标记变更后自增，令旧列表缓存失配）
+
+function dropSession(id) {
+  sessions.delete(id);
+  listEpoch.delete(id);
+  starCache.delete(id);
+}
 
 function cacheGet(map, key, ttl) {
   const hit = map.get(key);
@@ -41,8 +59,8 @@ function cacheSet(map, key, value, max) {
   }
 }
 
-function invalidateDetail(email, emailId) {
-  detailCache.delete(`${String(email).toLowerCase()}:${emailId}`);
+function invalidateDetail(email, emailId, password) {
+  detailCache.delete(`${sessionKey(email, password)}:${emailId}`);
 }
 
 function bumpListEpoch(email) {
@@ -50,9 +68,9 @@ function bumpListEpoch(email) {
   listEpoch.set(k, (listEpoch.get(k) || 0) + 1);
 }
 
-function invalidateEmail(email, emailId) {
-  invalidateDetail(email, emailId);
-  bumpListEpoch(email);
+function invalidateEmail(email, emailId, password) {
+  invalidateDetail(email, emailId, password);
+  bumpListEpoch(sessionKey(email, password));
 }
 
 function nowSec() {
@@ -99,25 +117,29 @@ async function request(path, { method = 'GET', body = null, query = null, token 
 }
 
 async function login(email, appPassword) {
+  const id = sessionKey(email, appPassword);
+  const actualEmail = sessions.get(id)?.email || String(email).toLowerCase();
   const data = await request('/api/imap/auth', {
     method: 'POST',
-    body: { email, password: appPassword },
+    body: { email: actualEmail, password: appPassword },
   });
   if (!data || !data.token) {
     throw new Error('imap auth: no token in response');
   }
-  sessions.set(String(email).toLowerCase(), {
+  if (sessions.size >= 1000 && !sessions.has(id)) dropSession(sessions.keys().next().value);
+  sessions.set(id, {
+    id, email: actualEmail,
     token: data.token,
     accountId: data.accountId,
     // 提前 60 秒过期，防止边界失效
     expiresAt: nowSec() + (data.expiresIn || 3600) - 60,
     password: appPassword,
   });
-  return sessions.get(String(email).toLowerCase());
+  return sessions.get(id);
 }
 
 async function getSession(email, appPassword, { force = false } = {}) {
-  const key = String(email).toLowerCase();
+  const key = sessionKey(email, appPassword);
   let s = sessions.get(key);
   if (!s || force || nowSec() >= s.expiresAt) {
     s = await login(email, appPassword);
@@ -132,16 +154,32 @@ async function authedRequest(email, appPassword, path, opts = {}) {
     return await request(path, { ...opts, token: s.token });
   } catch (e) {
     if (e.status === 401 || e.status === 403) {
-      const s2 = await getSession(email, appPassword, { force: true });
-      return await request(path, { ...opts, token: s2.token });
+      // Reauthenticate with this context's original credential, never another
+      // connection's latest password. On failure cached data stays inaccessible.
+      try {
+        const s2 = await getSession(email, appPassword, { force: true });
+        return await request(path, { ...opts, token: s2.token });
+      } catch (error) {
+        dropSession(s.id);
+        throw error;
+      }
     }
     throw e;
   }
 }
 
-function getAccountId(email) {
-  const s = sessions.get(String(email).toLowerCase());
+function getAccountId(email, appPassword) {
+  const s = sessions.get(sessionKey(email, appPassword));
   return s ? s.accountId : null;
+}
+
+// Validate authorization before serving any cached mail, not just when a
+// cached JWT expires. The Worker checks application-password status/version.
+async function ensureAuthorized(email, appPassword) {
+  const s = await getSession(email, appPassword);
+  await authedRequest(email, appPassword, '/api/email/list', {
+    query: { accountId: s.accountId, size: 1, full: 0, type: 0 },
+  });
 }
 
 // ---------- 业务封装 ----------
@@ -170,10 +208,10 @@ async function listEmails(email, appPassword, folderSlug) {
   const s = await getSession(email, appPassword);
   const params = FOLDER_PARAMS[folderSlug];
   if (!params) return [];
-  const ek = String(email).toLowerCase();
+  const ek = s.id;
   const ck = `${ek}|${folderSlug}|${listEpoch.get(ek) || 0}`;
   const cached = cacheGet(listCache, ck, LIST_TTL_MS);
-  if (cached !== undefined) return cached;
+  if (cached !== undefined) { await ensureAuthorized(email, appPassword); return cached; }
   const all = [];
   let cursor = 0;
   for (let page = 0; page < MAX_PAGES; page++) {
@@ -192,11 +230,12 @@ async function listEmails(email, appPassword, folderSlug) {
 // [S37] deleted:1 必带：官方 detail 默认只查 is_del=NORMAL，回收站邮件否则一律 404「邮件不存在」，
 // 网关侧表现为 Trash 列表有信但 FETCH 全空（客户端点开空白）。归属校验仍在 userId，非本人照样 404。
 async function getDetail(email, appPassword, emailId) {
-  const key = `${String(email).toLowerCase()}:${emailId}`;
+  const s = await getSession(email, appPassword);
+  const key = `${s.id}:${emailId}`;
   const cached = cacheGet(detailCache, key, DETAIL_TTL_MS);
-  if (cached !== undefined) return cached;
+  if (cached !== undefined) { await ensureAuthorized(email, appPassword); return cached; }
   const running = detailInflight.get(key);
-  if (running) return running;
+  if (running) { await ensureAuthorized(email, appPassword); return running; }
   const task = (async () => {
     const data = await authedRequest(email, appPassword, '/api/email/detail', {
       query: { emailId, deleted: 1 },
@@ -217,7 +256,7 @@ async function markRead(email, appPassword, emailId, read) {
     method: 'PUT',
     body: { emailIds: [emailId], unread: read ? 1 : 0 },
   });
-  invalidateEmail(email, emailId);
+  invalidateEmail(email, emailId, appPassword);
   return r;
 }
 
@@ -225,8 +264,8 @@ async function setStar(email, appPassword, emailId, starred) {
   const r = starred
     ? await authedRequest(email, appPassword, '/api/star/add', { method: 'POST', body: { emailId } })
     : await authedRequest(email, appPassword, '/api/star/cancel', { method: 'DELETE', query: { emailId } });
-  invalidateEmail(email, emailId);
-  invalidateStarCache(email); // 星标集合缓存必须一起失效，否则下一封 FETCH 还是旧状态
+  invalidateEmail(email, emailId, appPassword);
+  invalidateStarCache(email, appPassword); // 星标集合缓存必须一起失效
   return r;
 }
 
@@ -235,7 +274,7 @@ async function deleteEmails(email, appPassword, emailIds) {
     method: 'DELETE',
     query: { emailIds: emailIds.join(',') },
   });
-  for (const id of emailIds) invalidateEmail(email, id);
+  for (const id of emailIds) invalidateEmail(email, id, appPassword);
   return r;
 }
 
@@ -245,7 +284,7 @@ async function markSpam(email, appPassword, emailIds, spam = 1) {
     method: 'POST',
     body: { emailIds: emailIds.join(','), spam },
   });
-  for (const id of emailIds) invalidateEmail(email, id);
+  for (const id of emailIds) invalidateEmail(email, id, appPassword);
   return r;
 }
 
@@ -255,9 +294,9 @@ const starCache = new Map(); // email -> { at, set }
 const STAR_TTL_MS = Number(process.env.STAR_CACHE_TTL_MS || 30000);
 
 async function listStarredIds(email, appPassword) {
-  const key = String(email).toLowerCase();
+  const key = (await getSession(email, appPassword)).id;
   const hit = starCache.get(key);
-  if (hit && Date.now() - hit.at < STAR_TTL_MS) return hit.set;
+  if (hit && Date.now() - hit.at < STAR_TTL_MS) { await ensureAuthorized(email, appPassword); return hit.set; }
   const set = new Set();
   let cursor = 0;
   for (let page = 0; page < 10; page++) {
@@ -273,8 +312,8 @@ async function listStarredIds(email, appPassword) {
   return set;
 }
 
-function invalidateStarCache(email) {
-  starCache.delete(String(email).toLowerCase());
+function invalidateStarCache(email, appPassword) {
+  starCache.delete(sessionKey(email, appPassword));
 }
 
 async function fetchAtt(email, appPassword, key) {
@@ -299,6 +338,7 @@ export {
   getSession,
   authedRequest,
   getAccountId,
+  ensureAuthorized,
   listEmails,
   getDetail,
   markRead,

@@ -14,7 +14,7 @@ import path from 'node:path';
 import { createImapServer } from '@rafters/mail-imap-server';
 import { authAdapter, mailboxAdapter, messageAdapter, extensionAdapter } from './adapters.js';
 import { createSmtpStarter } from './smtp.js';
-import { login, authedRequest } from './worker-client.js';
+import { login, authedRequest, getSession } from './worker-client.js';
 import { startHeartbeat } from './heartbeat.js';
 
 // worker-client 的 login / authedRequest 供 SMTP AUTH 与发信直接复用
@@ -47,7 +47,7 @@ try {
 
 /* ---------------------------------------------------------------- IMAP 993 */
 
-// mailboxId = 邮箱地址本身
+// mailboxId is an opaque credential context, not a mailbox-global identity.
 const imap = createImapServer({
   adapters: {
     authAdapter,
@@ -61,8 +61,9 @@ const imap = createImapServer({
   port: IMAP_PORT,
   maxConnections: 20,
   sessionTimeoutMs: 30 * 60_000,
-  async resolveMailboxId(email) {
-    return String(email).toLowerCase();
+  async resolveMailboxId(email, password) {
+    if (!password) throw new Error('IMAP credential context patch is required');
+    return (await getSession(email, password)).id;
   },
 });
 

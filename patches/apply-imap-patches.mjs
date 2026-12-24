@@ -27,8 +27,7 @@ const target = path.join(distDir, 'chunk-NEG3QHYJ.js');
 const parseTarget = path.join(distDir, 'chunk-EYMWACFL.js');
 
 if (!fs.existsSync(target)) {
-  console.error(`[patch] 未找到 ${target}，跳过（库版本可能已变，需人工复核）`);
-  process.exit(0);
+	throw new Error(`[patch] 未找到 ${target}，拒绝构建（库版本可能已变，需人工复核）`);
 }
 
 let src = fs.readFileSync(target, 'utf8');
@@ -1592,6 +1591,35 @@ if (!fs.existsSync(parseTarget)) {
       console.log('[patch] 已应用 LIST RETURN (...) 容错');
     }
   }
+}
+
+// Security: bind the successfully verified credential to this connection's
+// mailbox ID for both LOGIN and AUTHENTICATE PLAIN. Fail the build if upstream
+// changes prevent the patch, rather than silently using mailbox-global state.
+{
+  const file = path.join(here, '..', 'node_modules', '@rafters', 'mail-imap-server', 'dist', 'index.js');
+  let source = fs.readFileSync(file, 'utf8');
+  const oldLogin = 'const result = await handleLogin(tag, args, session, adapters.authAdapter);';
+  if (source.includes(oldLogin)) {
+    source = source.replace(oldLogin, `// credential-context-v1
+        let authenticatedMailbox = null;
+        const connectionAuth = { async verifyAppPassword(email, password) {
+          const valid = await adapters.authAdapter.verifyAppPassword(email, password);
+          if (valid) authenticatedMailbox = await config.resolveMailboxId(email, password);
+          return valid;
+        } };
+        const result = await handleLogin(tag, args, session, connectionAuth);`);
+    source = source.replace('state.mailboxId = await config.resolveMailboxId(email) ?? null;',
+      'state.mailboxId = authenticatedMailbox ?? null;');
+    source = source.replace('config.resolveMailboxId(authEmail)', 'config.resolveMailboxId(authEmail, authPassword)');
+  }
+  if (!source.includes('// credential-context-v1')
+      || !source.includes('state.mailboxId = authenticatedMailbox ?? null;')
+      || !source.includes('config.resolveMailboxId(authEmail, authPassword)')
+      || source.includes('config.resolveMailboxId(email)')) {
+    throw new Error('Credential context patch did not apply; refusing unsafe IMAP build');
+  }
+  fs.writeFileSync(file, source);
 }
 
 console.log(`[patch] 共应用 ${applied} 组补丁（目标 ≥ 29），IMAP 网关版本 ${PKG_VERSION}`);
