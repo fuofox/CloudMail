@@ -91,6 +91,12 @@
               </div>
             </template>
           </el-table-column>
+          <el-table-column :label="$t('tabThirdPartyBind')" min-width="170">
+            <template #default="props">
+              <span v-if="props.row.googleBound">Google · {{ props.row.googleEmail }}</span>
+              <span v-else style="opacity: .55">{{ $t('googleUnbound') }}</span>
+            </template>
+          </el-table-column>
           <el-table-column :label="$t('tabSetting')" :width="settingWidth">
             <template #default="props">
               <el-button size="small" type="primary" v-if="(props.row.type === 0 && userStore.user.type !== 0)" >{{ $t('action') }}</el-button>
@@ -107,6 +113,7 @@
                       <el-dropdown-item v-else @click="restore(props.row)">{{ $t('restore') }}</el-dropdown-item>
                     </template>
                     <el-dropdown-item @click="openAccountList(props.row.userId)" >{{ $t('account') }}</el-dropdown-item>
+                    <el-dropdown-item v-if="props.row.googleBound" @click="adminUnbindGoogle(props.row)" >{{ $t('unbindGoogle') }} Google</el-dropdown-item>
                     <el-dropdown-item @click="openDetails(props.row)" >{{ $t('details') }}</el-dropdown-item>
                   </el-dropdown-menu>
                 </template>
@@ -407,6 +414,7 @@ import {
   userAllAccount
 } from '@/request/user.js'
 import {roleSelectUse} from "@/request/role.js";
+import {oauthGoogleAdminUnbind} from '@/request/ouath.js';
 import {Icon} from "@iconify/vue";
 import loading from "@/components/loading/index.vue";
 import {tzDayjs} from "@/utils/day.js";
@@ -440,6 +448,14 @@ function oauthPlatform(row) {
   // 旧数据可能只有 username、无 platform
   if (row?.username) return oauthPlatformMap.linuxdo
   return null
+}
+function adminUnbindGoogle(row) {
+  ElMessageBox.confirm(t('unbindGoogleConfirm'), {type: 'warning'}).then(async () => {
+    await oauthGoogleAdminUnbind(row.userId)
+    row.googleBound = false
+    row.googleEmail = ''
+    row.platform = null
+  }).catch(() => {})
 }
 const filteredValue = ['normal', 'del']
 const filters = [{text: t('active'), value: 'normal'}, {text: t('deleted'), value: 'del'}]

@@ -1374,3 +1374,10 @@ SETTING_VERSION 317，新表 `notify_channel` / `webpush_subscription`（forkDB 
 - 根因：推送发送 fetch 用 `redirect:'error'`，Worker 未开 `fetch_redirect_error` 兼容标志，调用即抛 `Invalid redirect value`，与是否接入 Google API 无关（端点为浏览器订阅的推送服务，如 FCM）。
 - 修复：全仓 7 处 `redirect:'error'` 改 `'manual'`（Web Push/Bark 等渠道 postJson、Google OAuth JWKS/token/userinfo、出站 Webhook、发信渠道 providerFetch）；3xx 不跟随并视为失败（providerFetch 抛 unknown 防重复投递，Webhook 3xx 不重试，其余由 `!res.ok` 判失败），防凭据被重定向带往他处。
 - 验证：前端构建成功，剥离临时配置部署 Worker Version `9f933b18`，9 入口 /login 全 200、双 cron 在、`/api/health` ok、未登录测试推送接口业务码 401（无 redirect 报错）。Jeremy 登录后点「发测试推送」确认真实订阅送达。
+
+## Google OAuth 绑定补全（2026-12-24）
+- OAuth 登录仅已绑定账号：未绑定 Google 回调直接拒绝（403 提示先密码登录绑定），不再自动注册/注册绑定弹窗（旧 `PUT /oauth/bindUser` 已删除）；普通注册开关/注册密钥不变。
+- 个人设置→账户密码「第三方绑定」行：未绑定显示「绑定 Google」（登录态发起，state/PKCE/nonce，回调 `/login` 带 oauthIntent=bind 凭现有 token 绑定当前用户，防串绑）；已绑定显示 Google 掩码邮箱 + 解绑（确认）。`loginUserInfo.googleBind` 下发绑定状态。
+- 邮箱设置→用户权限列表加「第三方绑定」列（Google 掩码邮箱/未绑定）；操作菜单管理员可解绑（确认，`DELETE /oauth/google/bind/:userId`，user:set-status 权限，超级管理员目标受 C2 保护）。
+- 安全：sub 唯一、一 Google 只能绑一用户、一用户一 Google（换绑先解绑）、解绑后 OAuth 登录失效；绑定/解绑接口登记 personalRoutes，未登录 401。
+- 验证：前端构建成功，剥离临时配置部署 Worker Version `8473c95b`，9 入口 /login 全 200、双 cron 在、/api/health ok、未登录绑定/解绑 401。Jeremy 需在个人设置绑定自己的 Google 后测试 OAuth 登录。

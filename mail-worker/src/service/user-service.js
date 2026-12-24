@@ -19,7 +19,7 @@ import { t } from '../i18n/i18n'
 import reqUtils from '../utils/req-utils';
 import verifyUtils from '../utils/verify-utils';
 import {oauth} from "../entity/oauth";
-import oauthService from "./oauth-service";
+import oauthService, { maskEmail } from "./oauth-service";
 import settingService from './setting-service';
 import starService from './star-service';
 import userContext from '../security/user-context';
@@ -56,6 +56,7 @@ const userService = {
 		user.role = roleRow;
 		user.type = userRow.type;
 		user.avatarUrl = userRow.avatarKey ? '/oss/' + userRow.avatarKey : '';
+		user.googleBind = await oauthService.myBinding(c, userId);
 
 		if (c.env.admin === userRow.email) {
 			user.role = constant.ADMIN_ROLE
@@ -262,7 +263,7 @@ const userService = {
 			avatar: oauth.avatar,
 			name: oauth.name,
 			platform: oauth.platform
-		}).from(user).leftJoin(oauth, eq(oauth.userId, user.userId))
+		}).from(user).leftJoin(oauth, and(eq(oauth.userId, user.userId), eq(oauth.platform, 'google')))
 			.where(and(...conditions));
 
 
@@ -315,6 +316,8 @@ const userService = {
 			user.delSendEmailCount = delSendMap[userId] || 0;
 			user.delAccountCount = delAccountMap[userId] || 0;
 			user.defaultEmail = defaultEmailMap[userId] || user.email;
+			user.googleBound = user.platform === 'google';
+			user.googleEmail = user.googleBound ? maskEmail(user.username) : '';
 
 			const roleIndex = roleList.findIndex(roleRow => user.type === roleRow.roleId);
 			let sendAction = {};

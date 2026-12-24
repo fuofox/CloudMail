@@ -79,6 +79,7 @@ const en = {
     tabMailboxes: 'Addresses',
     tabRegisteredAt: 'Registered at',
     tabStatus: 'Status',
+    tabThirdPartyBind: 'Third-party', googleBound: 'Google bound', googleUnbound: 'Not bound', bindGoogle: 'Bind Google', unbindGoogle: 'Unbind', unbindGoogleConfirm: 'After unbinding, this Google account can no longer sign in. Continue?', googleBindDone: 'Google bound successfully', googleNotEnabled: 'Google sign-in is not enabled',
     tabRole: 'Role',
     roleName: 'Name',
     role: 'Name',

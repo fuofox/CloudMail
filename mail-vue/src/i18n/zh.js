@@ -79,6 +79,7 @@ const zh = {
     tabMailboxes: '邮箱数量',
     tabRegisteredAt: '注册时间',
     tabStatus: '状态',
+    tabThirdPartyBind: '第三方绑定', googleBound: 'Google 已绑定', googleUnbound: '未绑定', bindGoogle: '绑定 Google', unbindGoogle: '解绑', unbindGoogleConfirm: '解绑后该 Google 账号将不能再登录，确定解绑？', googleBindDone: 'Google 绑定成功', googleNotEnabled: 'Google 登录未启用',
     tabRole: '权限身份',
     roleName: '名字',
     role: '权限身份',

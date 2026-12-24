@@ -63,6 +63,16 @@
                         <el-button type="primary" @click="pwdShow = true">{{$t('changePwdBtn')}}</el-button>
                       </div>
                     </div>
+                    <div class="item setting-row setting-item">
+                      <div>{{$t('tabThirdPartyBind')}}</div>
+                      <div>
+                        <template v-if="userStore.user.googleBind?.bound">
+                          <span>Google · {{ userStore.user.googleBind.email }}</span>
+                          <el-button style="margin-left: 8px" @click="unbindGoogle">{{$t('unbindGoogle')}}</el-button>
+                        </template>
+                        <el-button v-else type="primary" @click="bindGoogle">{{$t('bindGoogle')}}</el-button>
+                      </div>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -169,6 +179,7 @@ import ImapCard from "@/views/setting/imap-card.vue";
 import NotifyCard from "@/views/setting/notify-card.vue";
 import McpCard from "@/views/setting/mcp-card.vue";
 import {uploadAvatar, deleteAvatar} from "@/request/my.js";
+import {oauthGoogleUnbind} from "@/request/ouath.js";
 
 const { t } = useI18n()
 const accountStore = useAccountStore()
@@ -277,7 +288,7 @@ let searchHighlightTimer = null
 function onSettingSearch(value) {
   const q = (value || '').trim().toLowerCase()
   if (!q) return
-  const extra = {tg: ['channels', 'tg'], telegram: ['channels', 'tg'], '机器人': ['channels', 'tg'], bark: ['channels', 'bark'], ntfy: ['channels', 'ntfy'], webpush: ['channels', 'webpush'], 'web push': ['channels', 'webpush'], '推送': ['channels', 'overview'], '通知': ['channels', 'overview'], '企业微信': ['channels', 'wecom'], '飞书': ['channels', 'feishu'], '钉钉': ['channels', 'dingtalk'], mcp: 'mcp', ai: 'mcp', imap: 'client', smtp: 'client', '应用密码': 'client', '客户端': 'client', '客户端登录': 'client', '账户密码': 'profile', '主题': 'theme', theme: 'theme', '语言': 'language', language: 'language', '密码': 'profile', password: 'profile', '用户名': 'profile', '存储': 'storage', storage: 'storage', '公告': 'notice', notice: 'notice', '邮箱': 'profile', email: 'profile', '头像': 'profile', avatar: 'profile'}
+  const extra = {tg: ['channels', 'tg'], telegram: ['channels', 'tg'], '机器人': ['channels', 'tg'], bark: ['channels', 'bark'], ntfy: ['channels', 'ntfy'], webpush: ['channels', 'webpush'], 'web push': ['channels', 'webpush'], '推送': ['channels', 'overview'], '通知': ['channels', 'overview'], '企业微信': ['channels', 'wecom'], '飞书': ['channels', 'feishu'], '钉钉': ['channels', 'dingtalk'], mcp: 'mcp', ai: 'mcp', imap: 'client', smtp: 'client', '应用密码': 'client', '客户端': 'client', '客户端登录': 'client', '账户密码': 'profile', '主题': 'theme', theme: 'theme', '语言': 'language', language: 'language', '密码': 'profile', password: 'profile', '用户名': 'profile', '存储': 'storage', storage: 'storage', '公告': 'notice', notice: 'notice', '邮箱': 'profile', email: 'profile', '头像': 'profile', avatar: 'profile', google: 'profile', '绑定': 'profile', oauth: 'profile'}
   let group = extra[q]
   let channel = null
   if (Array.isArray(group)) { channel = group[1]; group = group[0] }
@@ -302,7 +313,46 @@ function onSettingSearch(value) {
     }
   })
 }
-onMounted(() => { emailStorage().then(data => storage.value = data).catch(() => {}) })
+onMounted(() => {
+  emailStorage().then(data => storage.value = data).catch(() => {})
+  if (sessionStorage.getItem('oauthBindDone')) {
+    sessionStorage.removeItem('oauthBindDone')
+    userStore.refreshUserInfo()
+    ElMessage.success(t('googleBindDone'))
+  }
+})
+
+function randomB64Url(bytes) {
+  const buf = new Uint8Array(bytes)
+  crypto.getRandomValues(buf)
+  return btoa(String.fromCharCode(...buf)).replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_')
+}
+
+// 登录态发起 Google 绑定：回调 /login 带 oauthIntent=bind，凭现有 token 绑定当前用户
+async function bindGoogle() {
+  const clientId = settingStore.settings.googleClientId
+  if (settingStore.settings.googleSwitch !== 0 || !clientId) return ElMessage.error(t('googleNotEnabled'))
+  const redirectUri = encodeURIComponent(window.location.origin + '/login')
+  const state = randomB64Url(24)
+  const nonce = randomB64Url(24)
+  const codeVerifier = randomB64Url(48)
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(codeVerifier))
+  const codeChallenge = btoa(String.fromCharCode(...new Uint8Array(digest)))
+    .replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_')
+  sessionStorage.setItem('oauthIntent', 'bind')
+  sessionStorage.setItem('oauthProvider', 'google')
+  sessionStorage.setItem('oauthState', state)
+  sessionStorage.setItem('oauthNonce', nonce)
+  sessionStorage.setItem('oauthCodeVerifier', codeVerifier)
+  window.location.href = `https://accounts.google.com/o/oauth2/v2/auth?client_id=${clientId}&redirect_uri=${redirectUri}&response_type=code&scope=openid+profile+email&state=${state}&nonce=${nonce}&code_challenge=${codeChallenge}&code_challenge_method=S256&prompt=select_account`
+}
+
+function unbindGoogle() {
+  ElMessageBox.confirm(t('unbindGoogleConfirm'), {type: 'warning'}).then(async () => {
+    await oauthGoogleUnbind()
+    userStore.refreshUserInfo()
+  }).catch(() => {})
+}
 
 defineOptions({
   name: 'setting'

@@ -158,46 +158,6 @@
       </div>
       </main>
     </div>
-    <el-dialog class="bind-dialog" v-model="showBindForm"  title="注册邮箱" >
-      <div class="bind-container">
-        <label class="field"><span class="field-label">{{ $t('emailAccount') }}</span>
-        <el-input :class="!hideLoginDomain ? 'email-input' : ''" v-model="bindForm.email" type="text" :placeholder="$t('emailAccount')" autocomplete="off" @keyup.enter="bind">
-          <template #append v-if="!hideLoginDomain">
-            <div @click.stop="openSelect">
-              <el-select
-                  ref="mySelect"
-                  v-model="suffix"
-                  :placeholder="$t('select')"
-                  class="select"
-              >
-                <el-option
-                    v-for="item in domainList"
-                    :key="item"
-                    :label="item"
-                    :value="item"
-                />
-              </el-select>
-              <div>
-                <span>{{ suffix }}</span>
-                <Icon class="setting-icon" icon="lucide:chevron-down" width="20" height="20"/>
-              </div>
-            </div>
-          </template>
-        </el-input>
-        </label>
-        <label class="field"><span class="field-label">{{ $t('regKey') }}</span>
-        <el-input v-if="settingStore.settings.regKey === 0" v-model="bindForm.code" :placeholder="$t('regKey')"
-                  type="text" autocomplete="off" @keyup.enter="bind"/>
-          </label>
-        <label class="field"><span class="field-label">{{ $t('regKeyOptional') }}</span>
-        <el-input v-if="settingStore.settings.regKey === 2" v-model="bindForm.code"
-                  :placeholder="$t('regKeyOptional')" type="text" autocomplete="off" @keyup.enter="bind"/>
-          </label>
-        <el-button class="btn primary-btn" type="primary" @click="bind" :loading="bindLoading"
-        >绑定
-        </el-button>
-      </div>
-    </el-dialog>
     <a v-show="settingStore.settings.projectLink" class="github" href="https://github.com/maillab/cloud-mail">
       <Icon icon="mingcute:github-line" color="#1890ff" width="20" height="20" />
     </a>
@@ -222,7 +182,7 @@ import {cvtR2Url} from "@/utils/convert.js";
 import {loginUserInfo} from "@/request/my.js";
 import {permsToRouter} from "@/perm/perm.js";
 import {useI18n} from "vue-i18n";
-import {oauthBindUser, oauthGoogleLogin} from "@/request/ouath.js";
+import {oauthGoogleBind, oauthGoogleLogin} from "@/request/ouath.js";
 import {reloadTurnstileScript} from "@/utils/turnstile-script.js";
 import loading from "@/components/loading/index.vue";
 import CmLogo from "@/components/logo/index.vue";
@@ -235,9 +195,7 @@ const uiStore = useUiStore();
 const settingStore = useSettingStore();
 const route = useRoute();
 const loginLoading = ref(false)
-const bindLoading = ref(false)
 const oauthLoading = ref(false);
-const showBindForm = ref(false);
 const show = ref('login')
 
 const oauthKeys = ['google']
@@ -255,12 +213,6 @@ const oauthProviders = computed(() => {
   return allProviders.filter(p => settingStore.settings[p.key + 'Switch'] === 0)
 })
 
-const bindForm = reactive({
-  email: '',
-  oauthUserId: '',
-  bindTicket: '',
-  code: ''
-})
 
 const form = reactive({
   email: '',
@@ -405,6 +357,7 @@ async function oauthLogin(provider) {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(codeVerifier))
   const codeChallenge = btoa(String.fromCharCode(...new Uint8Array(digest)))
     .replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_')
+  sessionStorage.removeItem('oauthIntent')
   sessionStorage.setItem('oauthProvider', provider)
   sessionStorage.setItem('oauthState', state)
   sessionStorage.setItem('oauthNonce', nonce)
@@ -442,86 +395,26 @@ async function oauthGetUser() {
     return
   }
   oauthLoading.value = true
-
-  loginFns[provider](code, window.location.origin + '/login', codeVerifier, nonce).then(data => {
-
-    bindForm.oauthUserId = data.userInfo.oauthUserId;
-    bindForm.bindTicket = data.bindTicket || '';
-
-    if (!data.token) {
-      showBindForm.value = true
+  const intent = sessionStorage.getItem('oauthIntent')
+  sessionStorage.removeItem('oauthIntent')
+  const redirectUri = window.location.origin + '/login'
+  if (intent === 'bind') {
+    // 个人设置发起的绑定：须有登录态，未登录拒绝（防串绑）
+    if (!localStorage.getItem('token')) {
       oauthLoading.value = false
-      ElMessage({
-        message: '请注册绑定一个邮箱',
-        type: 'warning',
-        duration: 4000,
-        plain: true,
-      })
-      return;
+      ElMessage({message: '绑定需先登录，请用密码登录后在个人设置绑定', type: 'error', duration: 4000, plain: true})
+      return
     }
-
+    oauthGoogleBind(code, redirectUri, codeVerifier, nonce).then(() => {
+      sessionStorage.setItem('oauthBindDone', '1')
+      window.location.href = window.location.origin + '/setting?group=profile'
+    }).catch(() => { oauthLoading.value = false })
+    return
+  }
+  loginFns[provider](code, redirectUri, codeVerifier, nonce).then(data => {
     saveToken(data.token);
   }).catch(() => {
     oauthLoading.value = false
-  })
-}
-
-function bind() {
-
-  if (bindLoading.value) return
-
-  if (!bindForm.email) {
-    ElMessage({
-      message: t('emptyEmailMsg'),
-      type: 'error',
-      plain: true,
-    })
-    return
-  }
-
-
-  if (getEmailName(bindForm.email).length < settingStore.settings.minEmailPrefix) {
-    ElMessage({
-      message: t('minEmailPrefix', {msg: settingStore.settings.minEmailPrefix}),
-      type: 'error',
-      plain: true,
-    })
-    return
-  }
-
-  let email = getFullEmail(bindForm.email);
-
-
-  if (!isEmail(email)) {
-    ElMessage({
-      message: t('notEmailMsg'),
-      type: 'error',
-      plain: true,
-    })
-    return
-  }
-
-  if (settingStore.settings.regKey === 0) {
-
-    if (!bindForm.code) {
-
-      ElMessage({
-        message: t('emptyRegKeyMsg'),
-        type: 'error',
-        plain: true,
-      })
-      return
-    }
-
-  }
-
-  const form = {email, bindTicket: bindForm.bindTicket, code: bindForm.code}
-
-  bindLoading.value = true
-  oauthBindUser(form).then(data => {
-    saveToken(data.token)
-  }).catch(() => {
-    bindLoading.value = false
   })
 }
 
@@ -585,7 +478,6 @@ async function saveToken(token) {
   await router.replace({name: 'layout'})
   uiStore.showNotice()
   oauthLoading.value = false;
-  bindLoading.value = false;
 }
 
 function refreshWebsiteConfig() {
