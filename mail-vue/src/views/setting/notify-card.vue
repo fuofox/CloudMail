@@ -39,10 +39,7 @@
 
       <!-- TG：仅用户级绑定（我的机器人）；管理员机器人见邮箱设置→推送存储 -->
       <div v-if="activeChannel === 'tg'" class="nc-panel">
-        <el-alert v-if="tgError" type="error" :closable="false" show-icon :title="$t('tgLoadError')">
-          <el-button size="small" @click="retryTg">{{ $t('retry') }}</el-button>
-        </el-alert>
-        <TgCard v-else :key="tgKey" @status="tgUserStatus = $event"/>
+        <TgPanel @status="tgUserStatus = $event"/>
       </div>
 
       <!-- Web Push -->
@@ -103,14 +100,14 @@
 </template>
 
 <script setup>
-import {computed, onErrorCaptured, onMounted, reactive, ref, watch} from 'vue'
+import {computed, onMounted, reactive, ref, watch} from 'vue'
 import {useI18n} from 'vue-i18n'
 import {Icon} from '@iconify/vue'
 import {
   notifyChannels, notifyPref, notifyChannelSave, notifyChannelToggle,
   notifyChannelDelete, notifyChannelTest, webpushSubscribe, webpushUnsubscribe, webpushTest
 } from '@/request/notify.js'
-import TgCard from '@/views/setting/tg-card.vue'
+import TgPanel from '@/views/setting/tg-panel.vue'
 
 const props = defineProps({
   initialChannel: {type: String, default: 'overview'},
@@ -126,11 +123,6 @@ const vapidPublicKey = ref('')
 const supported = ref('serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window)
 const currentEndpoint = ref('')
 const tgUserStatus = ref({configured: false, enabled: false})
-const tgError = ref(false)
-const tgKey = ref(0)
-// TG 子组件渲染异常时显示重试入口，不留空白面板
-onErrorCaptured(() => { tgError.value = true; return false })
-function retryTg() { tgError.value = false; tgKey.value++ }
 
 const channelDefs = [
   {key: 'bark', name: 'Bark（iOS）', desc: 'Bark App 里复制 Key 填入；自建服务器改服务器地址。',

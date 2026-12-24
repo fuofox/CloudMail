@@ -67,9 +67,7 @@
             <span class="cm-acc-option">
               <span class="cm-acc-email">{{ acc.email }}</span>
               <el-tag v-if="acc.isDefault" type="success" size="small" disable-transitions>{{ $t('defaultAccountBadge') }}</el-tag>
-              <button type="button" class="cm-acc-pin" :class="{pinned: acc.pinned}" :title="acc.pinned ? $t('unpin') : $t('pin')" @click.stop="pinAccount(acc)">
-                <Icon icon="lucide:pin" width="14" height="14" />
-              </button>
+              <button v-else type="button" class="cm-acc-set-default" @click.stop="setDefaultAccount(acc)">{{ $t('setDefaultAccount') }}</button>
             </span>
           </el-option>
         </el-select>
@@ -170,7 +168,7 @@ import {useSettingStore} from "@/store/setting.js";
 import {useUiStore} from "@/store/ui.js";
 import {useUserStore} from "@/store/user.js";
 import {useAccountStore} from "@/store/account.js";
-import {accountList, accountSetAsTop} from "@/request/account.js";
+import {accountList, accountSetDefault} from "@/request/account.js";
 import {useI18n} from "vue-i18n";
 import CmLogo from "@/components/logo/index.vue";
 import {THEME_PAIRS} from "@/theme/themes.js";
@@ -243,15 +241,21 @@ async function loadAccounts() {
 onMounted(() => { loadAccounts(); });
 watch(() => userStore.refreshList, loadAccounts);
 
-// 账号图钉置顶（真置顶/取消，见后端 pinned）
-async function pinAccount(acc) {
-  const res = await accountSetAsTop(acc.accountId);
-  acc.pinned = res?.pinned ? 1 : 0;
-  // 立即重排：置顶在前（最近置顶最前），其余保持原序
-  const rest = accountStore.accounts.filter(a => a.accountId !== acc.accountId);
-  accountStore.accounts = acc.pinned ? [acc, ...rest] : [...rest.filter(a => a.pinned), acc, ...rest.filter(a => !a.pinned)];
-  await loadAccounts();
-  ElMessage({message: t(acc.pinned ? 'pinnedMsg' : 'unpinnedMsg'), type: 'success', plain: true});
+// 下拉每行「设为默认」（默认行只显示徽标）；设后左上角显示、用户列表、
+// 个人设置邮箱即时同步（乐观更新 + refreshUserInfo/refreshList 与服务端对齐）。
+// 原置顶图钉入口已去除（后端 pinned 字段保留不展示）。
+async function setDefaultAccount(acc) {
+  if (acc.isDefault) return;
+  await accountSetDefault(acc.accountId);
+  accountStore.accounts.forEach(a => { a.isDefault = a.accountId === acc.accountId ? 1 : 0; });
+  userStore.user.defaultAccount = {...(userStore.user.defaultAccount || {}), accountId: acc.accountId, email: acc.email};
+  if (selectedAccount.value === 'all') {
+    accountStore.currentAccountId = acc.accountId;
+    accountStore.currentAccount = {...acc, allReceive: 1};
+  }
+  userStore.refreshUserInfo();
+  userStore.refreshList++;
+  ElMessage({message: t('defaultAccountSetMsg'), type: 'success', plain: true});
 }
 
 function onAccountChange(value) {
@@ -432,13 +436,13 @@ function openCompose() {
 
 .cm-acc-option { display: flex; align-items: center; gap: 8px; width: 100%; }
 .cm-acc-email { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.cm-acc-pin {
-  border: 0; background: transparent; cursor: pointer; color: inherit;
-  opacity: .45; display: inline-flex; padding: 2px; flex-shrink: 0;
+.cm-acc-set-default {
+  border: 0; background: transparent; cursor: pointer; flex-shrink: 0;
+  color: var(--el-color-primary); font-size: 12px; padding: 2px 4px;
+  opacity: 0; transition: opacity .15s;
 }
-.cm-acc-pin:hover { opacity: 1; }
-.cm-acc-pin.pinned { opacity: 1; color: var(--el-color-primary); }
-.cm-acc-pin.pinned svg { fill: currentColor; }
+.el-select-dropdown__item:hover .cm-acc-set-default,
+.cm-acc-set-default:focus-visible { opacity: 1; }
 .cm-group-head {
   display: flex;
   align-items: center;

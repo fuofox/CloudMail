@@ -21,7 +21,7 @@
         <el-scrollbar class="scroll">
           <div class="scroll-body">
             <div class="card-grid">
-              <!-- 账号与安全：账户与密码 -->
+              <!-- 账号与安全：账户密码 -->
               <div v-show="activeGroup === 'profile'" class="settings-card">
                 <div class="ps-panel">
                   <div class="container">
@@ -86,7 +86,7 @@
               <div v-show="activeGroup === 'mcp'" class="settings-card">
                 <div class="ps-panel"><McpCard/></div>
               </div>
-              <!-- AI 与客户端：第三方客户端 -->
+              <!-- AI 与客户端：客户端登录 -->
               <div v-show="activeGroup === 'client'" class="settings-card">
                 <div class="ps-panel"><ImapCard/></div>
               </div>
@@ -181,7 +181,7 @@ const storage = ref(null)
 const avatarInput = ref(null)
 const avatarLoading = ref(false)
 const avatarInitial = computed(() => (userStore.user.name || userStore.user.email || 'U').trim().charAt(0).toUpperCase())
-// 账户与密码「邮箱」行显示默认邮箱（loginUserInfo.defaultAccount），无默认回落主邮箱；
+// 账户密码「邮箱」行显示默认邮箱（loginUserInfo.defaultAccount），无默认回落主邮箱；
 // 设默认后 userStore 即时更新（用户列表乐观更新 + refreshUserInfo），此处随之同步
 const displayEmail = computed(() => userStore.user.defaultAccount?.email || userStore.user.email || '')
 
@@ -275,7 +275,7 @@ let searchHighlightTimer = null
 function onSettingSearch(value) {
   const q = (value || '').trim().toLowerCase()
   if (!q) return
-  const extra = {tg: ['channels', 'tg'], telegram: ['channels', 'tg'], '机器人': ['channels', 'tg'], bark: ['channels', 'bark'], ntfy: ['channels', 'ntfy'], webpush: ['channels', 'webpush'], 'web push': ['channels', 'webpush'], '推送': ['channels', 'overview'], '通知': ['channels', 'overview'], '企业微信': ['channels', 'wecom'], '飞书': ['channels', 'feishu'], '钉钉': ['channels', 'dingtalk'], mcp: 'mcp', ai: 'mcp', imap: 'client', smtp: 'client', '应用密码': 'client', '客户端': 'client', '主题': 'theme', theme: 'theme', '语言': 'language', language: 'language', '密码': 'profile', password: 'profile', '用户名': 'profile', '存储': 'storage', storage: 'storage', '公告': 'notice', notice: 'notice', '邮箱': 'profile', email: 'profile', '头像': 'profile', avatar: 'profile'}
+  const extra = {tg: ['channels', 'tg'], telegram: ['channels', 'tg'], '机器人': ['channels', 'tg'], bark: ['channels', 'bark'], ntfy: ['channels', 'ntfy'], webpush: ['channels', 'webpush'], 'web push': ['channels', 'webpush'], '推送': ['channels', 'overview'], '通知': ['channels', 'overview'], '企业微信': ['channels', 'wecom'], '飞书': ['channels', 'feishu'], '钉钉': ['channels', 'dingtalk'], mcp: 'mcp', ai: 'mcp', imap: 'client', smtp: 'client', '应用密码': 'client', '客户端': 'client', '客户端登录': 'client', '账户密码': 'profile', '主题': 'theme', theme: 'theme', '语言': 'language', language: 'language', '密码': 'profile', password: 'profile', '用户名': 'profile', '存储': 'storage', storage: 'storage', '公告': 'notice', notice: 'notice', '邮箱': 'profile', email: 'profile', '头像': 'profile', avatar: 'profile'}
   let group = extra[q]
   let channel = null
   if (Array.isArray(group)) { channel = group[1]; group = group[0] }
