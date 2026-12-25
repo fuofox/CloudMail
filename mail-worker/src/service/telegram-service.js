@@ -4,6 +4,7 @@ import account from '../entity/account';
 import { star } from '../entity/star';
 import settingService, { isMaskedValue } from './setting-service';
 import userService from './user-service';
+import { findEnvAdminUser } from './env-admin';
 import notifyBindService, { USER_TG_COMMANDS, decryptToken, userWebhookSecret, validateWebhookOrigin } from './notify-bind-service';
 import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc';
@@ -529,9 +530,9 @@ const telegramService = {
 		}
 		let senderUserId = ctx.userId;
 		if (senderUserId === null) {
-			const admin = await userService.selectByEmail(c, c.env.admin);
+			const admin = await findEnvAdminUser(c);
 			if (!admin) { await this.reply(c, ctx, '管理员账号不存在'); return; }
-			senderUserId = admin.userId;
+			senderUserId = admin.user_id;
 		}
 		const accounts = await orm(c).select().from(account)
 			.where(and(eq(account.userId, senderUserId), eq(account.isDel, isDel.NORMAL))).all();

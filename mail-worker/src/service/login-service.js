@@ -315,6 +315,7 @@ const loginService = {
 				authInfo.tokens.shift();
 			}
 
+			authInfo.user = sessionUser;
 			authInfo.tokens.push(uuid);
 
 		} else {

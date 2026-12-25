@@ -5,6 +5,7 @@ import { validateOutboundWebhookUrl } from './webhook-service';
 import { assertCooldown, assertUnderLimit, recordHit, userKey } from '../utils/rate-limit';
 import settingService from './setting-service';
 import domainUtils from '../utils/domain-uitls';
+import { envAdminUserId } from './env-admin';
 
 // 通知集成（2026-12-24）：Web Push（PWA/VAPID）+ Bark/ntfy + 企业微信/飞书/钉钉 Webhook。
 // - 统一偏好（新邮件/验证码/无人收件开关 + 验证码脱敏）存 fork_setting: notify_pref:<userId>。
@@ -404,9 +405,7 @@ const notifyChannelService = {
 			let userId = Number(emailRow.userId || 0);
 			if (isNoone) {
 				// 无人收件归管理员：推 env.admin 账号的渠道（其偏好 pushNoone 控制）
-				const admin = await c.env.db.prepare(`SELECT user_id FROM user WHERE email=? AND is_del=0`)
-					.bind(c.env.admin || '').first().catch(() => null);
-				userId = Number(admin?.user_id || 0);
+				userId = await envAdminUserId(c);
 				if (!userId) return;
 			}
 			if (!userId) return;

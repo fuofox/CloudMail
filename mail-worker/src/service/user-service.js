@@ -26,6 +26,7 @@ import userContext from '../security/user-context';
 import r2Service from './r2-service';
 import { assertTempAddressFree, assertNotEnvAdminEmail, assertNoPlusMainAccount } from './temp-mail-guard';
 import { actorOf, assertNotEnvAdminTarget, assertRolePermSubset } from './perm-service';
+import { isEnvAdminUserRow, envAdminUserId } from './env-admin';
 import { revokeUserCredentials, purgeUserSubsystems } from './user-revoke';
 
 const userService = {
@@ -68,10 +69,7 @@ const userService = {
 
 	// env.admin 兼容：主邮箱已随默认邮箱切换时，仍以持有 env.admin 账号者为超级管理员
 	async isEnvAdminUser(c, userRow) {
-		if (!c.env.admin || !userRow) return false;
-		if (String(userRow.email).toLowerCase() === String(c.env.admin).toLowerCase()) return true;
-		const acc = await accountService.selectByEmailIncludeDel(c, c.env.admin);
-		return !!acc && acc.userId === userRow.userId;
+		return isEnvAdminUserRow(c, userRow);
 	},
 
 
@@ -181,7 +179,7 @@ const userService = {
 			throw new BizError('只有超级管理员可以删除账户', 403);
 		}
 		const me = await this.selectByIdIncludeDel(c, userId);
-		if (me && c.env.admin && me.email.toLowerCase() === String(c.env.admin).toLowerCase()) {
+		if (me && await isEnvAdminUserRow(c, me)) {
 			throw new BizError('超级管理员账号不可删除', 403);
 		}
 		const { syncDelete } = await settingService.query(c);
@@ -203,11 +201,11 @@ const userService = {
 			.from(user).where(inArray(user.userId, userIds)).all();
 		const actor = actorOf(c);
 		for (const tRow of targets) {
-			assertNotEnvAdminTarget(c, tRow.email);
+			await assertNotEnvAdminTarget(c, tRow);
 			if (!opts.selfDelete && actor.userId && tRow.userId === actor.userId) {
 				throw new BizError('不能删除自己的账号', 403);
 			}
-			if (c.env.admin && tRow.email.toLowerCase() === String(c.env.admin).toLowerCase()) {
+			if (await isEnvAdminUserRow(c, tRow)) {
 				throw new BizError('超级管理员账号不可删除', 403);
 			}
 		}
@@ -325,6 +323,7 @@ const userService = {
 		const delSendMap = Object.fromEntries(delSendCounts.map(item => [item.userId, item.count]));
 		const delAccountMap = Object.fromEntries(delAccountCounts.map(item => [item.userId, item.count]));
 		const defaultEmailMap = Object.fromEntries(defaultAccounts.map(item => [item.userId, item.email]));
+		const envAdminId = await envAdminUserId(c);
 
 		for (const user of list) {
 
@@ -352,7 +351,7 @@ const userService = {
 				sendAction.hasPerm = false;
 			}
 
-			if (user.email === c.env.admin) {
+			if (envAdminId && user.userId === envAdminId) {
 				sendAction.sendType = constant.ADMIN_ROLE.sendType;
 				sendAction.sendCount = constant.ADMIN_ROLE.sendCount;
 				sendAction.hasPerm = true;
@@ -397,7 +396,7 @@ const userService = {
 		const { password, userId } = params;
 		const target = await this.selectByIdIncludeDel(c, userId);
 		if (!target) throw new BizError(t('notExistUser'));
-		assertNotEnvAdminTarget(c, target.email);
+		await assertNotEnvAdminTarget(c, target);
 		await this.resetPassword(c, { password }, userId);
 	},
 
@@ -406,9 +405,9 @@ const userService = {
 		const { status, userId } = params;
 		const target = await this.selectByIdIncludeDel(c, userId);
 		if (!target) throw new BizError(t('notExistUser'));
-		assertNotEnvAdminTarget(c, target.email);
+		await assertNotEnvAdminTarget(c, target);
 		if (Number(status) === userConst.status.BAN
-			&& c.env.admin && target.email.toLowerCase() === String(c.env.admin).toLowerCase()) {
+			&& await isEnvAdminUserRow(c, target)) {
 			throw new BizError('超级管理员账号不可禁用', 403);
 		}
 		const nextStatus = Number(status) === userConst.status.BAN ? userConst.status.BAN : userConst.status.NORMAL;
@@ -430,7 +429,7 @@ const userService = {
 		const { type, userId } = params;
 		const target = await this.selectByIdIncludeDel(c, userId);
 		if (!target) throw new BizError(t('notExistUser'));
-		assertNotEnvAdminTarget(c, target.email);
+		await assertNotEnvAdminTarget(c, target);
 		// C2：委托管理员不能改自己的角色，赋予角色权限须为自身子集
 		const actor = actorOf(c);
 		if (!actor.isEnvAdmin && actor.userId === Number(userId)) {
@@ -628,14 +627,14 @@ const userService = {
 
 	async resetSendCount(c, params) {
 		const target = await this.selectByIdIncludeDel(c, params.userId);
-		if (target) assertNotEnvAdminTarget(c, target.email);
+		if (target) await assertNotEnvAdminTarget(c, target);
 		await orm(c).update(user).set({ sendCount: 0 }).where(eq(user.userId, params.userId)).run();
 	},
 
 	async restore(c, params) {
 		const { userId, type } = params
 		const target = await this.selectByIdIncludeDel(c, userId);
-		if (target) assertNotEnvAdminTarget(c, target.email);
+		if (target) await assertNotEnvAdminTarget(c, target);
 		await orm(c)
 			.update(user)
 			.set({ isDel: isDel.NORMAL })

@@ -10,6 +10,7 @@ import { encryptSecret, decryptSecret, maskSecret, isMaskedSecret } from '../uti
 import roleService from './role-service';
 import { sanitizeProviderError } from '../providers/const';
 import { sortDomains } from '../utils/domain-sort';
+import { isEnvAdminSession } from './env-admin';
 
 // 批次 C：发信渠道聚合（Resend / Plunk / AhaSend 自选）。
 // 参考 kxx4988/cloud-mail-hongchen provider-service（MIT）适配重写，差异：
@@ -396,7 +397,7 @@ const providerService = {
 		}
 		// C8：banEmail/禁发角色同样约束测试发信
 		const actorId = Number(c.get?.('user')?.userId) || 0;
-		if (actorId && actorEmail !== String(c.env.admin || '').toLowerCase()) {
+		if (actorId && !isEnvAdminSession(c, c.get?.('user'))) {
 			const roleRow = await roleService.selectByUserId(c, actorId).catch(() => null);
 			if (roleRow?.sendType === 'ban') throw new BizError(t('bannedSend'), 403);
 			if (roleRow && roleService.isBanEmail(roleRow.banEmail || '', to)) {

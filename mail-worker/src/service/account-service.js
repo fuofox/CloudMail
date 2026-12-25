@@ -13,6 +13,7 @@ import roleService from './role-service';
 import { t } from '../i18n/i18n';
 import verifyRecordService from './verify-record-service';
 import { assertTempAddressFree, assertNotEnvAdminEmail } from './temp-mail-guard';
+import { isEnvAdminSession, isEnvAdminUserRow } from './env-admin';
 
 // 后缀自助注册配额（2026-12-24）：每种域名普通用户 1 / 管理 3 / 超级管理员不限
 const RESERVED_PREFIXES = new Set(['admin','postmaster','abuse','webmaster','root','system','mailer-daemon','noreply','no-reply']);
@@ -250,7 +251,7 @@ const accountService = {
 		}
 		if (accountRow.userId !== callerId) {
 			const caller = await userService.selectById(c, callerId);
-			if (!caller || caller.email !== c.env.admin) {
+			if (!caller || !await isEnvAdminUserRow(c, caller)) {
 				throw new BizError(t('unauthorized'), 403);
 			}
 		}
@@ -396,8 +397,8 @@ const accountService = {
 			}
 			const owner = await userService.selectByIdIncludeDel(c, accountRow.userId);
 			const actor = c.get?.('user');
-			if (owner && owner.email.toLowerCase() === adminEmail
-				&& String(actor?.email || '').toLowerCase() !== adminEmail) {
+			if (owner && await isEnvAdminUserRow(c, owner)
+				&& !isEnvAdminSession(c, actor)) {
 				throw new BizError('不能对超级管理员执行此操作', 403);
 			}
 		}

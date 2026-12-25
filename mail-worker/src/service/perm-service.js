@@ -7,6 +7,7 @@ import role from '../entity/role';
 import { permConst } from '../const/entity-const';
 import { t } from '../i18n/i18n'
 import BizError from '../error/biz-error';
+import { isEnvAdminSession, isEnvAdminUserRow } from './env-admin';
 
 const permService = {
 	async tree(c) {
@@ -45,7 +46,7 @@ export function actorOf(c) {
 	return {
 		userId: Number(u.userId) || 0,
 		email: String(u.email || ''),
-		isEnvAdmin: !!c.env.admin && String(u.email || '').toLowerCase() === String(c.env.admin).toLowerCase()
+		isEnvAdmin: isEnvAdminSession(c, u)
 	};
 }
 
@@ -93,10 +94,13 @@ export async function assertRolePermSubset(c, roleId) {
 }
 
 // 拒以 env.admin 为操作目标（本人除外）：改密/禁用/删除/改角色/重置等
-export function assertNotEnvAdminTarget(c, targetEmail) {
+export async function assertNotEnvAdminTarget(c, target) {
 	const actor = actorOf(c);
 	if (actor.isEnvAdmin) return;
-	if (c.env.admin && String(targetEmail || '').toLowerCase() === String(c.env.admin).toLowerCase()) {
+	// target 可为用户行 {userId,email}（主邮箱已切换时靠持有 env.admin 账号判定）
+	// 或旧式邮箱字符串（仅直等 env.admin 时拦截，兼容未传行对象的调用方）
+	const row = target && typeof target === 'object' ? target : { email: target };
+	if (await isEnvAdminUserRow(c, row)) {
 		throw new BizError('不能对超级管理员执行此操作', 403);
 	}
 }

@@ -8,6 +8,7 @@ import permService from '../service/perm-service';
 import settingService from '../service/setting-service';
 import { t } from '../i18n/i18n'
 import app from '../hono/hono';
+import { isEnvAdminSession, isEnvAdminUserId } from '../service/env-admin';
 
 // 安全修复 C1：全部鉴权判定改为「方法 + 路径」精确匹配，消除前缀碰撞
 // （如 setting:query 的 /setting/webdav 曾是 /setting/webdavSave 的前缀，
@@ -260,7 +261,7 @@ app.use('*', async (c, next) => {
 		// 无 email:send/email:delete 的用户即使持有应用密码也不能经网关发/删。
 		const imapNeedPerm = (method === 'POST' && path === '/email/send') ? 'email:send'
 			: (method === 'DELETE' && path === '/email/delete') ? 'email:delete' : null;
-		if (imapNeedPerm && !(c.env.admin && String(result.email || '').toLowerCase() === String(c.env.admin).toLowerCase())) {
+		if (imapNeedPerm && !await isEnvAdminUserId(c, result.userId, result.email)) {
 			const keys = await permService.userPermKeys(c, result.userId);
 			if (!keys.includes(imapNeedPerm)) {
 				throw new BizError(t('unauthorized'), 403);
@@ -270,6 +271,7 @@ app.use('*', async (c, next) => {
 			userId: result.userId,
 			accountId,
 			email: result.email || '',
+			isEnvAdmin: await isEnvAdminUserId(c, result.userId, result.email),
 			scope: 'imap',
 			imapPasswordId: Number(result.imapPasswordId) || 0,
 		});
@@ -298,8 +300,9 @@ app.use('*', async (c, next) => {
 	if (!isOssRead && !needPerm && !multiPerm && !anyPerm && !isPersonal && !isEnvAdminRoute) {
 		throw new BizError(t('unauthorized'), 403);
 	}
-	const isEnvAdmin = !!c.env.admin
-		&& (authInfo.user.isEnvAdmin || String(authInfo.user.email || '').toLowerCase() === String(c.env.admin).toLowerCase());
+	const isEnvAdmin = isEnvAdminSession(c, authInfo.user)
+		|| await isEnvAdminUserId(c, authInfo.user.userId, authInfo.user.email);
+	if (isEnvAdmin) authInfo.user.isEnvAdmin = true;
 	if (isEnvAdminRoute && !isEnvAdmin) {
 		throw new BizError(t('unauthorized'), 403);
 	}

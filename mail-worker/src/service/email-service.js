@@ -25,6 +25,7 @@ import domainUtils from '../utils/domain-uitls';
 import account from "../entity/account";
 import { att } from '../entity/att';
 import telegramService from './telegram-service';
+import { isEnvAdminUserRow, envAdminUserId } from './env-admin';
 import webhookService from './webhook-service';
 import forwardMime from '../utils/forward-mime';
 import verifyUtils from '../utils/verify-utils';
@@ -700,7 +701,8 @@ const emailService = {
 		const userRow = await userService.selectById(c, userId);
 		if (!userRow) throw new BizError(t('authExpired'), 401);
 		const roleRow = await roleService.selectById(c, userRow.type);
-		if (!roleRow && c.env.admin !== userRow.email) throw new BizError('系统配置异常，请联系管理员', 503);
+		const isEnvAdmin = await isEnvAdminUserRow(c, userRow);
+		if (!roleRow && !isEnvAdmin) throw new BizError('系统配置异常，请联系管理员', 503);
 
 		// 分开发送不带抄送和密送。
 		const separate = params.manyType === 'divide';
@@ -717,7 +719,7 @@ const emailService = {
 			return domainList.includes(domain);
 		});
 
-		if (c.env.admin !== userRow.email) {
+		if (!isEnvAdmin) {
 
 			//发件被禁用
 			if (roleRow?.sendType === 'ban') {
@@ -732,7 +734,7 @@ const emailService = {
 		}
 
 		//如果不是管理员，权限设置了发送次数
-		if (c.env.admin !== userRow.email && roleRow?.sendCount) {
+		if (!isEnvAdmin && roleRow?.sendCount) {
 
 			if (userRow.sendCount >= roleRow.sendCount) {
 				if (roleRow.sendType === 'day') throw new BizError(t('daySendLimit'), 403);
@@ -756,7 +758,7 @@ const emailService = {
 			throw new BizError(t('sendEmailNotCurUser'));
 		}
 
-		if (c.env.admin !== userRow.email) {
+		if (!isEnvAdmin) {
 			//用户没有这个域名的使用权限
 			if(!roleService.hasAvailDomainPerm(roleRow?.availDomain, accountRow.email)) {
 				throw new BizError(t('noDomainPermSend'),403)
@@ -801,7 +803,7 @@ const emailService = {
 			// （env.admin 恒可）；他人邮件与不存在统一文案，防探测
 			let replyAllowed = !!emailRow && Number(emailRow.userId) === Number(userId);
 			if (!replyAllowed && emailRow && emailRow.status === emailConst.status.NOONE) {
-				replyAllowed = userRow.email === c.env.admin
+				replyAllowed = isEnvAdmin
 					|| (await permService.userPermKeys(c, userId)).includes('all-email:query');
 			}
 			if (!replyAllowed) {
@@ -1276,6 +1278,8 @@ const emailService = {
 		const userIds = allAccounts.map(accountRow => accountRow.userId);
 		let roleList = await roleService.selectByUserIds(c, userIds);
 
+		const envAdminId = await envAdminUserId(c);
+
 		//封装数据库准备保存到数据库
 		const emailDataList = [];
 
@@ -1312,7 +1316,7 @@ const emailService = {
 				let { banEmail, availDomain } = roleRow;
 
 				//如果收件人没有这个域名的使用权限和有邮件拦截，就把邮件改为拒收状态
-				if (email !== c.env.admin) {
+				if (!(envAdminId && accountRow.userId === envAdminId)) {
 
 					if (!roleService.hasAvailDomainPerm(availDomain, email)) {
 						emailValues.status = emailConst.status.BOUNCED;

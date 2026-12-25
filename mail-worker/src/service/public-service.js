@@ -16,6 +16,7 @@ import userService from './user-service';
 import KvConst from '../const/kv-const';
 import { assertTempAddressFree, assertNotEnvAdminEmail, assertNoPlusMainAccount } from './temp-mail-guard';
 import { clientIp, ipKey, accountKey, assertUnderLimit, recordHit, clearLimit } from '../utils/rate-limit';
+import { isEnvAdminUserRow, findEnvAdminUser } from './env-admin';
 
 const publicService = {
 
@@ -186,7 +187,12 @@ const publicService = {
 		await assertUnderLimit(c, failIpKey, 20, '尝试次数过多，请 15 分钟后再试');
 		await assertUnderLimit(c, failAcctKey, 10, '尝试次数过多，请 15 分钟后再试');
 
-		const userRow = email ? await userService.selectByEmailIncludeDel(c, email) : null;
+		let userRow = email ? await userService.selectByEmailIncludeDel(c, email) : null;
+		// env.admin 可能只是域名邮箱：以它为标识时查持有者（主邮箱已切换）
+		if (!userRow && email && String(email).toLowerCase() === String(c.env.admin || '').toLowerCase()) {
+			const adminRow = await findEnvAdminUser(c);
+			if (adminRow) userRow = await userService.selectByIdIncludeDel(c, adminRow.user_id);
+		}
 
 		// A6：非管理员/不存在/已注销/密码错误统一文案 + 同等成本校验，防枚举
 		let ok = false;
@@ -195,7 +201,7 @@ const publicService = {
 		} else {
 			await cryptoUtils.dummyVerify(password);
 		}
-		if (email !== c.env.admin || !userRow || userRow.isDel === isDel.DELETE || !ok) {
+		if (!userRow || !await isEnvAdminUserRow(c, userRow) || userRow.isDel === isDel.DELETE || !ok) {
 			await recordHit(c, failIpKey, 900);
 			await recordHit(c, failAcctKey, 900);
 			await new Promise(r => setTimeout(r, 250));

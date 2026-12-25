@@ -10,6 +10,7 @@ import orm from '../entity/orm';
 import emailEntity from '../entity/email';
 import { and, eq } from 'drizzle-orm';
 import BizError from '../error/biz-error';
+import { isEnvAdminSession } from '../service/env-admin';
 
 app.get('/email/list', async (c) => {
 	const data = await emailService.list(c, c.req.query(), userContext.getUserId(c));
@@ -102,7 +103,7 @@ app.post('/email/aiSummary', async (c) => {
 		throw new BizError('AI 摘要已在邮箱设置中关闭', 403);
 	}
 	const user = userContext.getUser(c);
-	const isAdmin = user?.email && c.env.admin && user.email === c.env.admin;
+	const isAdmin = isEnvAdminSession(c, user);
 	const row = await orm(c).select().from(emailEntity).where(
 		isAdmin
 			? eq(emailEntity.emailId, emailId)
@@ -119,7 +120,7 @@ app.post('/email/attText', async (c) => {
 	const attId = Number(body.attId);
 	if (!attId) throw new BizError('attId 无效', 400);
 	const user = userContext.getUser(c);
-	const isAdmin = !!(user?.email && c.env.admin && user.email === c.env.admin);
+	const isAdmin = isEnvAdminSession(c, user);
 	const data = await attTextService.extract(c, attId, userContext.getUserId(c), isAdmin);
 	return c.json(result.ok(data));
 })
@@ -134,7 +135,7 @@ app.post('/email/aiTranslate', async (c) => {
 		throw new BizError('Workers AI 已在邮箱设置中关闭', 403);
 	}
 	const user = userContext.getUser(c);
-	const isAdmin = user?.email && c.env.admin && user.email === c.env.admin;
+	const isAdmin = isEnvAdminSession(c, user);
 	const row = await orm(c).select().from(emailEntity).where(
 		isAdmin
 			? eq(emailEntity.emailId, emailId)

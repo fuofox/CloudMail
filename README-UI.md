@@ -1425,3 +1425,9 @@ SETTING_VERSION 317，新表 `notify_channel` / `webpush_subscription`（forkDB 
 - 修复：摘要与翻译调用加 `chat_template_kwargs:{enable_thinking:false}`，摘要 max_tokens 800→1200；实测关思考 1.7 秒正常返回 JSON，neurons 约降至 1/7。
 - 报错去重：aiSummary/aiTranslate/attText 请求加 noMsg，拦截器不再与组件各弹一次，只保留组件单次提示。
 - 验证：前端构建成功，剥离临时配置部署 Worker Version `0ddfc2fa`，9 入口 /login 全 200、双 cron 在、/api/health ok、未登录摘要接口 401；临时 AI Worker 实测后已删除。Jeremy 登录后点 AI 摘要确认。
+
+## env.admin 直接比较残留统一修复（2026-12-25）
+- 背景：主邮箱改 Mail@tot.li 后 env.admin 只剩域名邮箱身份，多处 `user.email === env.admin` 静默判 false。
+- 统一判定 `service/env-admin.js`：会话 isEnvAdmin 标记 / 主邮箱直等 / 持有 env.admin 账号者；`findEnvAdminUser` 按持有者查管理员。修复 actorOf（高危设置/改默认角色/删账户）、无人收件新渠道推送、TG 管理员回复、AI 摘要/翻译/附件提取管理员范围、给他人设默认、发信禁用/次数/域名与收信域名豁免、回复无人收件、附件管理员访问、WS 无人收件通道、IMAP token 权限豁免、provider 测试发信、public genToken、用户列表 sendAction、目标保护（删/禁用/改密/改角色/解绑，assertNotEnvAdminTarget 改异步传用户行）、登录刷新会话标记。
+- 保留直等语义：保护 env.admin 邮箱账号本身不可禁用/删除、禁止注册占用 env.admin、initAdmin 种子。
+- 验证：env-admin 单测、语法检查、剥离临时配置部署 Worker `0e05ba14`、9 入口 200、双 cron、health ok、未登录业务码 401、生产 D1 持有者查询命中 user 1（主邮箱 Mail@tot.li）。登录态高危设置/TG 回复/无人收件推送需 Jeremy 实测确认。

@@ -2,6 +2,7 @@ import r2Service from '../service/r2-service';
 import app from '../hono/hono';
 import { normalizeOssKey } from '../utils/oss-key';
 import { verifyOssSign } from '../utils/signing';
+import { isEnvAdminSession, isEnvAdminUserId } from '../service/env-admin';
 
 // B6：附件下载鉴权。attachments/ 需满足任一：
 // - 有效短期签名 URL（exp+sig，邮件内图片/附件预览/下载/TG 预览走此路）
@@ -19,7 +20,7 @@ app.get('/oss/*', async (c) => {
 		if (!signed) {
 			const user = c.get('user');
 			if (!user) return c.notFound();
-			const isAdmin = user.email && c.env.admin && user.email === c.env.admin;
+			const isAdmin = isEnvAdminSession(c, user) || await isEnvAdminUserId(c, user.userId, user.email);
 			if (!isAdmin) {
 				let row = null;
 				try {

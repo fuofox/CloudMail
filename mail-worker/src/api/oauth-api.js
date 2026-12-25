@@ -27,7 +27,7 @@ app.delete('/oauth/google/bind/:userId', async (c) => {
 	const targetId = Number(c.req.param('userId'));
 	const target = await userService.selectByIdIncludeDel(c, targetId);
 	if (!target) throw new BizError('用户不存在', 404);
-	assertNotEnvAdminTarget(c, target.email);
+	await assertNotEnvAdminTarget(c, target);
 	await oauthService.unbind(c, targetId);
 	return c.json(result.ok())
 });

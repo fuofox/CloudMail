@@ -16,6 +16,7 @@ import webhookService from '../service/webhook-service';
 import ruleService, { auditForward, forwardRateOk } from '../service/rule-service';
 import { parseAuthenticationResults, collectAuthHeader } from '../utils/auth-assess';
 import { notifyMailWs } from '../websocket/notify';
+import { isEnvAdminUserRow } from '../service/env-admin';
 import { extractVerifyLink } from '../utils/verify-link';
 
 export async function email(message, env, ctx) {
@@ -89,7 +90,7 @@ export async function email(message, env, ctx) {
 			 userRow = await userService.selectByIdIncludeDel({ env: env }, account.userId);
 		}
 
-		if (account && userRow.email !== env.admin) {
+		if (account && !await isEnvAdminUserRow({ env }, userRow)) {
 
 			let { banEmail, availDomain } = await roleService.selectByUserId({ env: env }, account.userId);
 
